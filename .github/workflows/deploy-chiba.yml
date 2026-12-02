@@ -1,0 +1,167 @@
+name: Build and publish iPhone NAVI Chiba offline package
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "iphone_navi_v1_6.zip"
+      - ".github/workflows/deploy-chiba.yml"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js for the JavaScript test suite
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Set up Go for the PMTiles CLI
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+
+      - name: Extract V1.6.1 source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="iphone_navi_v1_6.zip"
+          SOURCE_ROOT="$RUNNER_TEMP/navi-source"
+          APP_DIR="$SOURCE_ROOT/iphone_navi_v1_6"
+
+          test -s "$ARCHIVE" || { echo "Source ZIP is missing or empty: $ARCHIVE"; exit 1; }
+          unzip -tq "$ARCHIVE"
+          mkdir -p "$SOURCE_ROOT"
+          unzip -q "$ARCHIVE" -d "$SOURCE_ROOT"
+
+          test -f "$APP_DIR/VERSION.txt"
+          grep -qx "1.6.1" "$APP_DIR/VERSION.txt"
+          test -f "$APP_DIR/tools/build_chiba.sh"
+          test -f "$APP_DIR/tools/create_offline_asset_manifest.py"
+          test -f "$APP_DIR/tools/validate_release.py"
+          echo "Using source version: $(cat "$APP_DIR/VERSION.txt")"
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_DIR="$RUNNER_TEMP/navi-source/iphone_navi_v1_6"
+
+          python -m pip install --upgrade pip
+          python -m pip install -r "$APP_DIR/tools/requirements.txt"
+
+          # go-pmtiles installs as go-pmtiles; the build scripts expect pmtiles.
+          go install github.com/protomaps/go-pmtiles@v1.31.2
+          GOBIN="$(go env GOPATH)/bin"
+          test -x "$GOBIN/go-pmtiles"
+          ln -sfn "$GOBIN/go-pmtiles" "$GOBIN/pmtiles"
+          echo "$GOBIN" >> "$GITHUB_PATH"
+          "$GOBIN/pmtiles" --help >/dev/null
+
+      - name: Run software tests and static checks
+        working-directory: ${{ runner.temp }}/navi-source/iphone_navi_v1_6
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --version
+          python --version
+          go version
+          pmtiles --help >/dev/null
+
+          for test_file in tests/*.test.js; do
+            echo "Running $test_file"
+            node "$test_file"
+          done
+
+          python -m unittest tests/routing_rules_test.py -v
+          python -m py_compile tools/*.py tests/*.py
+          bash -n tools/build_chiba.sh tools/vendor_assets.sh
+
+      - name: Build Chiba map, routing graph, POI and address indexes
+        working-directory: ${{ runner.temp }}/navi-source/iphone_navi_v1_6
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/build_chiba.sh
+          python tools/create_offline_asset_manifest.py
+          python tools/validate_release.py
+
+      - name: Prepare offline-first static site
+        working-directory: ${{ runner.temp }}/navi-source/iphone_navi_v1_6
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          worker = Path("sw.js")
+          source = worker.read_text(encoding="utf-8")
+          old = 'const CACHE = "iphone-navi-shell-v16-offline";'
+          if old not in source:
+              raise SystemExit("Expected V1.6.1 Service Worker cache key was not found")
+
+          run_token = f"{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
+          new = f'const CACHE = "iphone-navi-shell-v16-offline-{run_token}";'
+          worker.write_text(source.replace(old, new, 1), encoding="utf-8")
+          PY
+
+          SITE="$GITHUB_WORKSPACE/_site"
+          mkdir -p "$SITE"
+          cp -a index.html manifest.webmanifest sw.js css js vendor assets data "$SITE/"
+          touch "$SITE/.nojekyll"
+
+          SITE_BYTES="$(du -sb "$SITE" | awk '{print $1}')"
+          echo "Static site size: $SITE_BYTES bytes"
+          if [ "$SITE_BYTES" -gt 900000000 ]; then
+            echo "The generated site is over the 900 MB safety threshold. GitHub Pages has a published 1 GB site limit; use a dedicated object store/CDN for larger map packages."
+            exit 1
+          fi
+
+      - name: Upload Chiba build report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: chiba-build-report
+          path: ${{ runner.temp }}/navi-source/iphone_navi_v1_6/data/regions/chiba/build-report.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+          include-hidden-files: true
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
