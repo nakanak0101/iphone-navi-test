@@ -21,7 +21,7 @@ Last updated: 2026-12-02
 - Workflow: .github/workflows/deploy-chiba.yml
 - Trigger: push to main when source ZIP or workflow changes; manual workflow_dispatch.
 - Workflow run: https://github.com/nakanak0101/iphone-navi-test/actions/runs/46867223351
-- Current state when recorded: in_progress; runner/toolchain/source archive checks and dependency installation passed; JavaScript tests were still running.
+- Current state observed: JavaScript test suite and Python/syntax checks completed successfully; Chiba PMTiles/routing/POI/address generation started and was still in progress at last check.
 - No successful map build, Pages deployment, or iPhone airplane-mode test has been confirmed yet.
 
 ## Main acceptance gates
