@@ -39,7 +39,10 @@ def oneway_direction(tags: dict) -> str:
     source = builder.read_text(encoding="utf-8")
     import_old = "from routing_rules import access_allowed, oneway_direction, speed_kmh, EXCLUDED, compile_way_segments, compile_turn_restriction"
     import_new = import_old + ", barrier_blocks_motor_vehicle"
-    if "from routing_rules import" in source and "barrier_blocks_motor_vehicle" not in source:
+    import_lines = [line for line in source.splitlines() if line.startswith("from routing_rules import ")]
+    if not import_lines:
+        raise SystemExit("routing_rules import line not found")
+    if "barrier_blocks_motor_vehicle" not in import_lines[0]:
         replace_once(builder, import_old, import_new)
         source = builder.read_text(encoding="utf-8")
 
