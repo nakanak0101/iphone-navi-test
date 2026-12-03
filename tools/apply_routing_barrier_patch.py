@@ -17,7 +17,8 @@ def replace_once(path: Path, old: str, new: str) -> None:
 
 def apply(app: Path) -> None:
     rules = app / "tools/routing_rules.py"
-    replace_once(rules, "def oneway_direction(tags: dict) -> str:\n", '''def barrier_blocks_motor_vehicle(tags: dict) -> bool:
+    if "def barrier_blocks_motor_vehicle" not in rules.read_text(encoding="utf-8"):
+        replace_once(rules, "def oneway_direction(tags: dict) -> str:\n", '''def barrier_blocks_motor_vehicle(tags: dict) -> bool:
     """Conservatively identify physical OSM barriers that block car routing."""
     barrier = str(tags.get("barrier", "")).strip().lower()
     if not barrier:
