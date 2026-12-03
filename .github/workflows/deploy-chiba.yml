@@ -108,7 +108,7 @@ jobs:
             node "$test_file"
           done
 
-          python -m unittest tests/routing_rules_test.py -v
+          python -m unittest discover -s tests -p 'routing_rules_test.py' -v
           python -m py_compile tools/*.py tests/*.py
           bash -n tools/build_chiba.sh tools/vendor_assets.sh
 
