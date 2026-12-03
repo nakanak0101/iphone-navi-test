@@ -23,7 +23,8 @@ permissions:
   id-token: write
 
 concurrency:
-  group: github-pages
+  # Isolate PR validation runs; a separate PR must not cancel another build.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
