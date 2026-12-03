@@ -85,6 +85,10 @@ def oneway_direction(tags: dict) -> str:
     # PBF handler order must not silently leave barrier ids unknown.
     required = ("self.blocked_barrier_nodes.add(str(n.id))",
                 "h.blocked_barrier_nodes else c", "routing_coords =")
+    routing_imports = [line for line in source.splitlines()
+                       if line.startswith("from routing_rules import ")]
+    if not routing_imports or "barrier_blocks_motor_vehicle" not in routing_imports[0]:
+        raise SystemExit("barrier_blocks_motor_vehicle is not imported into build_region.py")
     missing = [x for x in required if x not in source]
     if missing:
         raise SystemExit("Barrier patch incomplete: " + ", ".join(missing))
