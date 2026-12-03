@@ -170,6 +170,56 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      - name: Collect Chiba build diagnostics
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -u
+          APP_DIR="$RUNNER_TEMP/navi-source/iphone_navi_v1_6"
+          OUT="$RUNNER_TEMP/chiba-ci-diagnostics"
+          mkdir -p "$OUT"
+          {
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "event=$GITHUB_EVENT_NAME"
+            echo "commit=$GITHUB_SHA"
+            echo "timestamp_utc=$(date -u +%FT%TZ)"
+            echo
+            echo "=== Disk and memory ==="
+            df -h
+            free -h || true
+            echo
+            echo "=== Chiba output inventory ==="
+            if [ -d "$APP_DIR/data/regions/chiba" ]; then
+              find "$APP_DIR/data/regions/chiba" -type f -printf '%P\t%s bytes\n' | sort
+              echo
+              du -sh "$APP_DIR/data/regions/chiba" || true
+            else
+              echo "Chiba output directory does not exist"
+            fi
+            echo
+            echo "=== Build scripts and source version ==="
+            if [ -f "$APP_DIR/VERSION.txt" ]; then cat "$APP_DIR/VERSION.txt"; fi
+            if [ -f "$APP_DIR/data/regions/chiba/build-report.json" ]; then
+              cat "$APP_DIR/data/regions/chiba/build-report.json"
+            else
+              echo "build-report.json not present"
+            fi
+          } > "$OUT/diagnostics.txt"
+          cat "$OUT/diagnostics.txt"
+
+      - name: Upload Chiba diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: chiba-ci-diagnostics
+          path: |
+            ${{ runner.temp }}/chiba-ci-diagnostics/
+            ${{ runner.temp }}/navi-source/iphone_navi_v1_6/data/regions/chiba/build-report.json
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Configure GitHub Pages
         if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v6
