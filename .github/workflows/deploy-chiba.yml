@@ -81,9 +81,23 @@ jobs:
         run: |
           set -euo pipefail
           APP_DIR="$RUNNER_TEMP/navi-source/iphone_navi_v1_6"
-          python "$GITHUB_WORKSPACE/tools/apply_routing_barrier_patch.py" --app-dir "$APP_DIR"
+          PATCHER="$GITHUB_WORKSPACE/tools/apply_routing_barrier_patch.py"
+          python "$PATCHER" --app-dir "$APP_DIR"
+          # Applying the patch twice must be safe and leave the same source.
+          BEFORE="$(sha256sum "$APP_DIR/tools/build_region.py" "$APP_DIR/tools/routing_rules.py" "$APP_DIR/tests/routing_rules_test.py" | sha256sum | awk '{print $1}')"
+          python "$PATCHER" --app-dir "$APP_DIR"
+          AFTER="$(sha256sum "$APP_DIR/tools/build_region.py" "$APP_DIR/tools/routing_rules.py" "$APP_DIR/tests/routing_rules_test.py" | sha256sum | awk '{print $1}')"
+          test "$BEFORE" = "$AFTER"
+          grep -Fq "barrier_blocks_motor_vehicle" "$APP_DIR/tools/build_region.py"
+          grep -Fq "self.blocked_barrier_nodes=set()" "$APP_DIR/tools/build_region.py"
+          grep -Fq "self.blocked_barrier_nodes.add(str(n.id))" "$APP_DIR/tools/build_region.py"
+          python - "$APP_DIR/tools/build_region.py" <<'PY'
+          import ast, pathlib, sys
+          ast.parse(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          print("Barrier-patched build_region.py parses successfully")
+          PY
           echo "1.6.2" > "$APP_DIR/VERSION.txt"
-          echo "Applied routing barrier patch; source version: $(cat "$APP_DIR/VERSION.txt")"
+          echo "Applied and verified idempotent routing barrier patch; source version: $(cat "$APP_DIR/VERSION.txt")"
 
       - name: Capture regional build source for review
         shell: bash
