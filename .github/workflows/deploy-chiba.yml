@@ -67,6 +67,15 @@ jobs:
           test -f "$APP_DIR/tools/validate_release.py"
           echo "Using source version: $(cat "$APP_DIR/VERSION.txt")"
 
+      - name: Apply V1.6.2 car-barrier routing patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_DIR="$RUNNER_TEMP/navi-source/iphone_navi_v1_6"
+          python "$GITHUB_WORKSPACE/tools/apply_routing_barrier_patch.py" --app-dir "$APP_DIR"
+          echo "1.6.2" > "$APP_DIR/VERSION.txt"
+          echo "Applied routing barrier patch; source version: $(cat "$APP_DIR/VERSION.txt")"
+
       - name: Install build dependencies
         shell: bash
         run: |
