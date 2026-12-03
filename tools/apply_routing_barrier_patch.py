@@ -70,14 +70,29 @@ def oneway_direction(tags: dict) -> str:
                           for c in coords]
         way_nodes,way_edges=compile_way_segments(
             way_id,tags,routing_coords,lambda lon,lat: poly.covers(Point(lon,lat)))'''
-        replace_once(builder, old, new)
+        if source.count(old) < 1:
+            raise SystemExit("Way coordinate anchor not found")
+        source = source.replace(old, new, 1)
+        builder.write_text(source, encoding="utf-8")
         source = builder.read_text(encoding="utf-8")
 
     if '"blockedBarrierNodes"' not in source:
         old = '''       "unsupportedOnewayWaysSkipped":h.unsupported_oneway_ways}'''
         new = '''       "unsupportedOnewayWaysSkipped":h.unsupported_oneway_ways,
        "blockedBarrierNodes":len(h.blocked_barrier_nodes)}'''
-        replace_once(builder, old, new)
+        if source.count(old) != 2:
+            raise SystemExit(f"Build report anchor mismatch: expected 2 occurrences, found {source.count(old)}")
+        # The same counter appears in graph metadata and the top-level report;
+        # add the dedicated metric only to the report block.
+        marker = 'report={"region":args.region'
+        before, sep, after = source.partition(marker)
+        if not sep:
+            raise SystemExit("Build report block not found")
+        if old not in after:
+            raise SystemExit("Build report counter anchor not found")
+        after = after.replace(old, new, 1)
+        source = before + sep + after
+        builder.write_text(source, encoding="utf-8")
         source = builder.read_text(encoding="utf-8")
 
     if '"selected physical barrier nodes are removed from car routing' not in source:
