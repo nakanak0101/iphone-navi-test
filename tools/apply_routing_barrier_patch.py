@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the V1.6.2 car-barrier routing patch to the extracted source tree."""
+"""Apply the V1.6.2 car-barrier patch to the extracted regional source tree."""
 from __future__ import annotations
 import argparse
 from pathlib import Path
@@ -7,8 +7,6 @@ from pathlib import Path
 
 def replace_once(path: Path, old: str, new: str) -> None:
     source = path.read_text(encoding="utf-8")
-    if new in source:
-        return
     count = source.count(old)
     if count != 1:
         raise SystemExit(f"Patch anchor mismatch in {path}: expected 1, found {count}")
@@ -20,12 +18,10 @@ def apply(app: Path) -> None:
     text = rules.read_text(encoding="utf-8")
     if "def barrier_blocks_motor_vehicle" not in text:
         replace_once(rules, "def oneway_direction(tags: dict) -> str:\n", '''def barrier_blocks_motor_vehicle(tags: dict) -> bool:
-    """Return True only for barriers explicitly or conventionally closed to cars."""
+    """Identify physical barriers closed to motor vehicles."""
     barrier = str(tags.get("barrier", "")).strip().lower()
     if not barrier:
         return False
-    # More specific access tags override generic access. A positive permission
-    # means the physical barrier must not disconnect the road graph.
     for key in ("motorcar", "motor_vehicle", "vehicle", "access"):
         value = str(tags.get(key, "")).strip().lower()
         if value:
@@ -41,48 +37,52 @@ def oneway_direction(tags: dict) -> str:
 
     builder = app / "tools/build_region.py"
     source = builder.read_text(encoding="utf-8")
-    if "barrier_blocks_motor_vehicle" not in source:
-        old_import = "from routing_rules import access_allowed, oneway_direction, speed_kmh, EXCLUDED, compile_way_segments, compile_turn_restriction"
-        new_import = old_import + ", barrier_blocks_motor_vehicle"
-        replace_once(builder, old_import, new_import)
+    import_old = "from routing_rules import access_allowed, oneway_direction, speed_kmh, EXCLUDED, compile_way_segments, compile_turn_restriction"
+    import_new = import_old + ", barrier_blocks_motor_vehicle"
+    if "from routing_rules import" in source and "barrier_blocks_motor_vehicle" not in source:
+        replace_once(builder, import_old, import_new)
         source = builder.read_text(encoding="utf-8")
 
-    # Initialize state in Collector itself. Anchor to the class constructor,
-    # not a version-specific counter spelling.
-    if "self.blocked_barrier_nodes" not in source:
-        old = "self.unsupported_oneway_ways=0"
-        new = old + ";self.blocked_barrier_nodes=set()"
-        replace_once(builder, old, new)
+    # Initialize the set in Collector.__init__; do not use a global substring
+    # test because references in node()/way() do not imply initialization.
+    if "class Collector" not in source:
+        raise SystemExit("Collector class not found")
+    constructor_anchor = "self.unsupported_oneway_ways=0"
+    init_statement = "self.blocked_barrier_nodes=set()"
+    if init_statement not in source:
+        replace_once(builder, constructor_anchor, constructor_anchor + ";" + init_statement)
         source = builder.read_text(encoding="utf-8")
-    if "self.blocked_barrier_nodes.add" not in source:
-        old = '''        if self.poly.covers(Point(lon,lat)):
+    constructor_start = source.index("class Collector")
+    constructor_end = source.index("    def node", constructor_start)
+    constructor = source[constructor_start:constructor_end]
+    if init_statement not in constructor:
+        raise SystemExit("blocked_barrier_nodes initialization did not land inside Collector.__init__")
+
+    node_anchor = '''        if self.poly.covers(Point(lon,lat)):
             category=(tags.get("amenity")'''
-        new = '''        if self.poly.covers(Point(lon,lat)):
+    node_insert = '''        if self.poly.covers(Point(lon,lat)):
             if barrier_blocks_motor_vehicle(tags):
                 self.blocked_barrier_nodes.add(str(n.id))
             category=(tags.get("amenity")'''
-        replace_once(builder, old, new)
+    if "self.blocked_barrier_nodes.add(str(n.id))" not in source:
+        replace_once(builder, node_anchor, node_insert)
         source = builder.read_text(encoding="utf-8")
 
-    if "routing_coords = [None if c is not None and str(c[0]) in h.blocked_barrier_nodes else c" not in source:
-        old = '''        way_nodes,way_edges=compile_way_segments(
+    # Preserve source coordinates for POI/address indexes; split routing only.
+    way_anchor = '''        way_nodes,way_edges=compile_way_segments(
             way_id,tags,coords,lambda lon,lat: poly.covers(Point(lon,lat)))'''
-        new = '''        routing_coords = [None if c is not None and str(c[0]) in h.blocked_barrier_nodes else c
+    way_insert = '''        routing_coords = [None if c is not None and str(c[0]) in h.blocked_barrier_nodes else c
                           for c in coords]
         way_nodes,way_edges=compile_way_segments(
             way_id,tags,routing_coords,lambda lon,lat: poly.covers(Point(lon,lat)))'''
-        replace_once(builder, old, new)
+    if "routing_coords =" not in source:
+        replace_once(builder, way_anchor, way_insert)
         source = builder.read_text(encoding="utf-8")
 
-    # Fail closed if any required transformation did not land.
-    source = builder.read_text(encoding="utf-8")
-    required = (
-        "self.blocked_barrier_nodes=set()",
-        "self.blocked_barrier_nodes.add(str(n.id))",
-        "h.blocked_barrier_nodes else c",
-        "barrier_blocks_motor_vehicle(tags)",
-    )
-    missing = [needle for needle in required if needle not in source]
+    # PBF handler order must not silently leave barrier ids unknown.
+    required = ("self.blocked_barrier_nodes.add(str(n.id))",
+                "h.blocked_barrier_nodes else c", "routing_coords =")
+    missing = [x for x in required if x not in source]
     if missing:
         raise SystemExit("Barrier patch incomplete: " + ", ".join(missing))
     builder.write_text(source, encoding="utf-8")
@@ -95,8 +95,8 @@ def oneway_direction(tags: dict) -> str:
         if old_import not in test_source:
             raise SystemExit("Routing test import anchor not found")
         test_source = test_source.replace(old_import, new_import, 1)
-        old_test_anchor = "    def test_speed(self):"
-        new_tests = '''    def test_barrier_nodes(self):
+        anchor = "    def test_speed(self):"
+        tests_block = '''    def test_barrier_nodes(self):
         self.assertTrue(barrier_blocks_motor_vehicle({"barrier":"bollard"}))
         self.assertTrue(barrier_blocks_motor_vehicle({"barrier":"cycle_barrier"}))
         self.assertFalse(barrier_blocks_motor_vehicle({"barrier":"bollard", "motor_vehicle":"yes"}))
@@ -113,9 +113,9 @@ def oneway_direction(tags: dict) -> str:
         self.assertEqual(edges, [])
 
     def test_speed(self):'''
-        if old_test_anchor not in test_source:
+        if anchor not in test_source:
             raise SystemExit("Routing test insertion anchor not found")
-        test_source = test_source.replace(old_test_anchor, new_tests, 1)
+        test_source = test_source.replace(anchor, tests_block, 1)
         tests.write_text(test_source, encoding="utf-8")
     print("Applied V1.6.2 car-barrier routing patch")
 
