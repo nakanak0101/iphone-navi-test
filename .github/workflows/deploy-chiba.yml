@@ -84,6 +84,31 @@ jobs:
           echo "1.6.2" > "$APP_DIR/VERSION.txt"
           echo "Applied routing barrier patch; source version: $(cat "$APP_DIR/VERSION.txt")"
 
+      - name: Capture regional build source for review
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_DIR="$RUNNER_TEMP/navi-source/iphone_navi_v1_6"
+          OUT="$RUNNER_TEMP/chiba-source-review"
+          mkdir -p "$OUT"
+          cp "$APP_DIR/tools/build_chiba.sh" "$OUT/"
+          cp "$APP_DIR/tools/build_region.py" "$OUT/"
+          cp "$APP_DIR/tools/routing_rules.py" "$OUT/"
+          cp "$APP_DIR/tools/requirements.txt" "$OUT/"
+          {
+            echo "=== OSM download references ==="
+            grep -RniE 'geofabrik|openstreetmap\.fr|\.osm\.pbf|curl|wget|md5|sha256' "$APP_DIR/tools" --include='*.sh' --include='*.py' || true
+          } > "$OUT/download-references.txt"
+          cat "$OUT/download-references.txt"
+
+      - name: Upload regional build source review
+        uses: actions/upload-artifact@v7
+        with:
+          name: chiba-source-review
+          path: ${{ runner.temp }}/chiba-source-review/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Install build dependencies
         shell: bash
         run: |
