@@ -44,11 +44,11 @@ def apply(app: Path) -> None:
     if helper_start < 0:
         replace_once(
             rules,
-            "def oneway_direction(tags: dict) -> str:\\n",
-            helper_definition + "def oneway_direction(tags: dict) -> str:\\n",
+            "def oneway_direction(tags: dict) -> str:\n",
+            helper_definition + "def oneway_direction(tags: dict) -> str:\n",
         )
     else:
-        helper_end = text.find("\\ndef oneway_direction(tags: dict) -> str:", helper_start)
+        helper_end = text.find("\ndef oneway_direction(tags: dict) -> str:", helper_start)
         if helper_end < 0:
             raise SystemExit("Could not find the end of barrier_blocks_motor_vehicle")
         text = text[:helper_start] + helper_definition + text[helper_end + 1:]
