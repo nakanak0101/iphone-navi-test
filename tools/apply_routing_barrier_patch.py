@@ -37,24 +37,34 @@ def oneway_direction(tags: dict) -> str:
 
     builder = app / "tools/build_region.py"
     source = builder.read_text(encoding="utf-8")
-    import_old = "from routing_rules import access_allowed, oneway_direction, speed_kmh, EXCLUDED, compile_way_segments, compile_turn_restriction"
-    import_new = import_old + ", barrier_blocks_motor_vehicle"
     import_lines = [line for line in source.splitlines() if line.startswith("from routing_rules import ")]
     if not import_lines:
         raise SystemExit("routing_rules import line not found")
     if "barrier_blocks_motor_vehicle" not in import_lines[0]:
-        replace_once(builder, import_old, import_new)
+        # Patch the actual import statement, not an expected spelling of it.
+        old_line = import_lines[0]
+        replace_once(builder, old_line, old_line.rstrip() + ", barrier_blocks_motor_vehicle")
         source = builder.read_text(encoding="utf-8")
 
     # Initialize the set in Collector.__init__; do not use a global substring
     # test because references in node()/way() do not imply initialization.
     if "class Collector" not in source:
         raise SystemExit("Collector class not found")
-    constructor_anchor = "self.unsupported_oneway_ways=0"
     init_statement = "self.blocked_barrier_nodes=set()"
-    if init_statement not in source:
-        replace_once(builder, constructor_anchor, constructor_anchor + ";" + init_statement)
-        source = builder.read_text(encoding="utf-8")
+    constructor_start = source.index("class Collector")
+    constructor_end = source.index("    def node", constructor_start)
+    constructor = source[constructor_start:constructor_end]
+    if init_statement not in constructor:
+        # Insert beside the base-handler initialization; this survives harmless
+        # spacing/formatting changes to the remaining Collector fields.
+        init_call = "super().__init__()"
+        if init_call not in constructor:
+            raise SystemExit("Collector.__init__ base initialization anchor not found")
+        updated_constructor = constructor.replace(
+            init_call, init_call + ";" + init_statement, 1)
+        source = source[:constructor_start] + updated_constructor + source[constructor_end:]
+        builder.write_text(source, encoding="utf-8")
+    source = builder.read_text(encoding="utf-8")
     constructor_start = source.index("class Collector")
     constructor_end = source.index("    def node", constructor_start)
     constructor = source[constructor_start:constructor_end]
@@ -106,6 +116,26 @@ def oneway_direction(tags: dict) -> str:
         raise SystemExit("Barrier patch incomplete: " + ", ".join(missing))
     builder.write_text(source, encoding="utf-8")
 
+    # Increase retry tolerance for temporary Geofabrik connection failures.
+    # Keep the official host: alternate legacy mirrors may serve stale extracts.
+    build_script = app / "tools/build_chiba.sh"
+    build_text = build_script.read_text(encoding="utf-8")
+    download_replacements = (
+        ('curl -fL --retry 3 --retry-all-errors "$PBF_MD5_URL" -o "$PBF.md5"',
+         'curl -fL --connect-timeout 30 --max-time 1800 --retry 8 --retry-all-errors --retry-max-time 600 "$PBF_MD5_URL" -o "$PBF.md5"'),
+        ('EXPECTED="$(awk \'{print $1}\' "$PBF.md5")"',
+         'EXPECTED="$(awk \'NF {print $1; exit}\' "$PBF.md5")"\\n[[ "$EXPECTED" =~ ^[[:xdigit:]]{32}$ ]] || { echo "Invalid Geofabrik MD5 sidecar"; rm -f "$PBF.md5"; exit 2; }'),
+        ('curl -fL --retry 3 --retry-all-errors -C - "$PBF_URL" -o "$PART"',
+         'curl -fL --connect-timeout 30 --max-time 1800 --retry 8 --retry-all-errors --retry-max-time 600 -C - "$PBF_URL" -o "$PART"'),
+    )
+    for old, new in download_replacements:
+        if new in build_text:
+            continue
+        if old not in build_text:
+            raise SystemExit("Geofabrik download anchor not found in build_chiba.sh: " + old)
+        build_text = build_text.replace(old, new, 1)
+    build_script.write_text(build_text, encoding="utf-8")
+
     tests = app / "tests/routing_rules_test.py"
     test_source = tests.read_text(encoding="utf-8")
     if "barrier_blocks_motor_vehicle" not in test_source:
@@ -136,7 +166,13 @@ def oneway_direction(tags: dict) -> str:
             raise SystemExit("Routing test insertion anchor not found")
         test_source = test_source.replace(anchor, tests_block, 1)
         tests.write_text(test_source, encoding="utf-8")
-    print("Applied V1.6.2 car-barrier routing patch")
+    # Ensure the generated download script remains syntactically valid shell.
+    import subprocess
+    subprocess.run(["bash", "-n", str(build_script)], check=True)
+    if "barrier_blocks_motor_vehicle" not in [line for line in builder.read_text(encoding="utf-8").splitlines()
+                                               if line.startswith("from routing_rules import ")][0]:
+        raise SystemExit("barrier helper import verification failed")
+    print("Applied V1.6.2 car-barrier routing and resilient download patch")
 
 
 if __name__ == "__main__":
