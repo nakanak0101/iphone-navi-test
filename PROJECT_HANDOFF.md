@@ -22,6 +22,7 @@ PR: https://github.com/nakanak0101/iphone-navi-test/pull/1
 - 作業ブランチ: improve/routing-barriers-v162
 - ベース: main
 - 直近のコード変更commit:
+  - 662e9adbbaa825a02d37a3c9210263b8d4f1ae55 — Keep manual and PR runs from publishing GitHub Pages
   - b1b275e1273a4097e82c675c43fd61670e77ad14 — Correct generated PBF order guard quoting
 - その後の引き継ぎ文書更新commit:
   - 4fd2577f97c55ffed94072d9797eb209afaf2f88 — Update handoff with CI failure analysis and hardening work
@@ -68,8 +69,10 @@ V1.6.1 の正式ソースZIPに対し、CIで V1.6.2 の車両向け物理バリ
 - Upload GitHub Pages artifact
 - Deploy to GitHub Pages
 
-条件:
-`if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'`
+条件（2026-12-04の最新修正）:
+`if: github.event_name == 'push' && github.ref == 'refs/heads/main'`
+
+PRとworkflow_dispatchはPagesのConfigure/Upload/Deployをすべてskipし、mainへのpushだけが公開経路になる。手動テストでPagesが公開されないことをCIで確認する。
 
 変更コミット:
 557f52094bfa380af7767eadaf6b48e48b9b3efb
