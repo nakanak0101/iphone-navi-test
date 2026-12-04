@@ -87,8 +87,20 @@ def oneway_direction(tags: dict) -> str:
                 "h.blocked_barrier_nodes else c", "routing_coords =")
     routing_imports = [line for line in source.splitlines()
                        if line.startswith("from routing_rules import ")]
-    if not routing_imports or "barrier_blocks_motor_vehicle" not in routing_imports[0]:
-        raise SystemExit("barrier_blocks_motor_vehicle is not imported into build_region.py")
+    if not routing_imports:
+        raise SystemExit("routing_rules import line not found")
+    if "barrier_blocks_motor_vehicle" not in routing_imports[0]:
+        # Some archive revisions may use a longer or reformatted import list.
+        line = routing_imports[0]
+        if "compile_turn_restriction" in line:
+            replace_once(builder, line, line.rstrip() + ", barrier_blocks_motor_vehicle")
+            source = builder.read_text(encoding="utf-8")
+        else:
+            raise SystemExit("Cannot safely extend routing_rules import line: " + line)
+        routing_imports = [line for line in source.splitlines()
+                           if line.startswith("from routing_rules import ")]
+    if "barrier_blocks_motor_vehicle" not in routing_imports[0]:
+        raise SystemExit("barrier helper import verification failed")
     missing = [x for x in required if x not in source]
     if missing:
         raise SystemExit("Barrier patch incomplete: " + ", ".join(missing))
