@@ -73,7 +73,7 @@ def apply(app: Path) -> None:
         if init_call not in constructor:
             raise SystemExit("Collector.__init__ base initialization anchor not found")
         updated_constructor = constructor.replace(
-            init_call, init_call + "\\n        " + init_statement, 1)
+            init_call, init_call + "\n        " + init_statement, 1)
         source = source[:constructor_start] + updated_constructor + source[constructor_end:]
         builder.write_text(source, encoding="utf-8")
     source = builder.read_text(encoding="utf-8")
