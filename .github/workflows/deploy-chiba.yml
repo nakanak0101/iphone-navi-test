@@ -5,10 +5,6 @@ on:
   pull_request:
     branches:
       - main
-    paths:
-      - "iphone_navi_v1_6.zip"
-      - ".github/workflows/deploy-chiba.yml"
-      - "tools/apply_routing_barrier_patch.py"
   push:
     branches:
       - main
