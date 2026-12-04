@@ -1,0 +1,143 @@
+# iPhone NAVI — Project Handoff
+
+最終更新: 2026-12-04 (JST)
+対象リポジトリ: https://github.com/nakanak0101/iphone-navi-test
+対象PR: #1 — V1.6.2: 車両向け道路バリアをルート探索へ反映
+PR: https://github.com/nakanak0101/iphone-navi-test/pull/1
+作業ブランチ: improve/routing-barriers-v162
+ベースブランチ: main
+
+## 1. 再開時の最優先ルール
+- PR #1 は Draft のまま維持する。Ready for review / merge は行わない。
+- Pages へのアップロード・デプロイは、ユーザーが明示的に許可するまで実行しない。
+- V1.6.1 ZIP を基準ソースとして扱い、CIで V1.6.2 パッチを適用する構成。ZIP自体に V1.6.2 が統合済みとは表現しない。
+- テストが通ったことと、千葉の実PBF生成・成果物検証が成功したことを混同しない。
+- 変更前に必ずブランチとHEADを確認し、同じファイルの更新を並列実行しない。
+- 既存の検索機能・POI・住所の座標を壊さない。変更はルーティング用座標に限定する。
+- 現地の交通規制・標識がナビのデータより優先される。
+
+## 2. 現在のGit状態（2026-12-04確認）
+- リポジトリ: nakanak0101/iphone-navi-test
+- PR: #1
+- 作業ブランチ: improve/routing-barriers-v162
+- ベース: main
+- 直近の作業ブランチHEADとして確認したコミット:
+  - 557f52094bfa380af7767eadaf6b48e48b9b3efb — Prevent Pages deployment from non-main manual runs
+- その直前:
+  - 231fd252a30722ff73bc7c93485cddc71da14031 — Make barrier helper import patch compatible with archive variants
+  - b1664afd4ba71198a837f85b900cb4248064ddf0 — Harden barrier patch initialization and validation
+- 以前の main 側コミット:
+  - 200a3cca2695b6896c5191e5e5471ea5d68ab04b — Make V1.6.2 barrier patch safe to reapply
+- 重要: main と作業ブランチは分岐している。作業開始時に必ず compare_commits で最新の ahead/behind と merge-base を再確認する。古い差分数を前提にしない。
+- PRの変更ファイルとして確認したもの:
+  - .github/workflows/deploy-chiba.yml
+  - tools/apply_routing_barrier_patch.py
+- PRのレビューコメント／レビューは確認時点でなし。
+
+## 3. PRの目的と設計
+V1.6.1 の正式ソースZIPに対し、CIで V1.6.2 の車両向け物理バリア処理を適用する。
+- OSM node の barrier/access タグを読み、車が通れないと判定したノードを記録。
+- 道路 way のルーティング用座標列だけ、該当ノード位置を None にしてセグメント分割する。
+- POI/住所用の元座標は維持する。
+- 物理バリアで車ルートが通過してしまう誤りを抑制する。
+- 判定は OSMタグの範囲であり、現実の全てのバリア・時間帯・車両寸法を網羅するものではない。
+
+## 4. 現行CIワークフローの確認事項
+ファイル: .github/workflows/deploy-chiba.yml
+- pull_request (main向け) で検証を実行。
+- push main の対象ファイル変更、および workflow_dispatch で起動可能。
+- PR用のconcurrency groupをPR番号/refごとに分離。
+- Ubuntu 24.04、Node 24、Python 3.12、Go stable。
+- iphone_navi_v1_6.zip を展開し VERSION.txt が 1.6.1 であることを確認。
+- apply_routing_barrier_patch.py を実行し、2回目実行後に対象ファイルのハッシュが変わらないことを検証。
+- routing helper、Collector初期化、node検出、Python AST parse を検証。
+- JavaScript tests、routing_rules_test.py、py_compile、bash -n を実行。
+- 千葉の地図/道路グラフ/POI/住所を生成し、manifestとrelease validatorを実行。
+- source review / build report / diagnostics をartifact化する構成。
+- Pages関連ステップはPRでは実行しない構成。
+
+### 2026-12-04に追加した安全ガード
+手動 workflow_dispatch は既定ブランチ以外からも実行できるため、PR用ブランチからの手動実行でPagesデプロイされる可能性を避けるため、次の3ステップにガードを追加した:
+- Configure GitHub Pages
+- Upload GitHub Pages artifact
+- Deploy to GitHub Pages
+
+条件:
+`if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'`
+
+変更コミット:
+557f52094bfa380af7767eadaf6b48e48b9b3efb
+
+注意: このガード変更はGitHub上へコミット済みだが、変更後のCI実行・workflow_dispatchの挙動はまだ実行確認していない。次の作業でYAML構文、条件、PR実行経路を再確認する。
+
+## 5. バリアパッチの現状と注意点
+ファイル: tools/apply_routing_barrier_patch.py
+確認済みの処理:
+- routing_rules.py に barrier_blocks_motor_vehicle を追加。
+- accessタグは motorcar → motor_vehicle → vehicle → access の順で確認し、最初に存在する値をDENIEDと照合する設計。
+- デフォルトの物理バリア候補: bollard, block, bus_trap, cycle_barrier, jersey_barrier, kissing_gate, stile, sump_buster, chain。
+- build_region.py の Collector に blocked_barrier_nodes set を初期化。
+- node callback で対象バリアnode IDを追加。
+- way callback で routing_coords のみを分割し、POI/住所の元coordsを残す。
+- パッチ内の必須文字列検査で不完全適用を検出する。
+- routing_rules_test.py に基本的なタグ判定とway分割テストを追加。
+- 一部のアーカイブ差異に対応するため import line の互換処理を追加。
+
+未解決・要検証:
+1. OSM PBF callback順序。way callback時点で参照nodeの barrier ID が収集済みとは限らない。実データのnode/way順序に依存するなら、way-first/node-laterでバリアが漏れる可能性がある。実装のPBF処理方式を確認し、順序保証がない場合は2-pass処理またはway後処理を検討。
+2. access階層の意味。motorcar/motor_vehicle/vehicle/accessの優先順位と値の扱いがOSM access semanticsに合っているか、motorcar=yesがaccess=noを上書きする例などをテストで確定する。
+3. barrier種類ごとの通行可否。gate/lift_gate/swing_gate/bollard等で access タグ欠落時の扱いが過剰遮断/見逃しにならないかを確認。
+4. node が道路way上にあるケースと、複数wayが同一nodeを共有するケース。
+5. 道路境界、連続する複数バリア、way先頭/末尾、複数セグメントの分割。
+6. POI/住所代表座標が従来どおり維持される回帰試験。
+7. reportに blocked barrier node数が記録されるか。現行パッチではbuild reportメトリクスの追加が必須検査に含まれていないため、成果物から実際の適用数を検証できるか確認。
+8. routing_rules_test.pyのテストがZIP内の実コードに適切に挿入されるか。patcher自体の単体テストを用意し、複数ZIP variantでテストする。
+9. patcherの再実行安全性。1回目と2回目のファイルハッシュ一致を維持する。
+10. 文字列置換anchorがarchive variantsで一意であるか。失敗時に部分変更状態を残さないか確認。
+
+## 6. CI・実データ検証の確定状態
+- GitHub connector経由で b1664afd および 2026-12-04の最新コミット 231fd252 について workflow run / combined status を照会したが、workflow_runs=[]、statuses=[] が返った。
+- したがってCI成功/失敗/実行中のいずれも現時点では断定できない。
+- PR本文に残る「Run #4」「千葉生成中」は過去の記録であり、最新実行の根拠として使わない。
+- 千葉PBF生成結果、PMTiles verify、manifest、release validator、build-reportの生成数・ファイルサイズ・メモリ・時間は未確定。
+- GitHub Pagesデプロイは未実施扱い。iPhone Safari実機でのGPS・完全オフライン試験も未実施。
+- Geofabrik .md5 接続失敗が過去の阻害要因として引き継がれているが、現行の実際のbuild_chiba.sh/download referencesを確認し、最新ログで原因を再確定する。ミラーを追加する場合も、チェックサム検証を外さない。
+
+## 7. 既存の未実装バックログ（PATCH_NOTES.md）
+正式ZIPはV1.6.1が基準。次の改善はソースZIPに統合・CI検証されるまで未実装として扱う:
+- 日本語住所検索: 全角/半角、住所区切り、空白正規化、住所要素結合、別名/ブランド検索、完全一致/前方一致優先、件数制限、不正index行の無視。
+- ビルダー最適化: OSM callback中の道路way逐次コンパイル、Shapely prepared geometry、tag dict保持量削減、gzipへの直接stream、build report counters。
+- address-search-regression.test.js は現状workflowが展開ZIPへコピー/実行していないとPATCH_NOTESに記録。
+- tests/build_region_collector_test.py は空で、Collector回帰テストがないとPATCH_NOTESに記録。
+- 全関東実PBFでのベースライン比較（時間、最大メモリ、道路数、POI数、住所数、PMTilesサイズ、パッケージサイズ）。
+- iPhone SafariのGPS・オフライン動作試験。
+
+## 8. 次回の具体的な作業順序
+1. GitHubのPR #1、作業ブランチHEAD、main HEAD、最新Actionsを再取得。古いRun番号を流用しない。
+2. 557f520 のworkflow変更を再読込し、3つのPagesステップにmain-onlyガードが適用されていること、YAML構文が正しいことを確認。
+3. 変更後のPR CIを確認。runが存在するならjobs/steps/logs/artifactsを取得し、失敗箇所を特定。
+4. CI実行が取れない場合はActions画面での確認が必要な旨を記録し、成功扱いにしない。
+5. workflowの「Capture regional build source review」artifactからbuild_chiba.sh/build_region.py/routing_rules.py/download referencesを確認。
+6. Geofabrik取得の実エラーをログで確定。ミラー候補とchecksum URL/形式を調査し、整合するミラーのみ追加。
+7. PBF node/way callback順序を確認。順序保証がない場合はバリア収集とway分割の順序問題を修正。
+8. patcher単体テスト、タグ優先順位テスト、way分割テスト、POI/住所座標保護テストを追加。
+9. 実PBF生成を実施。build-report.json、全出力ファイル、サイズ、件数、処理時間、メモリを記録。
+10. PMTiles verify、manifest、release validatorを確認。
+11. V1.6.1ベースラインと件数/サイズ/時間を比較し、予期しない差分を調査。
+12. 最後にPR本文とPATCH_NOTESを実態に合わせて更新。Draft維持、Pages公開は許可があるまで実施しない。
+13. iPhone Safari実機のオンライン初回ロード、GPS、通信遮断後の完全オフライン、再起動後のキャッシュ復元を別工程で試験。
+
+## 9. 受け入れ基準
+- patcher 2回適用で対象ファイルのSHA256が一致。
+- すべてのunit/JS/static testsが成功。
+- barrier/accessのテーブルテストが成功。
+- PBF callback順序の問題が解消され、実PBFでbarrier nodeがway分割へ反映される。
+- POI/住所元座標に意図しない変更がない。
+- Chiba build reportに出力件数と処理統計が記録される。
+- PMTiles verify / manifest / release validatorが成功。
+- 成果物の件数・容量・処理時間がベースラインと比較可能。
+- PRはDraftのまま。Pagesデプロイはユーザーの明示許可後のみ。
+- 実機試験の未実施項目を未完了として明記。
+
+## 10. 再開時の短い指示
+「PROJECT_HANDOFF.mdを読み、GitHubの最新HEADとActionsを再確認してから、未解決事項の先頭（PBF callback順序と最新CI/Geofabrik原因）から改善・検証・修正を繰り返す。PR Draft維持、Pagesデプロイ禁止は厳守。」
