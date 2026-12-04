@@ -21,9 +21,12 @@ PR: https://github.com/nakanak0101/iphone-navi-test/pull/1
 - PR: #1
 - 作業ブランチ: improve/routing-barriers-v162
 - ベース: main
-- 直近の作業ブランチHEADとして確認したコミット:
-  - 557f52094bfa380af7767eadaf6b48e48b9b3efb — Prevent Pages deployment from non-main manual runs
+- 直近の作業ブランチHEAD（2026-12-04確認）:
+  - b1b275e1273a4097e82c675c43fd61670e77ad14 — Correct generated PBF order guard quoting
 - その直前:
+  - 4ecd257fa9b8fdb67deffa1a2c626fec20a20abd — Fail closed on unsorted PBF and validate Geofabrik checksum sidecar
+  - bc72e12e145726c0a3632f52e2cfcc80d5d7ff72 — Harden barrier patching and Geofabrik download retries
+  - 557f52094bfa380af7767eadaf6b48e48b9b3efb — Prevent Pages deployment from non-main manual runs
   - 231fd252a30722ff73bc7c93485cddc71da14031 — Make barrier helper import patch compatible with archive variants
   - b1664afd4ba71198a837f85b900cb4248064ddf0 — Harden barrier patch initialization and validation
 - 以前の main 側コミット:
@@ -75,6 +78,7 @@ V1.6.1 の正式ソースZIPに対し、CIで V1.6.2 の車両向け物理バリ
 確認済みの処理:
 - routing_rules.py に barrier_blocks_motor_vehicle を追加。
 - accessタグは motorcar → motor_vehicle → vehicle → access の順で確認し、最初に存在する値をDENIEDと照合する設計。
+- 2026-12-04の追加: Collectorでway callback開始を記録し、その後にnode callbackが発生した場合はRuntimeErrorで停止するfail-closed順序ガード。通常のNode→Way順序では動作を変えない。
 - デフォルトの物理バリア候補: bollard, block, bus_trap, cycle_barrier, jersey_barrier, kissing_gate, stile, sump_buster, chain。
 - build_region.py の Collector に blocked_barrier_nodes set を初期化。
 - node callback で対象バリアnode IDを追加。
@@ -101,7 +105,16 @@ V1.6.1 の正式ソースZIPに対し、CIで V1.6.2 の車両向け物理バリ
 - PR本文に残る「Run #4」「千葉生成中」は過去の記録であり、最新実行の根拠として使わない。
 - 千葉PBF生成結果、PMTiles verify、manifest、release validator、build-reportの生成数・ファイルサイズ・メモリ・時間は未確定。
 - GitHub Pagesデプロイは未実施扱い。iPhone Safari実機でのGPS・完全オフライン試験も未実施。
-- Geofabrik .md5 接続失敗が過去の阻害要因として引き継がれているが、現行の実際のbuild_chiba.sh/download referencesを確認し、最新ログで原因を再確定する。ミラーを追加する場合も、チェックサム検証を外さない。
+- Geofabrikの過去ログはRun #5で `.md5` URLへのTCP接続拒否（curl exit 7）。Run #6 attempt 2では約503 MBのKanto PBFをダウンロードし、後続のPMTiles抽出・verifyまで到達しているため、常時のチェックサム障害ではなく一時的なホスト到達性の問題と判明。MD5チェックサムは引き続き必須。2026-12-04に公式Geofabrikホストを維持したまま接続timeout 30秒、max-time 1800秒、retry 8回、retry-max-time 600秒へ強化し、`.md5`内容が32桁hexか検証する処理を追加。古いミラーへ自動フォールバックしない。
+- Run #6 attempt 2の実際の失敗原因はGeofabrikではなく `NameError: barrier_blocks_motor_vehicle is not defined`。node callbackで呼び出しは追加されたが、helper importが実際の `build_region.py` import行に追加されなかった。最新patcherでは実在するimport行を取得して追記するよう修正。
+
+## 6-A. 2026-12-04の追加検証・修正履歴
+- Run #5 (47089864207): patcherとJS/Python/static testsは成功。Geofabrik `.md5` 取得時に `curl: (7) Failed to connect to download.geofabrik.de:443` が4回発生し、exit 7で終了。
+- Run #6 attempt 2 (47097393909): patcher・依存導入・JS/Python/static testsは成功。Kanto PBF約503 MB取得、千葉境界取得、5 km buffer作成、Chiba PMTiles約98,879,521 bytes抽出と `pmtiles verify` 成功。その後routing graph生成開始時に `NameError: barrier_blocks_motor_vehicle is not defined` で停止。build-report.jsonは未生成。したがって千葉のベースマップ生成は成功したが、道路グラフ/POI/住所生成は未完了。
+- Run #6のsource-review artifactで、正式ZIPはV1.6.1、CIでパッチを適用して1.6.2にしていることを再確認。
+- 2026-12-04にpatcherを更新: 実際のrouting_rules import行へhelperを追記、Collector内のbarrier set初期化を検証、Geofabrik retry強化とMD5形式検査、PBFでway後にnodeが来た場合のfail-closedガードを追加。
+- ローカルのCI source-review artifactを使った回帰シミュレーション: helper import/Collector初期化/通常Node→Way順序/Way→Node順序違反停止/Geofabrik shell構文を確認。PASS。ただしこれは実PBFの再生成ではなく、GitHub Actionsで最新commitを実行した結果でもない。
+- 最新patcher変更はまだGitHub Actionsで実行確認されていない。現時点で最新CIは未確認として扱う。
 
 ## 7. 既存の未実装バックログ（PATCH_NOTES.md）
 正式ZIPはV1.6.1が基準。次の改善はソースZIPに統合・CI検証されるまで未実装として扱う:
@@ -113,12 +126,12 @@ V1.6.1 の正式ソースZIPに対し、CIで V1.6.2 の車両向け物理バリ
 - iPhone SafariのGPS・オフライン動作試験。
 
 ## 8. 次回の具体的な作業順序
-1. GitHubのPR #1、作業ブランチHEAD、main HEAD、最新Actionsを再取得。古いRun番号を流用しない。
+1. GitHubのPR #1、作業ブランチHEAD、main HEAD、最新Actionsを再取得。2026-12-04最新patcher commit b1b275e以降のrunがまだ見えない場合は未実行と記録する。
 2. 557f520 のworkflow変更を再読込し、3つのPagesステップにmain-onlyガードが適用されていること、YAML構文が正しいことを確認。
 3. 変更後のPR CIを確認。runが存在するならjobs/steps/logs/artifactsを取得し、失敗箇所を特定。
 4. CI実行が取れない場合はActions画面での確認が必要な旨を記録し、成功扱いにしない。
 5. workflowの「Capture regional build source review」artifactからbuild_chiba.sh/build_region.py/routing_rules.py/download referencesを確認。
-6. Geofabrik取得の実エラーをログで確定。ミラー候補とchecksum URL/形式を調査し、整合するミラーのみ追加。
+6. GeofabrikはRun #5で一時的な接続拒否、Run #6 attempt 2ではPBF/MD5取得に成功したと確定済み。強化retryとMD5形式検査がCIで動くか確認し、公式ホストとMD5照合を維持する。
 7. PBF node/way callback順序を確認。順序保証がない場合はバリア収集とway分割の順序問題を修正。
 8. patcher単体テスト、タグ優先順位テスト、way分割テスト、POI/住所座標保護テストを追加。
 9. 実PBF生成を実施。build-report.json、全出力ファイル、サイズ、件数、処理時間、メモリを記録。
