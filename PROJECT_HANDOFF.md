@@ -21,8 +21,11 @@ PR: https://github.com/nakanak0101/iphone-navi-test/pull/1
 - PR: #1
 - 作業ブランチ: improve/routing-barriers-v162
 - ベース: main
-- 直近の作業ブランチHEAD（2026-12-04確認）:
+- 直近のコード変更commit:
   - b1b275e1273a4097e82c675c43fd61670e77ad14 — Correct generated PBF order guard quoting
+- その後の引き継ぎ文書更新commit:
+  - 4fd2577f97c55ffed94072d9797eb209afaf2f88 — Update handoff with CI failure analysis and hardening work
+- PRのHEADは引き継ぎ文書更新により上記4fd2577へ進んでいる。
 - その直前:
   - 4ecd257fa9b8fdb67deffa1a2c626fec20a20abd — Fail closed on unsorted PBF and validate Geofabrik checksum sidecar
   - bc72e12e145726c0a3632f52e2cfcc80d5d7ff72 — Harden barrier patching and Geofabrik download retries
