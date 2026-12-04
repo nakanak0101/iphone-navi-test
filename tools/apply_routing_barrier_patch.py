@@ -16,13 +16,13 @@ def replace_once(path: Path, old: str, new: str) -> None:
 def apply(app: Path) -> None:
     rules = app / "tools/routing_rules.py"
     text = rules.read_text(encoding="utf-8")
-    helper_definition = """def barrier_blocks_motor_vehicle(tags: dict) -> bool:
-    \\"\\"\\"Fail closed for physical barriers unless car access is explicitly allowed.
-    
+    helper_definition = '''def barrier_blocks_motor_vehicle(tags: dict) -> bool:
+    """Fail closed for physical barriers unless car access is explicitly allowed.
+
     Access specificity follows OSM's hierarchy: motorcar, motor_vehicle,
     vehicle, then access. Conditional restrictions are not time-evaluated by
     this offline router, so potentially restricted barriers are blocked.
-    \\"\\"\\"
+    """
     barrier = str(tags.get("barrier", "")).strip().lower()
     if not barrier:
         return False
@@ -39,20 +39,19 @@ def apply(app: Path) -> None:
     return barrier not in {"entrance", "cattle_grid", "toll_booth"}
 
 
-def oneway_direction(tags: dict) -> str:
-"""
+'''
     helper_start = text.find("def barrier_blocks_motor_vehicle")
     if helper_start < 0:
         replace_once(
             rules,
             "def oneway_direction(tags: dict) -> str:\\n",
-            helper_definition,
+            helper_definition + "def oneway_direction(tags: dict) -> str:\\n",
         )
     else:
         helper_end = text.find("\\ndef oneway_direction(tags: dict) -> str:", helper_start)
         if helper_end < 0:
             raise SystemExit("Could not find the end of barrier_blocks_motor_vehicle")
-        text = text[:helper_start] + helper_definition.rstrip() + "\\n\\n" + text[helper_end + 1:]
+        text = text[:helper_start] + helper_definition + text[helper_end + 1:]
         rules.write_text(text, encoding="utf-8")
 
     builder = app / "tools/build_region.py"
