@@ -153,6 +153,7 @@ jobs:
           done
 
           python -m unittest discover -s tests -p 'routing_rules_test.py' -v
+          python "$GITHUB_WORKSPACE/tests/test_barrier_compiler.py" "$APP_DIR"
           python -m py_compile tools/*.py tests/*.py
           bash -n tools/build_chiba.sh tools/vendor_assets.sh
 
