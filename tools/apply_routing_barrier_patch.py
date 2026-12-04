@@ -124,7 +124,7 @@ def oneway_direction(tags: dict) -> str:
         ('curl -fL --retry 3 --retry-all-errors "$PBF_MD5_URL" -o "$PBF.md5"',
          'curl -fL --connect-timeout 30 --max-time 1800 --retry 8 --retry-all-errors --retry-max-time 600 "$PBF_MD5_URL" -o "$PBF.md5"'),
         ('EXPECTED="$(awk \'{print $1}\' "$PBF.md5")"',
-         'EXPECTED="$(awk \'NF {print $1; exit}\' "$PBF.md5")"\\n[[ "$EXPECTED" =~ ^[[:xdigit:]]{32}$ ]] || { echo "Invalid Geofabrik MD5 sidecar"; rm -f "$PBF.md5"; exit 2; }'),
+         'EXPECTED="$(awk \'NF {print $1; exit}\' "$PBF.md5")"\n[[ "$EXPECTED" =~ ^[[:xdigit:]]{32}$ ]] || { echo "Invalid Geofabrik MD5 sidecar"; rm -f "$PBF.md5"; exit 2; }'),
         ('curl -fL --retry 3 --retry-all-errors -C - "$PBF_URL" -o "$PART"',
          'curl -fL --connect-timeout 30 --max-time 1800 --retry 8 --retry-all-errors --retry-max-time 600 -C - "$PBF_URL" -o "$PART"'),
     )
@@ -166,6 +166,35 @@ def oneway_direction(tags: dict) -> str:
             raise SystemExit("Routing test insertion anchor not found")
         test_source = test_source.replace(anchor, tests_block, 1)
         tests.write_text(test_source, encoding="utf-8")
+
+    # Fail closed if a malformed/unsorted PBF delivers a node after the first way.
+    # Standard sorted extracts deliver all nodes before ways; this also protects
+    # the locations index and ensures the barrier-node set is complete.
+    if "self.seen_way=False" not in source:
+        constructor_start = source.index("class Collector")
+        constructor_end = source.index("    def node", constructor_start)
+        constructor = source[constructor_start:constructor_end]
+        constructor_anchor = "super().__init__()"
+        if constructor_anchor not in constructor:
+            raise SystemExit("Collector base initialization not found for PBF order guard")
+        updated = constructor.replace(constructor_anchor, constructor_anchor + ";self.seen_way=False", 1)
+        source = source[:constructor_start] + updated + source[constructor_end:]
+        builder.write_text(source, encoding="utf-8")
+    source = builder.read_text(encoding="utf-8")
+    node_method_anchor = "    def node(self,n):\\n"
+    node_guard = "    def node(self,n):\\n        if self.seen_way:\\n            raise RuntimeError(\\"Unsorted OSM PBF: node callback received after way callback; refusing incomplete barrier graph\\")\\n"
+    if node_guard not in source:
+        if source.count(node_method_anchor) != 1:
+            raise SystemExit("Collector node callback anchor is ambiguous")
+        source = source.replace(node_method_anchor, node_guard, 1)
+    way_method_anchor = "    def way(self,w):\\n"
+    way_guard = "    def way(self,w):\\n        self.seen_way=True\\n"
+    if way_guard not in source:
+        if source.count(way_method_anchor) != 1:
+            raise SystemExit("Collector way callback anchor is ambiguous")
+        source = source.replace(way_method_anchor, way_guard, 1)
+    builder.write_text(source, encoding="utf-8")
+
     # Ensure the generated download script remains syntactically valid shell.
     import subprocess
     subprocess.run(["bash", "-n", str(build_script)], check=True)
