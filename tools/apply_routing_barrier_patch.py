@@ -83,6 +83,30 @@ def apply(app: Path) -> None:
     if init_statement not in constructor:
         raise SystemExit("blocked_barrier_nodes initialization did not land inside Collector.__init__")
 
+    # Always refresh legacy barrier expectations, even when older tests exist.
+    test_import = "from routing_rules import access_allowed, oneway_direction, speed_kmh, compile_way_segments, compile_turn_restriction"
+    if test_import in test_source:
+        test_source = test_source.replace(test_import, test_import + ", barrier_blocks_motor_vehicle", 1)
+    test_source = test_source.replace(
+        'self.assertFalse(barrier_blocks_motor_vehicle({"barrier":"gate"}))',
+        'self.assertTrue(barrier_blocks_motor_vehicle({"barrier":"gate"}))')
+    if 'self.assertTrue(barrier_blocks_motor_vehicle({"barrier":"gate"}))' not in test_source:
+        anchor = "    def test_speed(self):"
+        cases = '''    def test_barrier_semantics_extended(self):
+        self.assertTrue(barrier_blocks_motor_vehicle({"barrier":"gate"}))
+        self.assertFalse(barrier_blocks_motor_vehicle({"barrier":"entrance"}))
+        self.assertFalse(barrier_blocks_motor_vehicle({"barrier":"cattle_grid"}))
+        self.assertFalse(barrier_blocks_motor_vehicle({"barrier":"toll_booth"}))
+        self.assertTrue(barrier_blocks_motor_vehicle({"barrier":"unknown_barrier"}))
+        self.assertTrue(barrier_blocks_motor_vehicle({"barrier":"gate", "access:conditional":"no @ (Mo-Fr)"}))
+        self.assertFalse(barrier_blocks_motor_vehicle({"barrier":"gate", "motorcar":"yes", "motor_vehicle":"no"}))
+
+'''
+        if anchor not in test_source:
+            raise SystemExit("Extended barrier test insertion anchor not found")
+        test_source = test_source.replace(anchor, cases + anchor, 1)
+    tests.write_text(test_source, encoding="utf-8")
+
     node_anchor = '''        if self.poly.covers(Point(lon,lat)):
             category=(tags.get("amenity")'''
     node_insert = '''        if self.poly.covers(Point(lon,lat)):
