@@ -16,24 +16,44 @@ def replace_once(path: Path, old: str, new: str) -> None:
 def apply(app: Path) -> None:
     rules = app / "tools/routing_rules.py"
     text = rules.read_text(encoding="utf-8")
-    if "def barrier_blocks_motor_vehicle" not in text:
-        replace_once(rules, "def oneway_direction(tags: dict) -> str:\n", '''def barrier_blocks_motor_vehicle(tags: dict) -> bool:
-    """Identify physical barriers closed to motor vehicles."""
+    helper_definition = """def barrier_blocks_motor_vehicle(tags: dict) -> bool:
+    \\"\\"\\"Fail closed for physical barriers unless car access is explicitly allowed.
+    
+    Access specificity follows OSM's hierarchy: motorcar, motor_vehicle,
+    vehicle, then access. Conditional restrictions are not time-evaluated by
+    this offline router, so potentially restricted barriers are blocked.
+    \\"\\"\\"
     barrier = str(tags.get("barrier", "")).strip().lower()
     if not barrier:
         return False
+    if any(key in tags for key in ("access:conditional", "vehicle:conditional",
+                                   "motor_vehicle:conditional", "motorcar:conditional")):
+        return True
     for key in ("motorcar", "motor_vehicle", "vehicle", "access"):
         value = str(tags.get(key, "")).strip().lower()
         if value:
-            return value in DENIED
-    return barrier in {
-        "bollard", "block", "bus_trap", "cycle_barrier", "jersey_barrier",
-        "kissing_gate", "stile", "sump_buster", "chain",
-    }
+            return value not in ALLOWED
+    # Explicitly passable barrier types: an unobstructed entrance, a cattle
+    # grid that admits wheeled vehicles, and a toll booth traversed by paying
+    # road users. Undocumented/uncertain barrier defaults fail closed.
+    return barrier not in {"entrance", "cattle_grid", "toll_booth"}
 
 
 def oneway_direction(tags: dict) -> str:
-''')
+"""
+    helper_start = text.find("def barrier_blocks_motor_vehicle")
+    if helper_start < 0:
+        replace_once(
+            rules,
+            "def oneway_direction(tags: dict) -> str:\\n",
+            helper_definition,
+        )
+    else:
+        helper_end = text.find("\\ndef oneway_direction(tags: dict) -> str:", helper_start)
+        if helper_end < 0:
+            raise SystemExit("Could not find the end of barrier_blocks_motor_vehicle")
+        text = text[:helper_start] + helper_definition.rstrip() + "\\n\\n" + text[helper_end + 1:]
+        rules.write_text(text, encoding="utf-8")
 
     builder = app / "tools/build_region.py"
     source = builder.read_text(encoding="utf-8")
@@ -149,7 +169,7 @@ def oneway_direction(tags: dict) -> str:
         self.assertTrue(barrier_blocks_motor_vehicle({"barrier":"bollard"}))
         self.assertTrue(barrier_blocks_motor_vehicle({"barrier":"cycle_barrier"}))
         self.assertFalse(barrier_blocks_motor_vehicle({"barrier":"bollard", "motor_vehicle":"yes"}))
-        self.assertFalse(barrier_blocks_motor_vehicle({"barrier":"gate"}))
+        self.assertTrue(barrier_blocks_motor_vehicle({"barrier":"gate"}))
         self.assertTrue(barrier_blocks_motor_vehicle({"barrier":"gate", "motor_vehicle":"no"}))
         self.assertTrue(barrier_blocks_motor_vehicle({"barrier":"gate", "access":"private"}))
         self.assertFalse(barrier_blocks_motor_vehicle({"highway":"traffic_signals"}))
@@ -166,6 +186,23 @@ def oneway_direction(tags: dict) -> str:
             raise SystemExit("Routing test insertion anchor not found")
         test_source = test_source.replace(anchor, tests_block, 1)
         tests.write_text(test_source, encoding="utf-8")
+
+    # Refresh legacy tests that already had an older barrier helper test block.
+    test_source = test_source.replace(
+        'self.assertFalse(barrier_blocks_motor_vehicle({"barrier":"gate"}))',
+        'self.assertTrue(barrier_blocks_motor_vehicle({"barrier":"gate"}))')
+    if '"access:conditional"' not in test_source:
+        extra_cases = '''        self.assertFalse(barrier_blocks_motor_vehicle({"barrier":"entrance"}))
+        self.assertFalse(barrier_blocks_motor_vehicle({"barrier":"cattle_grid"}))
+        self.assertTrue(barrier_blocks_motor_vehicle({"barrier":"gate", "access:conditional":"no @ (Mo-Fr)" }))
+        self.assertFalse(barrier_blocks_motor_vehicle({"barrier":"gate", "motorcar":"yes", "motor_vehicle":"no"}))
+        self.assertTrue(barrier_blocks_motor_vehicle({"barrier":"unknown_barrier"}))
+'''
+        test_anchor = "    def test_speed(self):"
+        if test_anchor not in test_source:
+            raise SystemExit("Barrier regression test insertion anchor not found")
+        test_source = test_source.replace(test_anchor, extra_cases + test_anchor, 1)
+    tests.write_text(test_source, encoding="utf-8")
 
     # Fail closed if a malformed/unsorted PBF delivers a node after the first way.
     # Standard sorted extracts deliver all nodes before ways; this also protects
