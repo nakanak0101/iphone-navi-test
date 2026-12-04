@@ -21,12 +21,16 @@ PR: https://github.com/nakanak0101/iphone-navi-test/pull/1
 - PR: #1
 - 作業ブランチ: improve/routing-barriers-v162
 - ベース: main
-- 直近のコード変更commit:
+- 2026-12-05 01:xx JST時点の最新コードcommit:
+  - 36924cf9dcd35cf7980a1fda29b4e2d754abf467 — Harden Collector and routing-rule regression patch across legacy ZIP variants
+  - 074f7e52e9988175a0d84294d3b8d21d607f66f9 — Fix replacement of legacy barrier helper and Collector initialization
+  - e3c39d767a709dbfe9ca3a51e168f8b467006554 — Correct generated Collector initializer newline
+- それ以前の安全変更:
   - 662e9adbbaa825a02d37a3c9210263b8d4f1ae55 — Keep manual and PR runs from publishing GitHub Pages
   - b1b275e1273a4097e82c675c43fd61670e77ad14 — Correct generated PBF order guard quoting
 - その後の引き継ぎ文書更新commit:
   - 4fd2577f97c55ffed94072d9797eb209afaf2f88 — Update handoff with CI failure analysis and hardening work
-- PRのHEADは引き継ぎ文書更新により上記4fd2577へ進んでいる。
+- PRのHEADはその後もコード修正で進んでいる。
 - その直前:
   - 4ecd257fa9b8fdb67deffa1a2c626fec20a20abd — Fail closed on unsorted PBF and validate Geofabrik checksum sidecar
   - bc72e12e145726c0a3632f52e2cfcc80d5d7ff72 — Harden barrier patching and Geofabrik download retries
@@ -107,7 +111,8 @@ PRとworkflow_dispatchはPagesのConfigure/Upload/Deployをすべてskipし、ma
 
 ## 6. CI・実データ検証の確定状態
 - GitHub connector経由で b1664afd および 2026-12-04の最新コミット 231fd252 について workflow run / combined status を照会したが、workflow_runs=[]、statuses=[] が返った。
-- したがってCI成功/失敗/実行中のいずれも現時点では断定できない。
+- 最新HEAD e3c39d7の修正後にActions実行が存在しないことを再確認。CI結果は未確認のまま。
+- 過去Run #6 artifactのソースへ、今回作成した同等修正を手動で適用したローカル回帰シミュレーションでは、Python AST/compile、bash -n、barrier rule cases、Collector init、POI/address座標保持、barrier routing split、unsorted PBF fail-closedがPASS。ただしGitHub Actionsでpatcherそのものを実行した結果ではない。
 - PR本文に残る「Run #4」「千葉生成中」は過去の記録であり、最新実行の根拠として使わない。
 - 千葉PBF生成結果、PMTiles verify、manifest、release validator、build-reportの生成数・ファイルサイズ・メモリ・時間は未確定。
 - GitHub Pagesデプロイは未実施扱い。iPhone Safari実機でのGPS・完全オフライン試験も未実施。
@@ -132,7 +137,7 @@ PRとworkflow_dispatchはPagesのConfigure/Upload/Deployをすべてskipし、ma
 - iPhone SafariのGPS・オフライン動作試験。
 
 ## 8. 次回の具体的な作業順序
-1. GitHubのPR #1、作業ブランチHEAD、main HEAD、最新Actionsを再取得。2026-12-04最新patcher commit b1b275e以降のrunがまだ見えない場合は未実行と記録する。
+1. GitHubのPR #1、作業ブランチHEAD、main HEAD、最新Actionsを再取得。最新コードHEADは36924cf。2026-12-04最新patcher commit b1b275e以降のrunがまだ見えない場合は未実行と記録する。
 2. 557f520 のworkflow変更を再読込し、3つのPagesステップにmain-onlyガードが適用されていること、YAML構文が正しいことを確認。
 3. 変更後のPR CIを確認。runが存在するならjobs/steps/logs/artifactsを取得し、失敗箇所を特定。
 4. CI実行が取れない場合はActions画面での確認が必要な旨を記録し、成功扱いにしない。
@@ -145,6 +150,14 @@ PRとworkflow_dispatchはPagesのConfigure/Upload/Deployをすべてskipし、ma
 11. V1.6.1ベースラインと件数/サイズ/時間を比較し、予期しない差分を調査。
 12. 最後にPR本文とPATCH_NOTESを実態に合わせて更新。Draft維持、Pages公開は許可があるまで実施しない。
 13. iPhone Safari実機のオンライン初回ロード、GPS、通信遮断後の完全オフライン、再起動後のキャッシュ復元を別工程で試験。
+
+## 9. 2026-12-05追加検証ログ
+- 過去Run #6 chiba-source-review artifactを展開し、実ファイルで import漏れとblocked_barrier_nodes未初期化を確認。
+- 修正同等内容をartifactソースへ適用し、合成Collectorデータで回帰テストを実行: PASS。
+- Graphの分割でバリアnode 3がnodes/edgesから除去され、道路区間1-2と4-5の双方向edgeのみが残ることを確認。
+- 同nodeがPOI/住所でもあるケースでPOI/address元座標が変わらないことを確認。
+- Way callback後のNode callbackはRuntimeErrorで停止することを確認。
+- 最新patcher本体のclean ZIPへの適用・2回目適用のidempotenceは未確認。GitHub Actionsで必ず確認する。
 
 ## 9. 受け入れ基準
 - patcher 2回適用で対象ファイルのSHA256が一致。
