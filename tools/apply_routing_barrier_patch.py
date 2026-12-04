@@ -182,7 +182,7 @@ def oneway_direction(tags: dict) -> str:
         builder.write_text(source, encoding="utf-8")
     source = builder.read_text(encoding="utf-8")
     node_method_anchor = "    def node(self,n):\n"
-    node_guard = "    def node(self,n):\n        if self.seen_way:\n            raise RuntimeError(\\"Unsorted OSM PBF: node callback received after way callback; refusing incomplete barrier graph\\")\n"
+    node_guard = "    def node(self,n):\n        if self.seen_way:\n            raise RuntimeError('Unsorted OSM PBF: node callback received after way callback; refusing incomplete barrier graph')\n"
     if node_guard not in source:
         if source.count(node_method_anchor) != 1:
             raise SystemExit("Collector node callback anchor is ambiguous")
