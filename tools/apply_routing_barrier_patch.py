@@ -17,40 +17,33 @@ def apply(app: Path) -> None:
     rules = app / "tools/routing_rules.py"
     text = rules.read_text(encoding="utf-8")
     helper_definition = '''def barrier_blocks_motor_vehicle(tags: dict) -> bool:
-    """Fail closed for physical barriers unless car access is explicitly allowed.
+    """Conservatively determine whether a physical barrier blocks car routing.
 
-    Access specificity follows OSM's hierarchy: motorcar, motor_vehicle,
-    vehicle, then access. Conditional restrictions are not time-evaluated by
-    this offline router, so potentially restricted barriers are blocked.
+    Specific access tags override less specific tags. Conditional restrictions
+    are blocked because this offline router does not evaluate their time rules.
     """
     barrier = str(tags.get("barrier", "")).strip().lower()
     if not barrier:
         return False
-    if any(key in tags for key in ("access:conditional", "vehicle:conditional",
-                                   "motor_vehicle:conditional", "motorcar:conditional")):
+    if any(k in tags for k in ("access:conditional", "vehicle:conditional",
+                               "motor_vehicle:conditional", "motorcar:conditional")):
         return True
     for key in ("motorcar", "motor_vehicle", "vehicle", "access"):
         value = str(tags.get(key, "")).strip().lower()
         if value:
             return value not in ALLOWED
-    # Explicitly passable barrier types: an unobstructed entrance, a cattle
-    # grid that admits wheeled vehicles, and a toll booth traversed by paying
-    # road users. Undocumented/uncertain barrier defaults fail closed.
     return barrier not in {"entrance", "cattle_grid", "toll_booth"}
 
 
 '''
     helper_start = text.find("def barrier_blocks_motor_vehicle")
+    helper_end = text.find("\ndef oneway_direction(tags: dict) -> str:", helper_start)
     if helper_start < 0:
-        replace_once(
-            rules,
-            "def oneway_direction(tags: dict) -> str:\n",
-            helper_definition + "def oneway_direction(tags: dict) -> str:\n",
-        )
+        replace_once(rules, "def oneway_direction(tags: dict) -> str:\n",
+                     helper_definition + "def oneway_direction(tags: dict) -> str:\n")
+    elif helper_end < 0:
+        raise SystemExit("Could not locate end of existing barrier helper")
     else:
-        helper_end = text.find("\ndef oneway_direction(tags: dict) -> str:", helper_start)
-        if helper_end < 0:
-            raise SystemExit("Could not find the end of barrier_blocks_motor_vehicle")
         text = text[:helper_start] + helper_definition + text[helper_end + 1:]
         rules.write_text(text, encoding="utf-8")
 
@@ -74,13 +67,13 @@ def apply(app: Path) -> None:
     constructor_end = source.index("    def node", constructor_start)
     constructor = source[constructor_start:constructor_end]
     if init_statement not in constructor:
-        # Insert beside the base-handler initialization; this survives harmless
-        # spacing/formatting changes to the remaining Collector fields.
+        # The exact old source has a compressed one-line constructor; avoid
+        # appending to an assumed anchor and insert a dedicated statement.
         init_call = "super().__init__()"
         if init_call not in constructor:
             raise SystemExit("Collector.__init__ base initialization anchor not found")
         updated_constructor = constructor.replace(
-            init_call, init_call + ";" + init_statement, 1)
+            init_call, init_call + "\\n        " + init_statement, 1)
         source = source[:constructor_start] + updated_constructor + source[constructor_end:]
         builder.write_text(source, encoding="utf-8")
     source = builder.read_text(encoding="utf-8")
