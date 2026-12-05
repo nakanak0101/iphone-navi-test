@@ -173,3 +173,28 @@ PRとworkflow_dispatchはPagesのConfigure/Upload/Deployをすべてskipし、ma
 
 ## 10. 再開時の短い指示
 「PROJECT_HANDOFF.mdを読み、GitHubの最新HEADとActionsを再確認してから、未解決事項の先頭（PBF callback順序と最新CI/Geofabrik原因）から改善・検証・修正を繰り返す。PR Draft維持、Pagesデプロイ禁止は厳守。」
+
+
+## 11. 2026-12-05 追加作業（再開後）
+- 作業ブランチ improve/routing-barriers-v162、PR #1 は Draft のまま維持。
+- 追加コミット:
+  - a97c2c1 — OSM barrier access helper の判定を明確化。アクセス階層は motorcar > motor_vehicle > vehicle > access、conditional restrictionは時間評価機能がないためfail-closed、destination/customers/delivery等は一般通過ルートで許可しない。未知barrierもfail-closed。
+  - 20958f6 — バリア判定回帰ケースを25件に拡張。親子アクセス指定の優先順位、限定アクセス、conditional、未知値、代表的barrier typeを検証。
+  - fec831b / 70476c0 — パッチャーをクリーンなV1.6.1相当ソースと旧helperありvariantへ適用し、再適用SHA256一致・重複挿入なし・構文検査を行うfixtureテストを追加。
+  - 83dde7b — CIのpatcher適用を2回に整理（1回目適用→hash→2回目適用→hash比較）、fixtureテストをCIへ追加。Pages 3ステップのmain push限定ガードを維持。
+  - f5710b9 — semicolon-packed Collector constructorへの挿入で不正Pythonを作らないよう、super().__init__()直後へ別行で挿入する関数を追加。
+  - 0105b13 / 9cbad1b — patcher fixtureのPython文字列リテラルを修正。
+- insert_after_superの局所シミュレーションでは、元の super().__init__();self.poly=... を複数行に分離し、初期化と既存代入を保ったままAST parseできることを確認。fixtureのRULES文字列もAST parseで確認。
+- 注意: これはpatcher全体の実行結果ではない。fixtureテスト全体と正式V1.6.1 ZIPへの適用はGitHub Actionsで未確認。
+- 2026-12-05 12:30 JST時点でPR HEAD 9cbad1baa95ea85cf93d1e6226a72dc6f0e802fb。PR Draft/open。Actions APIではこのHEADに紐づくpull_request runがまだ返っていない。既存の最後のrunは2026-12-03の古いHEADでfailure。新しいコードをCI成功と扱わない。
+- 2026-12-05時点のPR変更ファイル:
+  - .github/workflows/deploy-chiba.yml
+  - PROJECT_HANDOFF.md
+  - tests/test_barrier_compiler.py
+  - tests/test_barrier_patcher.py
+  - tools/apply_routing_barrier_patch.py
+- 次の作業:
+  1. 最新Actionsが出ない理由（workflowの有効状態、PRイベント、GitHub App権限）を確認。workflow_dispatchは現在のGitHubツール接続に実行アクションがないため、手動起動は不可。
+  2. Actionsが起動したら、fixtureテスト、正式ZIPへの2回適用とSHA256一致、routing tests、実PBF生成、manifest/validatorの順にログを確認。
+  3. fixtureテストが失敗した場合はpatcher fixture自体の不備と正式ZIP variant不整合を分けて修正。
+  4. PRはDraft維持、Pagesデプロイはユーザーの明示許可があるまで実施しない。
