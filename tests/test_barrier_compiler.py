@@ -207,6 +207,13 @@ def main():
         raise SystemExit("usage: test_barrier_compiler.py <extracted-app-dir>")
     app_dir = Path(sys.argv[1]).resolve()
     module = load_collector(app_dir)
+    builder_source = Path(module.__file__).read_text(encoding="utf-8")
+    assert "barrier nodes and vehicle-specific dimensions/weight limits are not yet modeled" not in builder_source, (
+        "build report still contains the stale barrier limitation warning"
+    )
+    assert "barrier nodes that block ordinary motor vehicles are excluded from the routing graph" in builder_source, (
+        "build report does not document the implemented barrier-node behavior"
+    )
     check_barrier_rules(module)
     check_collector_coordinate_preservation_and_route_split(module)
     check_unsorted_pbf_fails_closed(module)
