@@ -17,21 +17,33 @@ def apply(app: Path) -> None:
     rules = app / "tools/routing_rules.py"
     text = rules.read_text(encoding="utf-8")
     helper_definition = '''def barrier_blocks_motor_vehicle(tags: dict) -> bool:
-    """Conservatively determine whether a physical barrier blocks car routing.
+    """Return True when a barrier should be excluded from ordinary car routing.
 
-    Specific access tags override less specific tags. Conditional restrictions
-    are blocked because this offline router does not evaluate their time rules.
+    OSM access specificity is resolved from the most specific car mode to the
+    generic parent: motorcar > motor_vehicle > vehicle > access. Conditional
+    access is excluded because this offline builder has no time-aware evaluator.
+    Destination/customer/delivery/permit-only values are not treated as generally
+    routable: the router cannot prove that the journey qualifies for them.
+    Undocumented barrier defaults fail closed, except documented vehicle-passable
+    cases (entrance, cattle_grid and toll_booth).
     """
     barrier = str(tags.get("barrier", "")).strip().lower()
     if not barrier:
         return False
-    if any(k in tags for k in ("access:conditional", "vehicle:conditional",
-                               "motor_vehicle:conditional", "motorcar:conditional")):
+
+    conditional_keys = (
+        "access:conditional", "vehicle:conditional",
+        "motor_vehicle:conditional", "motorcar:conditional",
+    )
+    if any(str(tags.get(key, "")).strip() for key in conditional_keys):
         return True
+
+    routable_access = {"yes", "permissive", "designated"}
     for key in ("motorcar", "motor_vehicle", "vehicle", "access"):
         value = str(tags.get(key, "")).strip().lower()
         if value:
-            return value not in ALLOWED
+            return value not in routable_access
+
     return barrier not in {"entrance", "cattle_grid", "toll_booth"}
 
 
