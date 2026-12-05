@@ -1,14 +1,34 @@
 # iPhone NAVI — V1.6.2 integration workspace
 
-This is a validation workspace, not a published release.
+This is a validation workspace and downloadable test build, not a published release.
 
-- Source baseline: iphone_navi_v1_6.zip (V1.6.1 archive)
-- Vehicle barrier routing: applied by tools/apply_routing_barrier_patch.py
-- Japanese address/POI regression: tests/address-search-regression.test.js
-- GitHub Actions: .github/workflows/validate-v162.yml (validation only; no Pages deploy)
+- Source baseline: `iphone_navi_v1_6.zip` (V1.6.1 archive)
+- Vehicle barrier routing: applied by `tools/apply_routing_barrier_patch.py`
+- Japanese address/POI search: applied by `tools/apply_search_patch.py`
+- GitHub Actions: `.github/workflows/validate-v162.yml` (validation and artifact only; no Pages deployment)
 
-The full integrated ZIP supplied separately was inspected and is available as a local package, but it has not yet been transplanted into this repository because the current repository workflow remains archive-plus-patcher based. This branch therefore avoids claiming the extracted app tree is already the official GitHub source.
+## Current verified state
 
-Release blockers include missing vendor map runtime, glyph/sprite manifest and files, completed Chiba map/graph/POI/address data, and iPhone Safari field testing. Check INTEGRATION_STATUS.md before interpreting results.
+The latest successful full build is Run #12:
+- All 17 GitHub Actions steps passed.
+- Chiba routing graph contains 1,941,665 nodes and 4,166,717 directed edges.
+- The build contains 90,540 POI records and Chiba PMTiles v3.
+- The generated offline asset manifest contains 1,044 entries.
+- The generated package was downloaded and checked for ZIP integrity, runtime assets, gzip decompression, file sizes and SHA256 checksums.
 
-Do not consider this install-ready for offline navigation until all release gates in INTEGRATION_STATUS.md pass.
+See `INTEGRATION_STATUS.md` for the run ID, artifact digest, detailed inventory, known limitations and remaining validation gates.
+
+## Source architecture
+
+The full integrated ZIP supplied separately has a different source-tree architecture and has not yet been transplanted into the official repository baseline. The current workspace intentionally uses the V1.6.1 archive plus deterministic patchers, avoiding two competing source-of-truth trees.
+
+## Remaining release blockers
+
+- via-way and conditional turn restrictions are not compiled.
+- same-way non-U-turn restrictions remain unsupported.
+- vehicle-specific dimensions and weight limits are not modeled.
+- conditional access and conditional one-way roads are conservatively skipped.
+- iPhone Safari field testing is still required for GPS, offline relaunch, route calculation and barrier avoidance.
+- A consolidated standalone V1.6.2 source archive and complete source-tree integration review remain outstanding.
+
+This package is for validation and testing. Do not treat it as release-ready for offline navigation until the remaining gates in `INTEGRATION_STATUS.md` pass.
