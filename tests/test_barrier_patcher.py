@@ -15,12 +15,12 @@ import tempfile
 from pathlib import Path
 
 
-RULES = ```"""Fixture routing rules."""
+RULES = '''"""Fixture routing rules."""
 ALLOWED = {"yes", "permissive", "designated", "destination", "delivery", "customers"}
 
 def oneway_direction(tags: dict) -> str:
     return "both"
-```
+'''
 
 BUILDER = """from routing_rules import access_allowed, oneway_direction, speed_kmh, EXCLUDED, compile_way_segments, compile_turn_restriction
 class Collector:
