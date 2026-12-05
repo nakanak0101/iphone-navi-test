@@ -5,6 +5,11 @@ on:
   push:
     branches:
       - integrate/v1.6.2-source-20261205
+    paths:
+      - 'iphone_navi_v1_6.zip'
+      - 'tools/**'
+      - 'tests/**'
+      - '.github/workflows/validate-v162.yml'
   pull_request:
     branches:
       - main
