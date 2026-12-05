@@ -231,3 +231,12 @@ PRとworkflow_dispatchはPagesのConfigure/Upload/Deployをすべてskipし、ma
   - https://wiki.openstreetmap.org/wiki/Key%3Aaccess
   - https://wiki.openstreetmap.org/wiki/Tag%3Abarrier%3Dlift_gate
   - https://wiki.openstreetmap.org/wiki/Barriers
+
+
+## 14. 2026-12-05 main差分の取り込みと最終ローカル再検証
+- mainとのcompareでは、mainが1 commit ahead。唯一の差分は replace_once() に「newが既に存在したらreturn」を追加する冪等性ガード（200a3cca）。現行ブランチの個別置換は既に冪等化済みだが、共通関数にも同じガードを追加。
+- a1a1434 — replace_once()の共通冪等性ガードを追加。main側の安全修正を作業ブランチへ反映。
+- 最新patcherでローカルの clean/legacy fixtureテストを再実行: PASS。
+- Run #6 source-review artifactの実ソースファイルと、旧形式routing_rules_test.py fixtureでpatcherを2回実行: PASS。SHA256一致: 7907d08c76c4c99c0de5363d5dc696e43b06a7d06842eb093fe3b4b2c4f3a911。Python ASTとbash -nもPASS。
+- 27件のbarrier/access判定ケースは前項の通り全件PASS。generic access=designatedは拒否、motor_vehicle=designated等の具体的なmode指定は許可。
+- PR HEADは a1a1434e5ec52c16df318281b078c6303228d64a。PR Draft/openを維持。GitHub Actions workflowはactiveだが、このHEADに対応するrunはAPI上まだ存在しない。完全な公式ZIPと実PBF生成は未検証。Pagesデプロイ禁止を維持。
