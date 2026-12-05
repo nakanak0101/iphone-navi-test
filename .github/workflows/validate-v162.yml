@@ -75,11 +75,15 @@ jobs:
             echo "Run $t"
             node "$t"
           done
-      - name: Run repository address search regression against extracted source
+      - name: Apply Japanese search patch and run regression
         shell: bash
         run: |
           set -euo pipefail
-          node tests/address-search-regression.test.js
+          python tools/apply_search_patch.py --app-dir "$APP_DIR"
+          python tools/apply_search_patch.py --app-dir "$APP_DIR"
+          python tests/test_search_patcher.py tools/apply_search_patch.py "$APP_DIR"
+          (cd "$APP_DIR" && node "$GITHUB_WORKSPACE/tests/address-search-regression.test.js")
+          grep -q 'iphone-navi-shell-v162-offline' "$APP_DIR/sw.js"
       - name: Python and shell static checks
         shell: bash
         run: |
