@@ -75,18 +75,39 @@ def check_barrier_rules(module):
     cases = [
         ({"barrier": "bollard"}, True, "default bollard blocks cars"),
         ({"barrier": "block"}, True, "default block blocks cars"),
+        ({"barrier": "lift_gate"}, True, "lift gate default is restricted"),
+        ({"barrier": "swing_gate"}, True, "swing gate default is restricted"),
+        ({"barrier": "gate", "access": "permissive"}, False, "explicit permissive access allows"),
         ({"barrier": "bollard", "motor_vehicle": "yes"}, False, "explicit motor_vehicle=yes allows"),
         ({"barrier": "gate", "access": "private"}, True, "generic private access blocks"),
         ({"barrier": "gate", "motorcar": "no"}, True, "motorcar=no blocks"),
         ({"barrier": "gate"}, True, "unqualified gate fails closed"),
         ({"barrier": "entrance"}, False, "entrance implies access=yes"),
         ({"barrier": "cattle_grid"}, False, "cattle grid admits wheeled vehicles"),
+        ({"barrier": "toll_booth"}, False, "toll booth is passable for toll-paying traffic"),
+        ({"barrier": "gate", "access": "no", "vehicle": "yes"}, False,
+         "vehicle=yes overrides generic access=no"),
+        ({"barrier": "gate", "vehicle": "no", "motor_vehicle": "yes"}, False,
+         "motor_vehicle=yes overrides vehicle=no"),
+        ({"barrier": "gate", "motor_vehicle": "no", "motorcar": "yes"}, False,
+         "motorcar=yes overrides motor_vehicle=no"),
+        ({"barrier": "gate", "motor_vehicle": "yes", "motorcar": "no"}, True,
+         "motorcar=no overrides motor_vehicle=yes"),
+        ({"barrier": "gate", "access": "yes", "motor_vehicle": "no"}, True,
+         "motor_vehicle=no overrides access=yes"),
+        ({"barrier": "gate", "access": "destination"}, True,
+         "destination-only access is not generally routable"),
+        ({"barrier": "gate", "access": "customers"}, True,
+         "customer-only access is not generally routable"),
+        ({"barrier": "gate", "access": "delivery"}, True,
+         "delivery-only access is not generally routable"),
+        ({"barrier": "gate", "motorcar": "unknown"}, True, "unknown access value fails closed"),
         ({"barrier": "gate", "access:conditional": "no @ (Mo-Fr)"}, True,
          "conditional access is conservatively blocked"),
+        ({"barrier": "gate", "motor_vehicle:conditional": "no @ (Mo-Fr)"}, True,
+         "vehicle conditional access is conservatively blocked"),
         ({"barrier": "unknown_barrier"}, True, "unknown barrier fails closed"),
         ({"highway": "traffic_signals"}, False, "non-barrier node is ignored"),
-        ({"barrier": "gate", "motor_vehicle": "no", "motorcar": "yes"}, False,
-         "more specific motorcar=yes overrides motor_vehicle=no"),
     ]
     for tags, expected, label in cases:
         actual = rules.barrier_blocks_motor_vehicle(tags)
@@ -137,7 +158,7 @@ def check_collector_coordinate_preservation_and_route_split(module):
         None if c is not None and str(c[0]) in collector.blocked_barrier_nodes else c
         for c in stored_coords
     ]
-    graph_nodes, edges = rules_compile = module.compile_way_segments(
+    graph_nodes, edges = module.compile_way_segments(
         stored_way_id, tags, routing_coords,
         lambda lon, lat: polygon.covers(module.Point(lon, lat)),
     )
