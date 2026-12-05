@@ -218,3 +218,16 @@ PRとworkflow_dispatchはPagesのConfigure/Upload/Deployをすべてskipし、ma
 - barrier_blocks_motor_vehicle の25件テーブルテストを、実ソースレビューartifactから展開したrouting_rules.pyに対して直接実行し全件PASS。
 - 注意: このartifactは過去Run #6のsource-reviewであり、完全なV1.6.1 ZIP全体ではない。公式ZIP内のtests/routing_rules_test.pyとの互換性、最新GitHub Actionsでの実行、千葉PBFの再生成は未確認。
 - 現在のPR HEAD: ab0648f946d881afbb8f812b8bafabfb676a2044。PR Draft維持。workflow stateはactiveだが、GitHub Actions APIでは新HEADに紐づくrunがまだ返っていない。Pages公開は未実施。
+
+
+## 13. 2026-12-05 OSM barrier defaults and designated semantics
+- lift_gateについて、Kaartの二次資料にはaccess=permissiveの暗黙値とする説明がある一方、OSMのタグ個別ページ Tag:barrier=lift_gate は、accessタグがない場合は一般に motor_vehicle=private と想定すると明記。したがって現行helperのlift_gateデフォルト遮断は維持し、コード変更は行わない。参照: https://wiki.openstreetmap.org/wiki/Tag:barrier%3Dlift_gate
+- entranceはOSM Key:barrierでaccess=yesが明示的に含まれる。cattle_gridは車輪付き車両が通過できると説明されている。toll_boothは料金徴収地点であり、通行料のある道路はtoll=yes等で表現される。タグごとの意味を混同せず、lift_gateとtoll_boothを同一扱いしない。
+- 追加発見: OSM Key:accessでは access=designated は意味がなく使用すべきでない一方、motor_vehicle=designated等のモード別指定は有効。現行helperがdesignatedを全キー共通で許可していたため修正。
+- 235e430 — designatedをmotorcar/motor_vehicle/vehicleのようなモード別キーでのみ許可し、generic access=designatedはfail-closed。
+- 20c6a71 — regression tableに access=designated (block) と motor_vehicle=designated (allow) を追加。
+- 2026-12-05ローカル検証: 27件のOSM barrier/access判定テーブル全件PASS。最新patcherをclean/legacy fixtureへ実行し、二重適用・構文・重複ガードのテストもPASS。正式ZIP全体とGitHub Actionsは依然未確認。
+- 参照:
+  - https://wiki.openstreetmap.org/wiki/Key%3Aaccess
+  - https://wiki.openstreetmap.org/wiki/Tag%3Abarrier%3Dlift_gate
+  - https://wiki.openstreetmap.org/wiki/Barriers
