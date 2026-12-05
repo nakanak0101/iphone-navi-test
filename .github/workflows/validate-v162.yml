@@ -59,37 +59,22 @@ jobs:
           set -euo pipefail
           python tests/test_barrier_patcher.py tools/apply_routing_barrier_patch.py
           python tests/test_barrier_compiler.py "$APP_DIR"
-      - name: Run extracted app JavaScript tests
+      - name: Run JavaScript tests for the patched V1.6.1 archive
+        working-directory: ${{ runner.temp }}/navi/iphone_navi_v1_6
         shell: bash
         run: |
           set -euo pipefail
-          # Each legacy test is run only when the modules it opens exist in this archive.
-          # This prevents unrelated newer app-tree tests from being mistaken for V1.6.1 regressions.
-          shopt -s nullglob
-          ran=0
-          for t in "$APP_DIR"/tests/*.test.js; do
+          # V1.6.1 source-only tests that do not depend on modules added by the newer integrated app tree.
+          for t in tests/*.test.js; do
             case "$(basename "$t")" in
-              app-navigation-integration.test.js|routing-ui.test.js|astar-optimality.test.js)
-                echo "Skip newer app-tree test not supported by V1.6.1 archive: $t"
+              app-navigation-integration.test.js|astar-optimality.test.js|builder-contract.test.js|routing-ui.test.js)
+                echo "Skip newer app-tree contract test incompatible with V1.6.1 archive: $t"
                 continue
                 ;;
             esac
-            if grep -Eq "readFileSync\\(['\\\"][^'\\\"]+['\\\"]" "$t"; then
-              missing=0
-              while IFS= read -r rel; do
-                [ -z "$rel" ] && continue
-                if [ ! -f "$APP_DIR/$rel" ]; then
-                  echo "Skip $t: required source file missing in V1.6.1 archive: $rel"
-                  missing=1
-                fi
-              done < <(grep -Eo "readFileSync\\(['\\\"][^'\\\"]+['\\\"]" "$t" | sed -E "s/.*readFileSync\\(['\\\"]([^'\\\"]+)['\\\"].*/\\1/" | sort -u)
-              if [ "$missing" -ne 0 ]; then continue; fi
-            fi
             echo "Run $t"
             node "$t"
-            ran=$((ran+1))
           done
-          test "$ran" -gt 0
       - name: Run repository address search regression against extracted source
         shell: bash
         run: |
