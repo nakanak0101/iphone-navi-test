@@ -1,0 +1,60 @@
+name: Package iPhone NAVI source bundle
+
+on:
+  push:
+    branches:
+      - package/iphone-navi-bundle-20261205
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact packaging commit
+        uses: actions/checkout@v4
+      - name: Assemble source and data archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          STAGE="$RUNNER_TEMP/iphone-navi-bundle"
+          mkdir -p "$STAGE"
+          git archive --format=tar HEAD | tar -xf - -C "$STAGE"
+          # This workflow exists only to create the archive and is not part of
+          # the original project source bundle.
+          rm -f "$STAGE/.github/workflows/package-bundle.yml"
+          cat > "$STAGE/BUNDLE_STATUS.md" <<'EOF'
+          # iPhone NAVI source and data bundle
+
+          This archive contains the complete tracked repository snapshot from
+          nakanak0101/iphone-navi-test branch improve/routing-barriers-v162
+          at the source commit recorded in this file.
+
+          Included:
+          - Original iPhone NAVI V1.6.1 source ZIP (iphone_navi_v1_6.zip)
+          - V1.6.2 routing-barrier patcher and tests
+          - GitHub Actions workflow and project documentation
+          - Development status, patch notes, and handoff notes
+
+          Important verification status:
+          - The latest known Chiba build attempt failed before road graph,
+            POI/address generation and build-report completion.
+          - No complete, verified Chiba offline map dataset is included.
+          - The ZIP is a source/data handoff bundle, not a claim of a finished
+            iPhone-ready V1.6.2 navigation package.
+          - The V1.6.1 baseline ZIP remains unchanged; V1.6.2 is applied by CI.
+          - PR #1 remains Draft; no Pages deployment is performed by this job.
+          EOF
+          printf 'source_commit=%s\nsource_branch=improve/routing-barriers-v162\npackage_commit=%s\n' \
+            "$(git rev-parse HEAD^)" "$(git rev-parse HEAD)" >> "$STAGE/BUNDLE_STATUS.md"
+          cd "$RUNNER_TEMP"
+          zip -qr iphone-navi-source-bundle.zip iphone-navi-bundle
+          unzip -t iphone-navi-source-bundle.zip
+      - name: Upload source bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-navi-source-bundle
+          path: ${{ runner.temp }}/iphone-navi-source-bundle.zip
+          if-no-files-found: error
+          retention-days: 7
