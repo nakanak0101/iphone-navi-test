@@ -177,8 +177,12 @@ def apply(app: Path) -> None:
     # of the motor-vehicle routing graph. Keep the generated build report honest.
     stale_barrier_warning = "barrier nodes and vehicle-specific dimensions/weight limits are not yet modeled"
     accurate_barrier_warning = "barrier nodes that block ordinary motor vehicles are excluded from the routing graph; vehicle-specific dimensions/weight limits are not modeled"
-    if accurate_barrier_warning not in source:
-        replace_once(builder, stale_barrier_warning, accurate_barrier_warning)
+    # The limitation list exists only in the real app archive, not in minimal
+    # patcher fixtures. Update it when present; do not fail a fixture that
+    # intentionally omits build-report metadata.
+    if stale_barrier_warning in source:
+        source = source.replace(stale_barrier_warning, accurate_barrier_warning, 1)
+        builder.write_text(source, encoding="utf-8")
         source = builder.read_text(encoding="utf-8")
     if stale_barrier_warning in source:
         raise SystemExit("Stale barrier limitation warning remains in build_region.py")
