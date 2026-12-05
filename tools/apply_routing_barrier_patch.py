@@ -13,6 +13,28 @@ def replace_once(path: Path, old: str, new: str) -> None:
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
 
 
+def insert_after_super(constructor: str, statement: str) -> str:
+    """Insert an indented statement after super().__init__(), handling semicolon-packed lines."""
+    if statement in constructor:
+        return constructor
+    lines = constructor.splitlines()
+    matches = [i for i, line in enumerate(lines) if "super().__init__()" in line]
+    if len(matches) != 1:
+        raise SystemExit(f"Expected one super().__init__() anchor, found {len(matches)}")
+    index = matches[0]
+    line = lines[index]
+    indent = line[:len(line) - len(line.lstrip())]
+    before, suffix = line.split("super().__init__()", 1)
+    suffix = suffix.strip()
+    if suffix.startswith(";"):
+        suffix = suffix[1:].strip()
+    lines[index] = before + "super().__init__()"
+    lines.insert(index + 1, indent + statement)
+    if suffix:
+        lines.insert(index + 2, indent + suffix)
+    return "\n".join(lines) + ("\n" if constructor.endswith("\n") else "")
+
+
 def apply(app: Path) -> None:
     rules = app / "tools/routing_rules.py"
     text = rules.read_text(encoding="utf-8")
@@ -84,8 +106,7 @@ def apply(app: Path) -> None:
         init_call = "super().__init__()"
         if init_call not in constructor:
             raise SystemExit("Collector.__init__ base initialization anchor not found")
-        updated_constructor = constructor.replace(
-            init_call, init_call + "\n        " + init_statement, 1)
+        updated_constructor = insert_after_super(constructor, init_statement)
         source = source[:constructor_start] + updated_constructor + source[constructor_end:]
         builder.write_text(source, encoding="utf-8")
     source = builder.read_text(encoding="utf-8")
@@ -246,7 +267,7 @@ def apply(app: Path) -> None:
         constructor_anchor = "super().__init__()"
         if constructor_anchor not in constructor:
             raise SystemExit("Collector base initialization not found for PBF order guard")
-        updated = constructor.replace(constructor_anchor, constructor_anchor + ";self.seen_way=False", 1)
+        updated = insert_after_super(constructor, "self.seen_way=False")
         source = source[:constructor_start] + updated + source[constructor_end:]
         builder.write_text(source, encoding="utf-8")
     source = builder.read_text(encoding="utf-8")
