@@ -45,8 +45,6 @@ def compile_graph(h, poly):
 
 LEGACY_ROUTING_TEST = """from routing_rules import access_allowed, oneway_direction, speed_kmh, compile_way_segments, compile_turn_restriction
 class RoutingRuleTests:
-    def test_gate(self):
-        self.assertFalse(barrier_blocks_motor_vehicle({"barrier":"gate"}))
     def test_speed(self):
         pass
 """
