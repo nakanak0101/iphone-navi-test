@@ -173,6 +173,16 @@ def apply(app: Path) -> None:
         replace_once(builder, way_anchor, way_insert)
         source = builder.read_text(encoding="utf-8")
 
+    # The older limitation text became stale once barrier nodes were split out
+    # of the motor-vehicle routing graph. Keep the generated build report honest.
+    stale_barrier_warning = "barrier nodes and vehicle-specific dimensions/weight limits are not yet modeled"
+    accurate_barrier_warning = "barrier nodes that block ordinary motor vehicles are excluded from the routing graph; vehicle-specific dimensions/weight limits are not modeled"
+    if accurate_barrier_warning not in source:
+        replace_once(builder, stale_barrier_warning, accurate_barrier_warning)
+        source = builder.read_text(encoding="utf-8")
+    if stale_barrier_warning in source:
+        raise SystemExit("Stale barrier limitation warning remains in build_region.py")
+
     # PBF handler order must not silently leave barrier ids unknown.
     required = ("self.blocked_barrier_nodes.add(str(n.id))",
                 "h.blocked_barrier_nodes else c", "routing_coords =")
