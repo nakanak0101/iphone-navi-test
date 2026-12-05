@@ -1,38 +1,34 @@
-# iPhone NAVI V1.6.2 integration branch status
+# iPhone NAVI V1.6.2 integration status
 
-Updated: 2026-12-05 (JST)
+Updated: 2026-12-05 JST
 
-## What this branch currently is
-This branch is a safe integration workspace branched from improve/routing-barriers-v162. It is not the production branch and is not deployed.
+## GitHub state
+- Integration branch: integrate/v1.6.2-source-20261205
+- Baseline: improve/routing-barriers-v162 commit 7b37828348aa2992005b256f5e2dd232b319b1df
+- Integration status commit: 0dec0cfce3500d1c1cf2af5839b0757da7200e80
+- PR #1 remains Draft. This branch is separate.
+- No merge to main, no Pages upload/deploy.
 
-## Confirmed state
-- PR #1 remains open and Draft.
-- No merge to main was performed.
-- No GitHub Pages upload/deploy was performed.
-- The existing V1.6.1 source archive and barrier patcher pipeline remain the established CI build source.
-- The separately supplied integrated ZIP was inspected and contains an extracted V1.6.2 app tree, but that tree is not yet committed into this repository branch.
-- A local integrated ZIP was packaged separately; it must not be interpreted as a GitHub commit or deployable offline release.
+## Important architecture decision
+This workspace retains the existing V1.6.1 ZIP + deterministic patcher approach. The extracted app tree supplied in the separate integrated ZIP is not yet the official repository source tree. This avoids mixing two competing source-of-truth layouts or applying the same changes twice.
 
-## Outstanding code integration
-- Port the Japanese POI/address search implementation from the integrated source into a clean, tested V1.6.1 -> V1.6.2 patch.
-- Add search patcher idempotence/fail-closed tests to GitHub Actions.
-- Reconcile Service Worker cache version handling between the app tree and CI packaging.
-- Retain barrier patcher and Collector integration tests and run them against the exact source extracted in CI.
+## Current implementation state
+- Vehicle barrier routing is applied to the V1.6.1 archive by tools/apply_routing_barrier_patch.py.
+- Japanese address / POI search is specified by tests/address-search-regression.test.js, but the repository must include a search patcher and wire it into CI before claiming the feature is integrated.
+- The source-validation workflow is intended to be no-deploy; it must only run software tests and report missing offline-release inputs.
 
 ## Release blockers
-- Offline map runtime vendor assets are absent from the supplied integrated ZIP.
-- Offline glyph/sprite manifest and corresponding payloads are missing.
-- Chiba regional PBF-derived PMTiles, road graph, POI index and address index have not been completely generated and validated.
-- Service Worker install cannot be considered ready without required vendor assets and manifest.
-- iPhone Safari GPS, route guidance and airplane-mode tests have not been executed.
+- Vendor runtime files (MapLibre, PMTiles and basemap package) are not confirmed present in the base archive.
+- Offline glyph/sprite manifest and payloads are not confirmed complete.
+- Chiba map/road graph/POI/address data are not confirmed complete.
+- Service Worker and manifest consistency must be checked against the actual integrated app tree.
+- No iPhone Safari field verification (GPS, offline relaunch, route calculation, barrier avoidance).
 
-## Required CI acceptance
-1. Search patch applies once, then safely re-applies with no file changes.
-2. Search regression tests pass against the extracted app.
-3. Barrier patch tests and Collector simulation pass against the same extracted app.
-4. JavaScript suite, Python routing rules, Python compilation and shell syntax checks pass.
-5. Region builder produces all expected Chiba outputs and build-report.
-6. PMTiles verification, offline asset manifest generation and release validator pass.
-7. Actual iPhone Safari field tests pass before declaring install-ready.
-
-This branch intentionally records current status without claiming tests, regional data or release readiness that have not been verified.
+## Acceptance gates
+1. Japanese search patch applies once and re-applies without changing bytes.
+2. Search tests pass against the patched app extracted in CI.
+3. Barrier patcher and Collector tests pass against the same extracted app.
+4. JavaScript, Python, syntax and shell checks pass.
+5. Chiba PBF build creates all expected outputs and build report.
+6. PMTiles verify, offline asset manifest and release validator all pass.
+7. iPhone Safari real-device tests pass before describing it as release-ready.
