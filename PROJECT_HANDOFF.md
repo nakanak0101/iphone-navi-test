@@ -198,3 +198,23 @@ PRとworkflow_dispatchはPagesのConfigure/Upload/Deployをすべてskipし、ma
   2. Actionsが起動したら、fixtureテスト、正式ZIPへの2回適用とSHA256一致、routing tests、実PBF生成、manifest/validatorの順にログを確認。
   3. fixtureテストが失敗した場合はpatcher fixture自体の不備と正式ZIP variant不整合を分けて修正。
   4. PRはDraft維持、Pagesデプロイはユーザーの明示許可があるまで実施しない。
+
+
+## 12. 2026-12-05 追加検証（実ソースレビュー成果物）
+- Run #6 の chiba-source-review artifact（artifact ID 15714891709、2026-12-03作成）を取得。含まれる実ファイルは build_region.py / routing_rules.py / build_chiba.sh / requirements.txt。これは当時のworkflow source-review artifactであり、完全な公式ZIPではない。
+- artifact内の実ビルダー／ルール／shell scriptに、現在のpatcherを適用。tests/routing_rules_test.pyはartifactに含まれないため、patcherの想定する既存import行とtest_speed anchorを持つ最小fixtureを別途作成して検証した。
+- 初回の再適用試験で、routing_rules_test.pyのimport行に barrier_blocks_motor_vehicle が2回追加される非冪等性を発見。原因は既存import文字列が追加後も行頭に残り、2回目も同じ置換が発生すること。
+- ab0648f — test import行を個別に検査し、helperが既に含まれていれば追加しないよう修正。
+- 修正後の実ソースレビューartifact検証:
+  - patcher 1回目適用成功
+  - 2回目適用成功
+  - 対象4ファイルの統合SHA256一致: b027d20f3122d74f78f36d61697888129cb26f88b6f7a51c376abc27d7e80ed6
+  - Python AST parse成功（build_region.py / routing_rules.py / routing_rules_test.py）
+  - build_chiba.sh の bash -n 成功
+  - Collector初期化、seen_way初期化、barrier node追加、routing_coords分割の重複なし
+- 実ソースを使ったclean fixtureとlegacy-helper fixtureの両方でも、patcher 2回適用のhash一致とPython AST parseを確認。
+  - clean: 80f777629179a14812ef740e4058fd55a61a0a17fe1d6977de3d96f3278c7733
+  - legacy: 15b7393891b1fed5693dd41967f8043590a46344ba7b62b05bbaca6b751ba1d3
+- barrier_blocks_motor_vehicle の25件テーブルテストを、実ソースレビューartifactから展開したrouting_rules.pyに対して直接実行し全件PASS。
+- 注意: このartifactは過去Run #6のsource-reviewであり、完全なV1.6.1 ZIP全体ではない。公式ZIP内のtests/routing_rules_test.pyとの互換性、最新GitHub Actionsでの実行、千葉PBFの再生成は未確認。
+- 現在のPR HEAD: ab0648f946d881afbb8f812b8bafabfb676a2044。PR Draft維持。workflow stateはactiveだが、GitHub Actions APIでは新HEADに紐づくrunがまだ返っていない。Pages公開は未実施。
