@@ -258,3 +258,9 @@ PRとworkflow_dispatchはPagesのConfigure/Upload/Deployをすべてskipし、ma
   - https://docs.osmcode.org/pyosmium/latest/reference/Handler-Processing/
   - https://docs.osmcode.org/pyosmium/latest/user_manual/05-Working-with-Handlers/
   - https://osmcode.org/file-formats-manual/
+
+
+## 16. 2026-12-05 restricted-access regression expansion
+- c5f58d6 — regression tableに permit / agricultural / forestry / military の限定アクセス値を追加し、いずれも一般通過ルートでは遮断することを固定。motorcar=permissive / vehicle=permissive は許可するケースも追加。
+- 最新patcherで展開済みのsource-review routing_rules.pyに対して33件のbarrier/accessケースを実行し全件PASS。
+- clean/legacy patcher fixtureテストも再実行しPASS。正式ZIP全体・GitHub Actions・千葉PBFの実生成は引き続き未確認。
