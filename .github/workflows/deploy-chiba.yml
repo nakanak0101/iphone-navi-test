@@ -87,6 +87,7 @@ jobs:
                 | sha256sum | awk '{print $1}'
             )
           }
+          # Apply once, fingerprint the result, then apply again and compare.
           python "$PATCHER" --app-dir "$APP_DIR"
           BEFORE="$(source_hash)"
           echo "First patch application hash: $BEFORE"
@@ -163,6 +164,7 @@ jobs:
           done
 
           python -m unittest discover -s tests -p 'routing_rules_test.py' -v
+          python "$GITHUB_WORKSPACE/tests/test_barrier_patcher.py" "$GITHUB_WORKSPACE/tools/apply_routing_barrier_patch.py"
           python "$GITHUB_WORKSPACE/tests/test_barrier_compiler.py" "$PWD"
           python -m py_compile tools/*.py tests/*.py
           bash -n tools/build_chiba.sh tools/vendor_assets.sh
