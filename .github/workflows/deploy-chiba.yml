@@ -80,9 +80,17 @@ jobs:
           PATCHER="$GITHUB_WORKSPACE/tools/apply_routing_barrier_patch.py"
           python "$PATCHER" --app-dir "$APP_DIR"
           # Applying the patch twice must be safe and leave the same source.
-          BEFORE="$(sha256sum "$APP_DIR/tools/build_region.py" "$APP_DIR/tools/routing_rules.py" "$APP_DIR/tests/routing_rules_test.py" | sha256sum | awk '{print $1}')"
+          source_hash() {
+            (
+              cd "$APP_DIR"
+              sha256sum tools/build_region.py tools/routing_rules.py tools/build_chiba.sh tests/routing_rules_test.py \
+                | sha256sum | awk '{print $1}'
+            )
+          }
           python "$PATCHER" --app-dir "$APP_DIR"
-          AFTER="$(sha256sum "$APP_DIR/tools/build_region.py" "$APP_DIR/tools/routing_rules.py" "$APP_DIR/tests/routing_rules_test.py" | sha256sum | awk '{print $1}')"
+          BEFORE="$(source_hash)"
+          python "$PATCHER" --app-dir "$APP_DIR"
+          AFTER="$(source_hash)"
           test "$BEFORE" = "$AFTER"
           grep -Fq "barrier_blocks_motor_vehicle" "$APP_DIR/tools/build_region.py"
           grep -Fq "self.blocked_barrier_nodes=set()" "$APP_DIR/tools/build_region.py"
