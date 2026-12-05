@@ -89,8 +89,10 @@ jobs:
           }
           python "$PATCHER" --app-dir "$APP_DIR"
           BEFORE="$(source_hash)"
+          echo "First patch application hash: $BEFORE"
           python "$PATCHER" --app-dir "$APP_DIR"
           AFTER="$(source_hash)"
+          echo "Second patch application hash: $AFTER"
           test "$BEFORE" = "$AFTER"
           grep -Fq "barrier_blocks_motor_vehicle" "$APP_DIR/tools/build_region.py"
           grep -Fq "self.blocked_barrier_nodes=set()" "$APP_DIR/tools/build_region.py"
