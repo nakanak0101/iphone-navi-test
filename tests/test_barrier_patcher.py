@@ -82,12 +82,19 @@ def digest_tree(app: Path) -> str:
 
 
 def run_patcher(patcher: Path, app: Path) -> None:
-    subprocess.run(
+    result = subprocess.run(
         [sys.executable, str(patcher), "--app-dir", str(app)],
-        check=True,
+        check=False,
         text=True,
         capture_output=True,
     )
+    if result.returncode != 0:
+        raise AssertionError(
+            "patcher failed for fixture "
+            f"{app.name} (exit {result.returncode})\\n"
+            f"stdout:\\n{result.stdout}\\n"
+            f"stderr:\\n{result.stderr}"
+        )
 
 
 def make_fixture(root: Path, legacy_helper: bool) -> Path:
