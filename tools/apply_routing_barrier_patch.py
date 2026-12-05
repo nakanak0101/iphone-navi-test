@@ -7,6 +7,8 @@ from pathlib import Path
 
 def replace_once(path: Path, old: str, new: str) -> None:
     source = path.read_text(encoding="utf-8")
+    if new in source:
+        return
     count = source.count(old)
     if count != 1:
         raise SystemExit(f"Patch anchor mismatch in {path}: expected 1, found {count}")
