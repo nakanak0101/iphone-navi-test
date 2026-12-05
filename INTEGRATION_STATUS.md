@@ -73,3 +73,23 @@ Updated: 2026-12-05 JST
 7. iPhone Safari real-device validation must pass before describing the app as release-ready.
 
 Real-world traffic restrictions and road signage always take precedence.
+
+## Run #13 package verification and next engineering phase
+- Workflow Run #13: https://github.com/nakanak0101/iphone-navi-test/actions/runs/47516233567
+- Commit: 6d70290379199d1e4b012d3b4b52e0b329b683ef
+- Result: workflow completed successfully.
+- Artifact ID: 15932603200
+- Artifact SHA256: 4ab67b4a74fe88a06e140e833e9f28971555d09732ef05d1e9ae37cc3cc50661
+- Artifact size: 187,928,899 bytes.
+- Local download SHA256 matched GitHub artifact digest; ZIP integrity test passed (1,112 entries).
+- Build-report inventory: 1,941,665 graph nodes; 4,166,717 directed edges; 90,540 POIs; PMTiles 98,887,652 bytes; routing gzip 77,177,956 bytes; POI gzip 4,801,464 bytes; address gzip 502,178 bytes.
+- Restriction inventory: 6,897 relations found; 587 compiled; 1,787 unsupported; 4,504 outside graph.
+
+## Next engineering phase (design gates; implementation not yet claimed)
+1. Vehicle profile: define explicit units and validation for height, width, length, gross weight, axle load and vehicle class. Match OSM maxheight/maxwidth/maxweight/maxaxleload and related signed/unsigned variants. Unknown restrictions must not be silently treated as unrestricted; use a configurable conservative policy and explain whether a route is blocked, warned or unknown.
+2. Turn restrictions: represent via-node restrictions as directed transition constraints (incoming edge -> outgoing edge), not by deleting an entire way. Add via-way restrictions as ordered edge-sequence constraints and use path-state expansion so A*/Dijkstra can reject forbidden transitions. Preserve only restrictions confidently mapped to the local graph; report unresolved cases explicitly.
+3. Conditional restrictions: store condition expressions and evaluate only supported clauses against departure time, timezone and vehicle profile. Unsupported syntax must remain unknown/conservative rather than being silently allowed. Do not claim time-aware behavior until parser tests cover weekdays, time ranges, date ranges and exceptions.
+4. Source consolidation: establish one canonical source tree and reproducible build. Compare the official V1.6.1 ZIP plus deterministic patches with the separately supplied integrated source tree; document file-level provenance and behavior differences before selecting the canonical tree. Preserve generated data separately from application source.
+5. Validation: synthetic graph tests for height/weight limits, access precedence, via-node and via-way restrictions, conditional schedule boundaries, unknown values, detours and no-route outcomes. Then rebuild Chiba and run browser/device checks. No deployment until acceptance gates pass.
+
+The above is a design roadmap, not a statement that these features are already implemented. iPhone Safari real-device checks remain outstanding.
