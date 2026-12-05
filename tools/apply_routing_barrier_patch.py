@@ -60,11 +60,14 @@ def apply(app: Path) -> None:
     if any(str(tags.get(key, "")).strip() for key in conditional_keys):
         return True
 
-    routable_access = {"yes", "permissive", "designated"}
+    routable_access = {"yes", "permissive"}
     for key in ("motorcar", "motor_vehicle", "vehicle", "access"):
         value = str(tags.get(key, "")).strip().lower()
         if value:
-            return value not in routable_access
+            # "designated" is meaningful for a specific transport mode, but
+            # access=designated is explicitly not a meaningful generic value.
+            allowed = routable_access | ({"designated"} if key != "access" else set())
+            return value not in allowed
 
     return barrier not in {"entrance", "cattle_grid", "toll_booth"}
 
