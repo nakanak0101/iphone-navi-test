@@ -63,18 +63,33 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Only run tests whose source files are present in the V1.6.1 archive.
-          # Newer extracted-app integration tests may reference modules introduced after this baseline.
+          # Each legacy test is run only when the modules it opens exist in this archive.
+          # This prevents unrelated newer app-tree tests from being mistaken for V1.6.1 regressions.
+          shopt -s nullglob
+          ran=0
           for t in "$APP_DIR"/tests/*.test.js; do
             case "$(basename "$t")" in
-              app-navigation-integration.test.js|routing-ui.test.js)
-                echo "Skip archive-incompatible test: $t"
+              app-navigation-integration.test.js|routing-ui.test.js|astar-optimality.test.js)
+                echo "Skip newer app-tree test not supported by V1.6.1 archive: $t"
                 continue
                 ;;
             esac
+            if grep -Eq "readFileSync\\(['\\\"][^'\\\"]+['\\\"]" "$t"; then
+              missing=0
+              while IFS= read -r rel; do
+                [ -z "$rel" ] && continue
+                if [ ! -f "$APP_DIR/$rel" ]; then
+                  echo "Skip $t: required source file missing in V1.6.1 archive: $rel"
+                  missing=1
+                fi
+              done < <(grep -Eo "readFileSync\\(['\\\"][^'\\\"]+['\\\"]" "$t" | sed -E "s/.*readFileSync\\(['\\\"]([^'\\\"]+)['\\\"].*/\\1/" | sort -u)
+              if [ "$missing" -ne 0 ]; then continue; fi
+            fi
             echo "Run $t"
             node "$t"
+            ran=$((ran+1))
           done
+          test "$ran" -gt 0
       - name: Run repository address search regression against extracted source
         shell: bash
         run: |
