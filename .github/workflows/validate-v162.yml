@@ -1,0 +1,90 @@
+name: V1.6.2 source validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - integrate/v1.6.2-source-20261205
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check archive and extract source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s iphone_navi_v1_6.zip
+          unzip -tq iphone_navi_v1_6.zip
+          mkdir -p "$RUNNER_TEMP/navi"
+          unzip -q iphone_navi_v1_6.zip -d "$RUNNER_TEMP/navi"
+          APP="$RUNNER_TEMP/navi/iphone_navi_v1_6"
+          test -f "$APP/VERSION.txt"
+          grep -qx "1.6.1" "$APP/VERSION.txt"
+          echo "APP_DIR=$APP" >> "$GITHUB_ENV"
+      - name: Apply barrier patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_routing_barrier_patch.py --app-dir "$APP_DIR"
+          python tools/apply_routing_barrier_patch.py --app-dir "$APP_DIR"
+      - name: Test barrier patcher and Collector
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_barrier_patcher.py tools/apply_routing_barrier_patch.py
+          python tests/test_barrier_compiler.py "$APP_DIR"
+      - name: Run extracted app JavaScript tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          for t in "$APP_DIR"/tests/*.test.js; do
+            echo "Run $t"
+            node "$t"
+          done
+      - name: Run repository address search regression against extracted source
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/address-search-regression.test.js
+      - name: Python and shell static checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s "$APP_DIR/tests" -p 'routing_rules_test.py' -v
+          python -m py_compile "$APP_DIR"/tools/*.py "$APP_DIR"/tests/*.py
+          bash -n "$APP_DIR"/tools/build_chiba.sh "$APP_DIR"/tools/vendor_assets.sh
+      - name: Record offline release blockers (no deploy)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "This workflow is validation-only. It never configures, uploads or deploys Pages."
+          for f in vendor/maplibre-gl.js vendor/maplibre-gl.css vendor/pmtiles.js vendor/basemaps.js assets/protomaps/offline-assets.json; do
+            test -s "$APP_DIR/$f" || echo "BLOCKED missing $f"
+          done
+          if [ ! -d "$APP_DIR/data/regions/chiba" ] || ! find "$APP_DIR/data/regions/chiba" -type f -size +0c | grep -q .; then
+            echo "BLOCKED Chiba offline region package not built"
+          fi
