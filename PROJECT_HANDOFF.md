@@ -240,3 +240,21 @@ PRとworkflow_dispatchはPagesのConfigure/Upload/Deployをすべてskipし、ma
 - Run #6 source-review artifactの実ソースファイルと、旧形式routing_rules_test.py fixtureでpatcherを2回実行: PASS。SHA256一致: 7907d08c76c4c99c0de5363d5dc696e43b06a7d06842eb093fe3b4b2c4f3a911。Python ASTとbash -nもPASS。
 - 27件のbarrier/access判定ケースは前項の通り全件PASS。generic access=designatedは拒否、motor_vehicle=designated等の具体的なmode指定は許可。
 - PR HEADは a1a1434e5ec52c16df318281b078c6303228d64a。PR Draft/openを維持。GitHub Actions workflowはactiveだが、このHEADに対応するrunはAPI上まだ存在しない。完全な公式ZIPと実PBF生成は未検証。Pagesデプロイ禁止を維持。
+
+
+## 15. 2026-12-05 PBF順序仕様とCollector実ソース試験
+- OSM PBF / OSMファイルは通常 Node→Way→Relation の順序で並ぶが、PBFの説明ではSort.Type_then_IDはoptional featureとして扱われ、すべてのファイルで必須ではない。Osmiumは入力ファイル内の順序でentityを渡し、自動的に並べ替えない。PyosmiumのSimpleHandlerもhandler callbacksを受け取った順に実行する。
+- したがって、現在のCollectorのseen_wayガードは、node callbackが最初のway callbackより後に来た場合に不完全なbarrier graphを作らず停止するfail-closed策として妥当。通常のsorted Geofabrik PBFではNode→Way順序を想定できるが、実PBFのheader/実データ順序確認は引き続き行う。
+- Run #6 source-review artifactの実build_region.py/routing_rules.pyへパッチ適用したソースを使い、fake osmium.SimpleHandler + Shapely boxによるCollector統合シミュレーションを実行:
+  - barrier nodeをCollectorが収集: PASS
+  - 同nodeのPOI/address index recordと元座標を保持: PASS
+  - wayの元coordsを保持したままrouting用coordsのみbarrier nodeをNone化: PASS
+  - graph nodesからbarrier node 3を除外: PASS
+  - barrier前後の双方向2 segment（edge 4本）を保持し、2→4の飛び越しedgeなし: PASS
+  - way callback後のnode callbackをRuntimeErrorでfail-closed: PASS
+- この試験は実PBF全量の再生成ではなく、実ソースのCollector callbackに合成データを流したシミュレーション。
+- 参照:
+  - https://wiki.openstreetmap.org/wiki/PBF_Format
+  - https://docs.osmcode.org/pyosmium/latest/reference/Handler-Processing/
+  - https://docs.osmcode.org/pyosmium/latest/user_manual/05-Working-with-Handlers/
+  - https://osmcode.org/file-formats-manual/
