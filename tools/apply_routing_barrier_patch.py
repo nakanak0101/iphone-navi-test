@@ -83,7 +83,11 @@ def apply(app: Path) -> None:
     if init_statement not in constructor:
         raise SystemExit("blocked_barrier_nodes initialization did not land inside Collector.__init__")
 
-    # Always refresh legacy barrier expectations, even when older tests exist.
+    # Refresh the archive's routing-rule tests. Read the file before any access;
+    # the previous patch referenced test_source before initialization and failed
+    # on a clean V1.6.1 archive.
+    tests = app / "tests/routing_rules_test.py"
+    test_source = tests.read_text(encoding="utf-8")
     test_import = "from routing_rules import access_allowed, oneway_direction, speed_kmh, compile_way_segments, compile_turn_restriction"
     if test_import in test_source:
         test_source = test_source.replace(test_import, test_import + ", barrier_blocks_motor_vehicle", 1)
