@@ -122,8 +122,11 @@ def apply(app: Path) -> None:
     tests = app / "tests/routing_rules_test.py"
     test_source = tests.read_text(encoding="utf-8")
     test_import = "from routing_rules import access_allowed, oneway_direction, speed_kmh, compile_way_segments, compile_turn_restriction"
-    if test_import in test_source:
-        test_source = test_source.replace(test_import, test_import + ", barrier_blocks_motor_vehicle", 1)
+    test_import_lines = [line for line in test_source.splitlines()
+                         if line.startswith(test_import)]
+    if test_import_lines and "barrier_blocks_motor_vehicle" not in test_import_lines[0]:
+        test_source = test_source.replace(test_import_lines[0],
+                                          test_import_lines[0] + ", barrier_blocks_motor_vehicle", 1)
     test_source = test_source.replace(
         'self.assertFalse(barrier_blocks_motor_vehicle({"barrier":"gate"}))',
         'self.assertTrue(barrier_blocks_motor_vehicle({"barrier":"gate"}))')
