@@ -104,10 +104,14 @@ def patch_osm_graph(source: str) -> str:
             "          const x = Math.floor(lon / segmentSize), y = Math.floor(lat / segmentSize);\n"
             "          for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) addCell(x + dx, y + dy);\n"
             "        }\n"
-            "      }"
+            "      }\n"
+            "      if (consumeGraphInput) raw.edges[sourceIndex] = null;"
         ),
         (
+            "    }\n"
             "    const maxSpeedKmh = Object.values(adjacency).reduce((max, list) => list.reduce((m, edge) => Math.max(m, edge.speed || 25), max), 0);",
+            "    }\n"
+            "    if (consumeGraphInput) raw.edges = null;\n"
             "    let maxSpeedKmh = 0;\n"
             "    for (const id in adjacency) {\n"
             "      if (!Object.prototype.hasOwnProperty.call(adjacency, id)) continue;\n"
