@@ -163,3 +163,18 @@ Decision experiment:
 4. Use Safari on an actual iPhone to measure initial open, local route, cross-prefecture route, reroute and low-memory behavior before selecting a representation.
 
 CSR is only an alternative to measure. It is not implemented or production-validated by this document.
+
+
+## 13. Browser storage persistence visibility and user-triggered request
+
+The actual baseline calls `NaviStorage.persist()` at application startup and only reports a message when the request succeeds. A denied or unsupported request is silent, so a user can download a large region without knowing that browser-managed best-effort storage may be evicted under storage pressure.
+
+The prepared patch:
+- Exposes `NaviStorage.persisted()` to report current persistent status (true / false / unavailable).
+- Exposes `NaviStorage.requestPersistence()` with explicit `supported`, `granted`, and `persisted` results.
+- Calls `requestPersistence()` from the user's regional download action, rather than silently at app startup.
+- Shows the current status in the settings storage panel and reports the outcome before download begins.
+- If persistence is denied or unavailable, warns that saved data may be removed; the download still proceeds.
+- Keeps legacy `persist()` boolean behavior for existing callers.
+
+This is a visibility and best-effort persistence improvement only. The user agent retains the decision, and a successful persistent-storage request is not an unconditional guarantee against all data loss, device resets, user-cleared website data, browser defects, or explicit deletion. IndexedDB integrity checks, atomic version switching, quota failure rollback and actual iPhone Safari force-quit/reboot/airplane-mode tests remain required.
