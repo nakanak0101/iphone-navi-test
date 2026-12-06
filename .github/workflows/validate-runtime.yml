@@ -8,6 +8,7 @@ on:
       - "iphone_navi_v1_6.zip"
       - "tools/**"
       - "tests/**"
+      - "experiments/**"
       - ".github/workflows/validate-runtime.yml"
   pull_request:
     branches:
