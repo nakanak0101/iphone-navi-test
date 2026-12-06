@@ -89,3 +89,29 @@ Do not replace the production graph format until:
 5. Real iPhone Safari testing confirms startup and rerouting stay stable.
 
 This document is an architecture plan, not a claim that chunked routing or an iPhone-safe memory budget has already been implemented.
+
+
+## 9. Initial memory-reduction patch and synthetic measurement
+
+An opt-in conversion path has been prepared for the V1.6.1 graph representation:
+- Existing callers retain the original non-destructive `NaviOSMGraph.toGraph(raw)` behavior.
+- The offline startup path uses `toGraph(raw,{consume:true})`.
+- Conversion iterates node properties without constructing the large `Object.entries(raw.nodes)` array, releases the source node dictionary before edge conversion, nulls each consumed raw edge, and releases the source edge array after conversion.
+- The max-speed scan now iterates adjacency keys directly instead of creating a full temporary `Object.values(adjacency)` array.
+- The app drops its top-level raw JSON reference immediately after conversion, before parsing the POI and address datasets.
+
+Local Node.js synthetic benchmark, 100,000 nodes / 199,998 directed edges, with 90,540 POIs and 20,000 address fixtures allocated after graph conversion:
+- Baseline heap after graph conversion while raw input remains: 133,413,344 bytes.
+- Consuming conversion heap at the same stage: 107,090,784 bytes.
+- Difference: 26,322,560 bytes (19.73% lower at that checkpoint).
+- This is a single host-side synthetic measurement, not iPhone Safari memory evidence. It does not remove the full gzip decompression or `JSON.parse()` of the 936,157,774-byte routing JSON. It does not establish that the whole Chiba graph fits in iPhone memory.
+
+## 10. Download storage preflight
+
+A conservative client-side preflight checks `navigator.storage.estimate()` after reading the package manifest and before fetching regional payload bytes:
+- If the browser supplies a finite quota/usage estimate and free space is below the package's declared total bytes, the download is stopped before any regional file fetch.
+- If the estimate is unavailable or throws, the UI warns but does not block the download.
+- A 15% headroom threshold is displayed as a warning only; it is not treated as a guaranteed reservation.
+- Existing installed package generation continues to be retained until the new manifest is fully committed.
+
+This check is best-effort because the estimate can change and does not reserve storage. It is not a substitute for atomic IndexedDB writes, quota-exceeded rollback tests, and real-device Safari validation.
