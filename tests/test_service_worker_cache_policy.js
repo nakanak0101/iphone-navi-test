@@ -8,6 +8,8 @@ const workerSource = fs.readFileSync(workerPath, "utf8");
 
 const shell = workerSource.split("const SHELL = [", 2)[1]?.split("];", 1)[0] || "";
 assert(!shell.includes('"./data/catalog.json"'), "catalog must not be pre-cached in the app shell");
+assert(workerSource.includes('const CACHE = "iphone-navi-shell-v163-offline";'),
+  "new app shell must receive a new cache namespace");
 
 const handlers = Object.create(null);
 const cacheKeys = [
