@@ -10,7 +10,11 @@ const shell = workerSource.split("const SHELL = [", 2)[1]?.split("];", 1)[0] || 
 assert(!shell.includes('"./data/catalog.json"'), "catalog must not be pre-cached in the app shell");
 
 const handlers = Object.create(null);
-const cacheKeys = ["iphone-navi-shell-v16-offline-old", "unrelated-app-cache"];
+const cacheKeys = [
+  "iphone-navi-shell-v16-offline-old",
+  "iphone-navi-shell-v162-offline-old",
+  "unrelated-app-cache"
+];
 const deleted = [];
 let cacheMatchCalls = 0;
 let cachePutCalls = 0;
@@ -71,7 +75,6 @@ vm.createContext(context);
 vm.runInContext(workerSource, context, { filename: workerPath });
 
 (async () => {
-  // Regional data must go directly to the network and never touch Cache Storage.
   cacheMatchCalls = 0;
   cachePutCalls = 0;
   fetchCalls.length = 0;
@@ -82,7 +85,6 @@ vm.runInContext(workerSource, context, { filename: workerPath });
   assert.equal(fetchCalls.length, 1);
   assert.equal(fetchCalls[0].options.cache, "no-store");
 
-  // Catalog is also network-only so an old Cache Storage copy cannot win over no-store.
   cacheMatchCalls = 0;
   cachePutCalls = 0;
   fetchCalls.length = 0;
@@ -92,7 +94,6 @@ vm.runInContext(workerSource, context, { filename: workerPath });
   assert.equal(fetchCalls.length, 1);
   assert.equal(fetchCalls[0].options.cache, "no-store");
 
-  // App shell assets remain cache-first.
   cacheMatchCalls = 0;
   fetchCalls.length = 0;
   const staticHit = await dispatchFetch("https://navi.test/app/static.js");
@@ -100,19 +101,18 @@ vm.runInContext(workerSource, context, { filename: workerPath });
   assert.equal(cacheMatchCalls, 1);
   assert.equal(fetchCalls.length, 0);
 
-  // A missing static asset is fetched and cached for offline app-shell use.
   cachePutCalls = 0;
   await dispatchFetch("https://navi.test/app/new-static.js");
   assert.equal(cachePutCalls, 1);
 
-  // Activation only deletes previous caches owned by this application.
   let activation;
   handlers.activate({ waitUntil(promise) { activation = Promise.resolve(promise); } });
   await activation;
   assert(deleted.includes("iphone-navi-shell-v16-offline-old"));
+  assert(deleted.includes("iphone-navi-shell-v162-offline-old"));
   assert(!deleted.includes("unrelated-app-cache"));
 
-  console.log("PASS: regional package/catalog network-only; app shell cache-first; cache writes limited to static assets; activation cleanup scoped");
+  console.log("PASS: regional package/catalog network-only; app shell cache-first; v16/v162 cache cleanup scoped");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
