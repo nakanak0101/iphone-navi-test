@@ -25,6 +25,7 @@ GRAPH_FIXTURE = '''  function toGraph(raw) {
       const a = nodes[source.from], b = nodes[source.to];
       const segment = { from: source.from, to: source.to, edge };
       const x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+      // Very long segments are indexed by their midpoint as well as endpoints to limit memory.
       const cells = [];
       if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 64) {
         for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) cells.push(x + ":" + y);

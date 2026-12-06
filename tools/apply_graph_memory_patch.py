@@ -65,6 +65,7 @@ def patch_osm_graph(source: str) -> str:
             "      const source = raw.edges[sourceIndex];"
         ),
         (
+            "      // Very long segments are indexed by their midpoint as well as endpoints to limit memory.\n"
             "      const cells = [];\n"
             "      if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 64) {\n"
             "        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) cells.push(x + \":\" + y);\n"
