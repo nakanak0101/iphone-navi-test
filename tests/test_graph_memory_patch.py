@@ -30,7 +30,6 @@ GRAPH_FIXTURE = '''  function toGraph(raw) {
       if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 64) {
         for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) cells.push(x + ":" + y);
       } else {
-        // Very long segments are indexed by their midpoint as well as endpoints to limit memory.
         // Sample long segments at half-cell intervals so a query near the middle
         // cannot miss a road whose endpoints happen to be far away.
         const steps = Math.max(2, Math.ceil(Math.max(maxLon - minLon, maxLat - minLat) / (segmentSize * 0.5)));
