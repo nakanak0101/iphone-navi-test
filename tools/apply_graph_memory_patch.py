@@ -131,9 +131,13 @@ def patch_osm_graph(source: str) -> str:
         ),
     ]
     patched = source
-    for old, new in replacements:
-        if patched.count(old) != 1:
-            raise ValueError("Expected exactly one known graph-conversion source block")
+    for block_index, (old, new) in enumerate(replacements, start=1):
+        matches = patched.count(old)
+        if matches != 1:
+            preview = old[:120].replace("\\n", "\\\\n")
+            raise ValueError(
+                f"Graph conversion source block #{block_index} expected once, found {matches}: {preview}"
+            )
         patched = patched.replace(old, new, 1)
     return patched
 
