@@ -21,11 +21,15 @@ def patch_osm_graph(source: str) -> str:
             "sourceEdgeCount",
             "for (const id in adjacency)",
             "if (speed > maxSpeedKmh) maxSpeedKmh = speed;",
-            "const cellsAreUnique = (x1 - x0 + 1) * (y1 - y0 + 1) <= 64;",
-            "if (cellsAreUnique) {",
-            "for (const key of cells) (segments[key] || (segments[key] = [])).push(segment);",
+            "const area = (x1 - x0 + 1) * (y1 - y0 + 1);",
+            "const seenCells = new Set();",
+            "const addCell = (x, y) => {",
+            "if (seenCells.has(key)) return;",
+            "addCell(x + dx, y + dy);",
         )
         missing = [item for item in required if item not in source]
+        if "const cells = [];" in source or "for (const key of new Set(cells))" in source:
+            missing.append("remove per-edge temporary cells array")
         if "Object.values(adjacency)" in source:
             missing.append("avoid Object.values(adjacency) temporary allocation")
         if missing:
@@ -35,10 +39,10 @@ def patch_osm_graph(source: str) -> str:
     replacements = [
         (
             "  function toGraph(raw) {\n"
-            "    if (!raw || raw.schemaVersion < 2 || !raw.nodes || !Array.isArray(raw.edges)) throw new Error(\"道路データ形式が不正です\");\n"
+            "    if (!raw || raw.schemaVersion < 2 || !raw.nodes || !Array.isArray(raw.edges)) throw new Error(\\"道路データ形式が不正です\\");\n"
             "    const nodes = Object.create(null), adjacency = Object.create(null), spatial = Object.create(null), segments = Object.create(null), segmentSize = 0.005;",
             "  function toGraph(raw, options = {}) {\n"
-            "    if (!raw || raw.schemaVersion < 2 || !raw.nodes || !Array.isArray(raw.edges)) throw new Error(\"道路データ形式が不正です\");\n"
+            "    if (!raw || raw.schemaVersion < 2 || !raw.nodes || !Array.isArray(raw.edges)) throw new Error(\\"道路データ形式が不正です\\");\n"
             "    const consumeGraphInput = options?.consume === true;\n"
             "    const sourceTurnRestrictions = raw.turnRestrictions;\n"
             "    const metadata = raw.metadata || {};\n"
@@ -53,13 +57,6 @@ def patch_osm_graph(source: str) -> str:
             "      const p = raw.nodes[id];"
         ),
         (
-            "      const cells = [];\n"
-            "      if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 64) {",
-            "      const cells = [];\n"
-            "      const cellsAreUnique = (x1 - x0 + 1) * (y1 - y0 + 1) <= 64;\n"
-            "      if (cellsAreUnique) {"
-        ),
-        (
             "    let edgeIndex = 0;\n"
             "    for (const source of raw.edges) {",
             "    if (consumeGraphInput) raw.nodes = null;\n"
@@ -68,18 +65,46 @@ def patch_osm_graph(source: str) -> str:
             "      const source = raw.edges[sourceIndex];"
         ),
         (
-            "      for (const key of new Set(cells)) (segments[key] || (segments[key] = [])).push(segment);\n"
-            "    }\n"
-            "    const maxSpeedKmh",
-            "      if (cellsAreUnique) {\n"
-            "        for (const key of cells) (segments[key] || (segments[key] = [])).push(segment);\n"
+            "      const cells = [];\n"
+            "      if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 64) {\n"
+            "        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) cells.push(x + \\":\\" + y);\n"
             "      } else {\n"
-            "        for (const key of new Set(cells)) (segments[key] || (segments[key] = [])).push(segment);\n"
+            "        // Very long segments are indexed by their midpoint as well as endpoints to limit memory.\n"
+            "        // Sample long segments at half-cell intervals so a query near the middle\n"
+            "        // cannot miss a road whose endpoints happen to be far away.\n"
+            "        const steps = Math.max(2, Math.ceil(Math.max(maxLon - minLon, maxLat - minLat) / (segmentSize * 0.5)));\n"
+            "        for (let i = 0; i <= steps; i++) {\n"
+            "          const t = i / steps, lon = a.lon + (b.lon - a.lon) * t, lat = a.lat + (b.lat - a.lat) * t;\n"
+            "          const x = Math.floor(lon / segmentSize), y = Math.floor(lat / segmentSize);\n"
+            "          for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) cells.push((x + dx) + \\":\\" + (y + dy));\n"
+            "        }\n"
             "      }\n"
-            "      if (consumeGraphInput) raw.edges[sourceIndex] = null;\n"
-            "    }\n"
-            "    if (consumeGraphInput) raw.edges = null;\n"
-            "    const maxSpeedKmh"
+            "      for (const key of new Set(cells)) (segments[key] || (segments[key] = [])).push(segment);",
+            "      const area = (x1 - x0 + 1) * (y1 - y0 + 1);\n"
+            "      if (area <= 64) {\n"
+            "        // Short segments occupy a unique rectangular cell grid; add directly without an intermediate array or Set.\n"
+            "        for (let x = x0; x <= x1; x++) {\n"
+            "          for (let y = y0; y <= y1; y++) {\n"
+            "            const key = x + \\":\\" + y;\n"
+            "            (segments[key] || (segments[key] = [])).push(segment);\n"
+            "          }\n"
+            "        }\n"
+            "      } else {\n"
+            "        // Long segments are sampled. Neighboring samples overlap, so deduplicate as each cell is indexed.\n"
+            "        const seenCells = new Set();\n"
+            "        const addCell = (x, y) => {\n"
+            "          const key = x + \\":\\" + y;\n"
+            "          if (seenCells.has(key)) return;\n"
+            "          seenCells.add(key);\n"
+            "          (segments[key] || (segments[key] = [])).push(segment);\n"
+            "        };\n"
+            "        const steps = Math.max(2, Math.ceil(Math.max(maxLon - minLon, maxLat - minLat) / (segmentSize * 0.5)));\n"
+            "        for (let i = 0; i <= steps; i++) {\n"
+            "          const t = i / steps, lon = a.lon + (b.lon - a.lon) * t, lat = a.lat + (b.lat - a.lat) * t;\n"
+            "          const x = Math.floor(lon / segmentSize), y = Math.floor(lat / segmentSize);\n"
+            "          for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) addCell(x + dx, y + dy);\n"
+            "        }\n"
+            "      }"
         ),
         (
             "    const maxSpeedKmh = Object.values(adjacency).reduce((max, list) => list.reduce((m, edge) => Math.max(m, edge.speed || 25), max), 0);",
@@ -94,13 +119,13 @@ def patch_osm_graph(source: str) -> str:
             "    }"
         ),
         (
-            "    if (!edgeIndex && raw.edges.length) throw new Error(\"有効な道路エッジがありません\");",
-            "    if (!edgeIndex && sourceEdgeCount) throw new Error(\"有効な道路エッジがありません\");"
+            "    if (!edgeIndex && raw.edges.length) throw new Error(\\"有効な道路エッジがありません\\");",
+            "    if (!edgeIndex && sourceEdgeCount) throw new Error(\\"有効な道路エッジがありません\\");"
         ),
         (
-            "      turnRestrictions: Array.isArray(raw.turnRestrictions) ? raw.turnRestrictions.filter(r => r && r.viaNode != null && r.fromWay != null && r.toWay != null && [\"no\", \"only\"].includes(r.kind)) : [],\n"
+            "      turnRestrictions: Array.isArray(raw.turnRestrictions) ? raw.turnRestrictions.filter(r => r && r.viaNode != null && r.fromWay != null && r.toWay != null && [\\"no\\", \\"only\\"].includes(r.kind)) : [],\n"
             "      metadata: raw.metadata || {}, region: raw.region };",
-            "      turnRestrictions: Array.isArray(sourceTurnRestrictions) ? sourceTurnRestrictions.filter(r => r && r.viaNode != null && r.fromWay != null && r.toWay != null && [\"no\", \"only\"].includes(r.kind)) : [],\n"
+            "      turnRestrictions: Array.isArray(sourceTurnRestrictions) ? sourceTurnRestrictions.filter(r => r && r.viaNode != null && r.fromWay != null && r.toWay != null && [\\"no\\", \\"only\\"].includes(r.kind)) : [],\n"
             "      metadata, region };"
         ),
     ]
