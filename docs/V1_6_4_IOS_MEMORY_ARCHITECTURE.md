@@ -115,3 +115,51 @@ A conservative client-side preflight checks `navigator.storage.estimate()` after
 - Existing installed package generation continues to be retained until the new manifest is fully committed.
 
 This check is best-effort because the estimate can change and does not reserve storage. It is not a substitute for atomic IndexedDB writes, quota-exceeded rollback tests, and real-device Safari validation.
+
+
+## 11. Spatial segment index allocation optimization (prepared; pending CI)
+The graph memory patch now uses two direct-indexing paths:
+- When the bounding rectangle spans at most 64 spatial cells, nested x/y loops construct each unique cell key and append the segment directly. This avoids both the temporary `cells` array and a per-edge `Set`.
+- For longer segments sampled at half-cell intervals, neighboring 3×3 samples can overlap. That path keeps only a `seenCells` Set for the current segment and indexes each cell as it is discovered; it does not build a separate sampled-cell array.
+- Runtime regression fixtures cover short segments, long sampled segments, and GPS `nearestSegments()` matching on both.
+This is an allocation-reduction hypothesis based on the source's branch invariants. The corrected patcher and tests are prepared on the feature branch; the effect on build time and memory still needs CI validation against the previous implementation.
+
+
+## 12. Compact full-region CSR as an alternative to a large route-corridor hierarchy
+
+For the verified Chiba counts (1,941,701 nodes and 4,166,791 directed edges), a compact Compressed Sparse Row (CSR) graph is worth benchmarking alongside the hierarchical route-corridor design. CSR stores each node's outgoing edges in one contiguous range; the start of the range is in `offsets[node]`, and the edge targets are in one flat array.
+
+Illustrative fixed-width array sizes (decimal bytes, before compression, metadata, strings and spatial lookup):
+| Array | Type | Approximate bytes |
+|---|---|---:|
+| longitude + latitude | 2 × Int32 scaled coordinates (e.g. E7) per node | 15,533,608 |
+| adjacency offsets | Uint32 per node + terminal offset | 7,766,808 |
+| edge target node | Uint32 per directed edge | 16,667,164 |
+| edge length/cost | Float32 per directed edge | 16,667,164 |
+| speed class/value | Uint8 per directed edge | 4,166,791 |
+| routing flags | Uint16 per directed edge | 8,333,582 |
+| way reference (optional) | Uint32 per directed edge | 16,667,164 |
+
+Core subtotal without the optional per-edge way reference: 69,135,117 bytes (~65.9 MiB). With the optional way reference: 85,802,281 bytes (~81.8 MiB). These are arithmetic estimates for the listed arrays, not a complete graph size, not measured output, and not a promise that Safari can safely keep that amount resident.
+
+Potential runtime benefits:
+- Typed arrays avoid millions of separately allocated node/edge/segment objects.
+- A* can traverse contiguous edge ranges with numeric node IDs.
+- Signed Int32 E7 coordinates preserve sub-meter coordinate precision without using Float64 coordinate arrays.
+- Restriction references can be translated at build time into directed edge indices and sparse transition tables rather than runtime string comparisons.
+- The OSM node-ID-to-dense-index mapping can be build-time only if the application uses dense IDs internally and POI/route snapping resolves directly to the same compact node/edge indices.
+
+Important missing costs and constraints:
+- Turn-restriction state, including via-way automata and conditional/vehicle-profile rules, needs its own sparse representation; this cannot be omitted or weakened.
+- POI/address lookup and edge names/highway attributes need string tables or separate regional chunks.
+- GPS map matching needs a spatial index. Keep this separate and regionally chunked so the full geometry index is not required at startup.
+- A* open-set, g-score, parent and visited-state arrays add further memory. Their actual high-water mark must be measured.
+- If the CSR graph is too large to retain, keep a small statewide hierarchy/coarse graph and fetch exact detailed chunks along an expanded route corridor. The exact detailed graph remains authoritative.
+
+Decision experiment:
+1. Build both (a) JSON object graph, (b) compact CSR arrays, and (c) compact coarse graph + detailed spatial chunks from the same PBF.
+2. Compare byte counts, gzip/zstd package size, build time, peak builder RSS, typed-array load time, A* time, map-match time and peak memory.
+3. Verify exact equality of directed connectivity and route costs on fixtures; then verify one-way, barriers, layer/bridge/tunnel, vehicle limits, via-node/via-way turn restrictions and no-route behavior.
+4. Use Safari on an actual iPhone to measure initial open, local route, cross-prefecture route, reroute and low-memory behavior before selecting a representation.
+
+CSR is only an alternative to measure. It is not implemented or production-validated by this document.
