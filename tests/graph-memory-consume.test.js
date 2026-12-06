@@ -54,6 +54,9 @@ assert(graphConsumed.nodes.A && graphConsumed.nodes.C, "converted node dictionar
 assert.equal(graphConsumed.adjacency.A[0].to, "B");
 assert.equal(graphConsumed.metadata.restrictionRelationsFound, 1);
 assert.equal(graphConsumed.turnRestrictions.length, 1);
+const shortHits = O.nearestSegments(graphConsumed, 139.001, 35.0001, 50, null, 4);
+assert(shortHits.some(hit => hit.edge.way_id === "w1" || hit.edge.way_id === "w2"),
+  "short road segments remain available to GPS map matching after consuming conversion");
 const blockedRoute = R.findPath(graphConsumed, "A", "C", "shortest");
 assert.equal(blockedRoute, null, "compiled no-turn restriction remains active after consuming conversion");
 
@@ -83,5 +86,8 @@ for (const list of Object.values(longGraph.segments)) {
 }
 assert(longGraph.segments && Object.keys(longGraph.segments).length > 64,
   "long segment remains indexed across sampled cells");
+const longHits = O.nearestSegments(longGraph, 139.25, 35.0001, 50, null, 4);
+assert(longHits.some(hit => hit.edge.way_id === "long-way"),
+  "long sampled segment remains discoverable by GPS map matching");
 console.log("PASS: input consumption preserves routing; short segments avoid Set; long segments remain deduplicated");
 
