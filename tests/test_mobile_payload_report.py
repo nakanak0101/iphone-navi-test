@@ -24,8 +24,8 @@ class MobilePayloadReportTests(unittest.TestCase):
             (root / "build-report.json").write_text(json.dumps(sample), encoding="utf-8")
             fixtures = {
                 "chiba-routing.json.gz": b'{"schemaVersion":3,"nodes":{},"edges":[]}',
-                "chiba-poi.json.gz": b'[{"name":"千葉駅"}]',
-                "chiba-addresses.json.gz": b'[{"address":"千葉市"}]',
+                "chiba-poi.json.gz": '[{"name":"千葉駅"}]'.encode("utf-8"),
+                "chiba-addresses.json.gz": '[{"address":"千葉市"}]'.encode("utf-8"),
             }
             for name, content in fixtures.items():
                 with gzip.open(root / name, "wb") as stream:
