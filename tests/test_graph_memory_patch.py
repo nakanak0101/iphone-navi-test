@@ -8,7 +8,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from apply_graph_memory_patch import patch_app, patch_osm_graph
 
 
-GRAPH_FIXTURE = '''function toGraph(raw) {
+GRAPH_FIXTURE = '''  function toGraph(raw) {
     if (!raw || raw.schemaVersion < 2 || !raw.nodes || !Array.isArray(raw.edges)) throw new Error("道路データ形式が不正です");
     const nodes = Object.create(null), adjacency = Object.create(null), spatial = Object.create(null), segments = Object.create(null), segmentSize = 0.005;
     for (const [id, p] of Object.entries(raw.nodes)) {
