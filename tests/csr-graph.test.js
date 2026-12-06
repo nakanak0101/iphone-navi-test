@@ -61,12 +61,18 @@ const raw = {
 
 const graph=CSR.create(raw);
 const csrPath=CSR.findPath(graph,"A","E","fastest");
-assert(csrPath);
+const astarPath=CSR.findPathAStarTyped(graph,"A","E","fastest");
+assert(csrPath && astarPath);
 assert.deepEqual(csrPath.path,["A","D","C","E"]);
+assert.deepEqual(astarPath.path,csrPath.path);
 assert.deepEqual(csrPath.path,objectRoute(raw,"A","E"));
+assert(Math.abs(astarPath.cost-csrPath.cost)<1e-6);
+assert(astarPath.searchWorkspaceBytes>0);
 const noToll=CSR.findPath(graph,"A","E","fastest",{avoidTolls:true});
-assert(noToll);
+const astarNoToll=CSR.findPathAStarTyped(graph,"A","E","fastest",{avoidTolls:true});
+assert(noToll && astarNoToll);
 assert.deepEqual(noToll.path,["A","D","C","E"]);
+assert.deepEqual(astarNoToll.path,noToll.path);
 assert.equal(CSR.findPath(graph,"A","Z","fastest"),null);
 
 // Concurrent only_* relations from one incoming way preserve union-of-allowed-exits semantics.
@@ -89,6 +95,8 @@ assert.equal(onlyGraph.restrictionOffsets.length, 2,
 assert.equal(onlyGraph.restrictionCount, 2);
 assert(CSR.findPath(onlyGraph,"A","B","fastest"));
 assert(CSR.findPath(onlyGraph,"A","C","fastest"));
+assert(CSR.findPathAStarTyped(onlyGraph,"A","B","fastest"));
+assert(CSR.findPathAStarTyped(onlyGraph,"A","C","fastest"));
 
 // Directionality is preserved: no reverse edge is invented.
 assert.equal(CSR.findPath(graph,"E","A","fastest"),null);
@@ -100,4 +108,10 @@ assert(graph.lonE7 instanceof Int32Array);
 assert(graph.edgeLengthKm instanceof Float32Array);
 assert(graph.byteLength>0);
 
-console.log("PASS: CSR typed-array routing preserves directed connectivity, no-turn and only-turn semantics, toll avoidance and dense-ID lookup");
+const shortestDijkstra=CSR.findPath(graph,"A","E","shortest");
+const shortestAStar=CSR.findPathAStarTyped(graph,"A","E","shortest");
+assert(shortestDijkstra && shortestAStar);
+assert(Math.abs(shortestAStar.cost-shortestDijkstra.cost)<1e-6,
+  "typed-state A* matches Dijkstra shortest-distance cost");
+
+console.log("PASS: CSR typed-array A* matches Dijkstra costs and preserves directed connectivity, via-node restrictions and toll avoidance");
