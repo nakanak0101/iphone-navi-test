@@ -117,12 +117,12 @@ A conservative client-side preflight checks `navigator.storage.estimate()` after
 This check is best-effort because the estimate can change and does not reserve storage. It is not a substitute for atomic IndexedDB writes, quota-exceeded rollback tests, and real-device Safari validation.
 
 
-## 11. Spatial segment index allocation optimization (pending CI)
-The graph memory patch now identifies the existing two segment-index construction paths:
-- When the bounding rectangle spans at most 64 spatial cells, the nested x/y grid loops produce unique cell keys. In that common path, the builder iterates the cell list directly and avoids constructing a new `Set` per directed edge.
-- For longer segments sampled at half-cell intervals, neighboring 3×3 samples can overlap. That path retains `new Set(cells)` so a segment is stored at most once per cell.
-- Runtime regression fixtures cover both a short route and a long segment that spans many sampled cells.
-This is an allocation-reduction hypothesis based on the source's branch invariants. Its effect on build time and memory should be reported by CI; it has not yet been measured against an unoptimized baseline.
+## 11. Spatial segment index allocation optimization (prepared; pending CI)
+The graph memory patch now uses two direct-indexing paths:
+- When the bounding rectangle spans at most 64 spatial cells, nested x/y loops construct each unique cell key and append the segment directly. This avoids both the temporary `cells` array and a per-edge `Set`.
+- For longer segments sampled at half-cell intervals, neighboring 3×3 samples can overlap. That path keeps only a `seenCells` Set for the current segment and indexes each cell as it is discovered; it does not build a separate sampled-cell array.
+- Runtime regression fixtures cover short segments, long sampled segments, and GPS `nearestSegments()` matching on both.
+This is an allocation-reduction hypothesis based on the source's branch invariants. The corrected patcher and tests are prepared on the feature branch; the effect on build time and memory still needs CI validation against the previous implementation.
 
 
 ## 12. Compact full-region CSR as an alternative to a large route-corridor hierarchy
@@ -132,7 +132,7 @@ For the verified Chiba counts (1,941,701 nodes and 4,166,791 directed edges), a 
 Illustrative fixed-width array sizes (decimal bytes, before compression, metadata, strings and spatial lookup):
 | Array | Type | Approximate bytes |
 |---|---|---:|
-| longitude + latitude | 2 × Float32 per node | 15,533,608 |
+| longitude + latitude | 2 × Int32 scaled coordinates (e.g. E7) per node | 15,533,608 |
 | adjacency offsets | Uint32 per node + terminal offset | 7,766,808 |
 | edge target node | Uint32 per directed edge | 16,667,164 |
 | edge length/cost | Float32 per directed edge | 16,667,164 |
@@ -145,6 +145,7 @@ Core subtotal without the optional per-edge way reference: 69,135,117 bytes (~65
 Potential runtime benefits:
 - Typed arrays avoid millions of separately allocated node/edge/segment objects.
 - A* can traverse contiguous edge ranges with numeric node IDs.
+- Signed Int32 E7 coordinates preserve sub-meter coordinate precision without using Float64 coordinate arrays.
 - Restriction references can be translated at build time into directed edge indices and sparse transition tables rather than runtime string comparisons.
 - The OSM node-ID-to-dense-index mapping can be build-time only if the application uses dense IDs internally and POI/route snapping resolves directly to the same compact node/edge indices.
 
