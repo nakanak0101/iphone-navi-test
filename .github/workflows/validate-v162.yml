@@ -131,6 +131,15 @@ jobs:
           node tests/test_service_worker_cache_policy.js "$APP_DIR/sw.js"
           grep -Fq 'iphone-navi-shell-v162-offline' "$APP_DIR/sw.js"
 
+      - name: Apply graph conversion memory patch and regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
+          python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
+          python tests/test_graph_memory_patch.py
+          node tests/graph-memory-consume.test.js "$APP_DIR"
+
       - name: Run V1.6.3 routing contract simulations (spec-only)
         shell: bash
         run: |
