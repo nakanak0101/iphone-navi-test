@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { performance } = require("node:perf_hooks");
 
 const appDir = process.argv[2];
 const count = Number(process.argv[3] || 100000);
@@ -44,7 +45,9 @@ function measure(mode) {
   let raw = makeInput();
   global.gc();
   const before = process.memoryUsage().heapUsed;
+  const graphStart = performance.now();
   const graph = mode === "consume" ? O.toGraph(raw, { consume: true }) : O.toGraph(raw);
+  const graphBuildMs = performance.now() - graphStart;
   if (mode === "consume") raw = null;
   global.gc();
   const afterGraph = process.memoryUsage().heapUsed;
@@ -64,6 +67,7 @@ function measure(mode) {
     mode,
     nodes: count,
     directedEdges: (count - 1) * 2,
+    graphBuildMs: Number(graphBuildMs.toFixed(2)),
     heapBefore: before,
     heapAfterGraph: afterGraph,
     heapAfterPoiAddress: afterPoiAddress,
