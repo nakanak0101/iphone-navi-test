@@ -38,6 +38,19 @@ const astar=CSR.findPathAStarTyped(graph,start,goal,"fastest");
 const t2=performance.now();
 
 assert(dijkstra && astar,"both search methods find a path");
+if (Math.abs(dijkstra.cost-astar.cost) >= 1e-7) {
+  console.error("A* diagnostic:", JSON.stringify({
+    dijkstraCost:dijkstra.cost,
+    astarCost:astar.cost,
+    delta:astar.cost-dijkstra.cost,
+    dijkstraVisited:dijkstra.visited,
+    astarVisited:astar.visited,
+    heuristicScale:graph.heuristicScale,
+    maxSpeedKmh:graph.maxSpeedKmh,
+    routeHead:astar.path.slice(0,12),
+    routeTail:astar.path.slice(-12)
+  },null,2));
+}
 assert(Math.abs(dijkstra.cost-astar.cost)<1e-7,
   "typed-state A* must preserve the optimal Dijkstra cost");
 assert(astar.visited<dijkstra.visited,
