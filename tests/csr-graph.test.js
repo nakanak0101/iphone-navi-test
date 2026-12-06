@@ -83,6 +83,10 @@ const onlyRaw={
   ]
 };
 const onlyGraph=CSR.create(onlyRaw);
+assert.equal(onlyGraph.restrictionNodeIds.length, 1);
+assert.equal(onlyGraph.restrictionOffsets.length, 2,
+  "restriction index allocates offsets only for nodes with restrictions");
+assert.equal(onlyGraph.restrictionCount, 2);
 assert(CSR.findPath(onlyGraph,"A","B","fastest"));
 assert(CSR.findPath(onlyGraph,"A","C","fastest"));
 
