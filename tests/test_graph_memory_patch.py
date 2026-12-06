@@ -29,7 +29,15 @@ GRAPH_FIXTURE = '''  function toGraph(raw) {
       if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 64) {
         for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) cells.push(x + ":" + y);
       } else {
-        cells.push("0:0", "0:0");
+        // Very long segments are indexed by their midpoint as well as endpoints to limit memory.
+        // Sample long segments at half-cell intervals so a query near the middle
+        // cannot miss a road whose endpoints happen to be far away.
+        const steps = Math.max(2, Math.ceil(Math.max(maxLon - minLon, maxLat - minLat) / (segmentSize * 0.5)));
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps, lon = a.lon + (b.lon - a.lon) * t, lat = a.lat + (b.lat - a.lat) * t;
+          const x = Math.floor(lon / segmentSize), y = Math.floor(lat / segmentSize);
+          for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) cells.push((x + dx) + ":" + (y + dy));
+        }
       }
       for (const key of new Set(cells)) (segments[key] || (segments[key] = [])).push(segment);
     }
@@ -67,11 +75,13 @@ class GraphMemoryPatchTests(unittest.TestCase):
         self.assertIn("for (const id in adjacency)", patched)
         self.assertIn("if (speed > maxSpeedKmh) maxSpeedKmh = speed;", patched)
         self.assertNotIn("Object.values(adjacency)", patched)
-        self.assertIn("const cellsAreUnique = (x1 - x0 + 1) * (y1 - y0 + 1) <= 64;", patched)
-        short_branch = patched.split("if (cellsAreUnique) {", 1)[1].split("} else {", 1)[0]
-        long_branch = patched.split("} else {", 1)[1].split("}", 1)[0]
-        self.assertNotIn("new Set(cells)", short_branch)
-        self.assertIn("new Set(cells)", long_branch)
+        self.assertIn("const area = (x1 - x0 + 1) * (y1 - y0 + 1);", patched)
+        self.assertIn("const seenCells = new Set();", patched)
+        self.assertIn("const addCell = (x, y) => {", patched)
+        self.assertNotIn("const cells = [];", patched)
+        self.assertNotIn("new Set(cells)", patched)
+        self.assertIn("for (let y = y0; y <= y1; y++)", patched)
+        self.assertIn("addCell(x + dx, y + dy);", patched)
         self.assertEqual(patch_osm_graph(patched), patched)
 
     def test_app_uses_consume_mode_and_reads_graph_metadata_afterward(self):
