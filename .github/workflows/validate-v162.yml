@@ -129,7 +129,7 @@ jobs:
           python tools/apply_service_worker_cache_patch.py --app-dir "$APP_DIR"
           python tests/test_service_worker_cache_patch.py
           node tests/test_service_worker_cache_policy.js "$APP_DIR/sw.js"
-          grep -Fq 'iphone-navi-shell-v162-offline' "$APP_DIR/sw.js"
+          grep -Fq 'iphone-navi-shell-v163-offline' "$APP_DIR/sw.js"
 
       - name: Apply graph conversion memory patch and regressions
         shell: bash
