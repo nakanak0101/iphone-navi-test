@@ -24,7 +24,13 @@ GRAPH_FIXTURE = '''  function toGraph(raw) {
       adjacency[edge.from].push(edge);
       const a = nodes[source.from], b = nodes[source.to];
       const segment = { from: source.from, to: source.to, edge };
-      const cells = ["0:0"];
+      const x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+      const cells = [];
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 64) {
+        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) cells.push(x + ":" + y);
+      } else {
+        cells.push("0:0", "0:0");
+      }
       for (const key of new Set(cells)) (segments[key] || (segments[key] = [])).push(segment);
     }
     const maxSpeedKmh = Object.values(adjacency).reduce((max, list) => list.reduce((m, edge) => Math.max(m, edge.speed || 25), max), 0);
@@ -61,6 +67,11 @@ class GraphMemoryPatchTests(unittest.TestCase):
         self.assertIn("for (const id in adjacency)", patched)
         self.assertIn("if (speed > maxSpeedKmh) maxSpeedKmh = speed;", patched)
         self.assertNotIn("Object.values(adjacency)", patched)
+        self.assertIn("const cellsAreUnique = (x1 - x0 + 1) * (y1 - y0 + 1) <= 64;", patched)
+        short_branch = patched.split("if (cellsAreUnique) {", 1)[1].split("} else {", 1)[0]
+        long_branch = patched.split("} else {", 1)[1].split("}", 1)[0]
+        self.assertNotIn("new Set(cells)", short_branch)
+        self.assertIn("new Set(cells)", long_branch)
         self.assertEqual(patch_osm_graph(patched), patched)
 
     def test_app_uses_consume_mode_and_reads_graph_metadata_afterward(self):
