@@ -93,3 +93,21 @@ Real-world traffic restrictions and road signage always take precedence.
 5. Validation: synthetic graph tests for height/weight limits, access precedence, via-node and via-way restrictions, conditional schedule boundaries, unknown values, detours and no-route outcomes. Then rebuild Chiba and run browser/device checks. No deployment until acceptance gates pass.
 
 The above is a design roadmap, not a statement that these features are already implemented. iPhone Safari real-device checks remain outstanding.
+
+
+## 2026-12-06 implementation-prep source review
+- Added `docs/V1_6_3_ROUTING_CONSTRAINTS_SPEC.md` as the implementation-ready contract for vehicle dimensions/weights, via-node/via-way restrictions, conditional rules, graph schema, router behavior, test gates and source merge order.
+- Inspected both integrated-source archives. Their main router/compiler/graph/test files are byte-identical across the extracted copies. SHA256 and source limitations are recorded in the spec.
+- Integrated candidate source mapping: `js/router.js` uses a turn-aware A* state keyed by node, incoming way and incoming-from node. This supports tested via-node rules, not ordered via-way sequences.
+- `tools/routing_rules.py` currently compiles simple single-via-node relations; via-way and conditional turn restrictions remain unsupported. `tools/build_region.py` collects relation members and reports compiled/unsupported/outside-graph counts.
+- `js/navigation.js` adds virtual route edges for GPS/destination snapping and preserves restrictionFrom/restrictionTo. These endpoints must remain part of turn matching during implementation.
+- Locally executed integrated-candidate tests: router.test.js PASS; turn-restriction-optimality.test.js PASS (500 randomized queries across shortest/fastest plus independent Dijkstra and U-turn/only-turn checks); astar-optimality.test.js PASS (600 randomized cases); osm-graph.test.js PASS; Python routing_rules_test.py PASS (6 tests).
+- These are local synthetic/software tests only; they do not validate real Chiba PBF restriction completeness or iPhone Safari. Vehicle-profile evaluation, via-way automaton and conditional runtime evaluation are not implemented.
+- The integrated source candidate's own BUILD_STATUS/TEST_RESULTS notes similarly distinguish simulated tests from actual Chiba build and physical iPhone field verification.
+- Run #13 and its artifact remain the proven package baseline for the V1.6.1 archive-plus-patcher build path.
+
+## Implementation-ready exit criteria
+- Canonical source-tree selection is explicit before runtime files are transplanted.
+- Edge-constraint parser and relation schema are versioned before data generation changes.
+- Runtime loader, router, GPS snapping overlay, app/settings UI, service worker and offline validation are integrated as one coherent tree.
+- All implementation assumptions are grounded in source symbols or explicitly listed as open decisions in the specification.
