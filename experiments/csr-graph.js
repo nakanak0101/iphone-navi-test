@@ -99,32 +99,23 @@
     }
     restrictionRows.sort((a, b) => a.via - b.via);
     const restrictedNodeIds = [];
-    const restrictionOffsets = [0];
-    let previousVia = -1;
     for (const row of restrictionRows) {
-      if (row.via !== previousVia) {
-        if (previousVia !== -1) restrictionOffsets.push(restrictionRowsProcessed);
-        restrictedNodeIds.push(row.via);
-        previousVia = row.via;
-      }
-      var restrictionRowsProcessed = (restrictionRowsProcessed || 0) + 1;
+      if (restrictedNodeIds[restrictedNodeIds.length - 1] !== row.via) restrictedNodeIds.push(row.via);
     }
-    restrictionOffsets.push(restrictionRows.length);
-    // The sparse list above stores one offset interval per node that actually has restrictions.
-    // Rebuild exact offsets without allocating a per-node JS array.
-    const sparseOffsets = new Uint32Array(restrictedNodeIds.length + 1);
+    const restrictionNodeIds = new Uint32Array(restrictedNodeIds);
+    const restrictionOffsets = new Uint32Array(restrictedNodeIds.length + 1);
     let rowCursor = 0;
     for (let i = 0; i < restrictedNodeIds.length; i++) {
-      sparseOffsets[i] = rowCursor;
+      restrictionOffsets[i] = rowCursor;
       while (rowCursor < restrictionRows.length && restrictionRows[rowCursor].via === restrictedNodeIds[i]) rowCursor++;
     }
-    sparseOffsets[restrictedNodeIds.length] = rowCursor;
-    const restrictionNodeIds = new Uint32Array(restrictedNodeIds);
-    const restrictionFromWay = new Uint32Array(restrictionRows.length);
-    const restrictionToWay = new Uint32Array(restrictionRows.length);
-    const restrictionKind = new Uint8Array(restrictionRows.length);
-    const restrictionUTurn = new Uint8Array(restrictionRows.length);
-    for (let i = 0; i < restrictionRows.length; i++) {
+    restrictionOffsets[restrictedNodeIds.length] = rowCursor;
+    const restrictionCount = restrictionRows.length;
+    const restrictionFromWay = new Uint32Array(restrictionCount);
+    const restrictionToWay = new Uint32Array(restrictionCount);
+    const restrictionKind = new Uint8Array(restrictionCount);
+    const restrictionUTurn = new Uint8Array(restrictionCount);
+    for (let i = 0; i < restrictionCount; i++) {
       const row = restrictionRows[i];
       restrictionFromWay[i] = row.fromWay;
       restrictionToWay[i] = row.toWay;
@@ -144,6 +135,7 @@
       edgeSpeedKmh,
       edgeFlags,
       edgeWay,
+      restrictionNodeIds,
       restrictionOffsets,
       restrictionFromWay,
       restrictionToWay,
@@ -156,7 +148,7 @@
     };
     graph.byteLength = [
       lonE7, latE7, offsets, edgeTarget, edgeLengthKm, edgeSpeedKmh,
-      edgeFlags, edgeWay, restrictionOffsets, restrictionFromWay,
+      edgeFlags, edgeWay, restrictionNodeIds, restrictionOffsets, restrictionFromWay,
       restrictionToWay, restrictionKind, restrictionUTurn
     ].reduce((sum, array) => sum + array.byteLength, 0);
     return graph;
