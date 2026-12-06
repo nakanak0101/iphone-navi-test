@@ -131,6 +131,16 @@ jobs:
           node tests/test_service_worker_cache_policy.js "$APP_DIR/sw.js"
           grep -Fq 'iphone-navi-shell-v162-offline' "$APP_DIR/sw.js"
 
+      - name: Apply graph conversion memory patch and regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
+          python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
+          python tests/test_graph_memory_patch.py
+          node tests/graph-memory-consume.test.js "$APP_DIR"
+          node tests/graph-memory-benchmark.js "$APP_DIR" 100000
+
       - name: Run V1.6.3 routing contract simulations (spec-only)
         shell: bash
         run: |
@@ -143,6 +153,7 @@ jobs:
           set -euo pipefail
           python -m unittest discover -s "$APP_DIR/tests" -p 'routing_rules_test.py' -v
           python -m py_compile "$APP_DIR"/tools/*.py "$APP_DIR"/tests/*.py
+          python tests/test_mobile_payload_report.py
           bash -n "$APP_DIR"/tools/build_chiba.sh "$APP_DIR"/tools/vendor_assets.sh
 
       - name: Build Chiba basemap, routing graph, POI and address indexes
@@ -150,9 +161,10 @@ jobs:
         run: |
           set -euo pipefail
           cd "$APP_DIR"
-          bash tools/build_chiba.sh
+          /usr/bin/time -v -o "$RUNNER_TEMP/chiba-build-time.txt" bash tools/build_chiba.sh
           python tools/create_offline_asset_manifest.py
           python tools/validate_release.py
+          python "$GITHUB_WORKSPACE/tools/measure_mobile_payload.py" --region-dir "$APP_DIR/data/regions/chiba" --output "$APP_DIR/data/regions/chiba/mobile-payload-report.json"
 
       - name: Prepare complete offline package artifact
         shell: bash
@@ -174,6 +186,9 @@ jobs:
           set -u
           OUT="$RUNNER_TEMP/chiba-build-diagnostics"
           mkdir -p "$OUT"
+          if [ -f "$RUNNER_TEMP/chiba-build-time.txt" ]; then
+            cp "$RUNNER_TEMP/chiba-build-time.txt" "$OUT/build-time.txt"
+          fi
           {
             echo "run_id=$GITHUB_RUN_ID"
             echo "run_attempt=$GITHUB_RUN_ATTEMPT"

@@ -1,0 +1,91 @@
+# V1.6.4 iPhone Memory Architecture Study
+
+Status: design study only; no production implementation is claimed.
+
+Date: 2026-12-06
+
+## 1. Evidence from the verified Chiba build
+
+Run #16 completed successfully and the downloaded artifact matched the GitHub artifact SHA-256. The real Chiba routing payload contains:
+
+- 1,941,701 nodes
+- 4,166,791 directed edges
+- 77,179,583 compressed bytes
+- 936,157,774 decompressed JSON bytes (measured by streaming gzip decompression)
+- POI JSON: 29,372,875 decompressed bytes
+- Address JSON: 2,863,660 decompressed bytes
+
+The current startup flow reads the complete routing Blob, calls gzip decompression to a full text string, calls JSON.parse, and then calls `NaviOSMGraph.toGraph`. That conversion constructs per-node objects, adjacency arrays, spatial index arrays, per-edge objects, and segment index arrays. Several large representations may coexist during startup. Actual peak iOS WebKit memory has not yet been measured.
+
+## 2. Keep these layers separate
+
+### Map rendering
+Keep PMTiles as the map container. The existing local FileSource/PMTiles reader can obtain tile data on demand from a stored local Blob. Do not convert the PMTiles archive into a large JSON object or copy it into Cache Storage. Validate actual local range-read behavior on iPhone Safari.
+
+### Offline persistence
+The user may download the complete Chiba region once and keep it locally. "Stored on device" must not mean "decompressed into the JavaScript heap". IndexedDB is the durable region-data store; Cache Storage is reserved for the app shell and static runtime assets.
+
+### Runtime memory
+Only the current view, nearby map-match/search data, route corridor and a bounded forward look-ahead should be expanded into detailed in-memory objects. Keep an explicit byte/count budget and pin current-route chunks while routing.
+
+## 3. Candidate routing architecture
+
+A single local-only chunk approach is insufficient for long-distance routing: a destination can be many chunks away, and a local graph cannot know the full connectivity. Evaluate a two-level architecture:
+
+1. **Compact regional routing index** — compact, typed-array or binary data for statewide connectivity and coarse route planning. Avoid JS object-per-node/edge expansion. Keep enough stable IDs, directional connectivity and cost metadata to identify a plausible corridor.
+2. **Detailed spatial chunks** — independently compressed graph chunks keyed by a fixed grid or spatial hierarchy. Each contains detailed nodes/edges needed for map matching, turn guidance and exact route validation. Load the current area, origin/destination cells and the coarse route corridor; expand the corridor when a compliant route is not found.
+3. **Bounded cache** — LRU for unpinned detailed chunks. Pin current position, active route and a speed/heading-dependent forward look-ahead. Eviction must never discard route state still in use.
+4. **Exact route validation** — the detailed graph remains authoritative for turn restrictions, one-way roads, barriers, access tags and bridge/tunnel/layer separation. A coarse route is only a loading hint; it must not be presented as a legally drivable final route.
+
+Alternative to compare: a compact full-region CSR graph (node coordinate arrays, edge offset arrays, target arrays and compact edge attributes) kept resident, with only geometry/spatial segments loaded locally. Benchmark this against hierarchical corridor loading before selecting a final architecture. A typed-array graph may be simpler for cross-region A* but still consumes a nontrivial fixed memory budget.
+
+## 4. Chunk boundary invariants
+
+- Stable OSM node, way and directed-edge identity across all chunks.
+- Directed edges are not duplicated or dropped when crossing chunk boundaries.
+- Boundary nodes have explicit cross-chunk continuation records.
+- Turn restrictions retain incoming/outgoing edge identity and active relation-sequence state across chunk boundaries.
+- Barrier, access, oneway, bridge, tunnel, layer, toll, speed and road-class attributes survive serialization.
+- No unknown or unloaded chunk may be silently treated as unrestricted.
+- Very long edges spanning several cells must be indexed without gaps.
+- POI/address source coordinates stay independent of routing-only graph splits.
+
+## 5. POI and address lookup
+
+Do not load all 90,540 POIs and every address object into memory at app startup. Build a small local lookup directory (normalized name/alias/postcode prefix plus chunk key), and load bounded result chunks on demand. Preserve existing Japanese normalization, aliases/readings, postcode matching, scoring and result ranking with regression fixtures.
+
+## 6. Download and cache behavior
+
+- Show total package size and a storage estimate before download; treat quota as an estimate, not a guaranteed reservation.
+- Keep old package generation active until the new generation is fully verified and its manifest is atomically switched.
+- Prefer chunk-addressable assets that can be saved and verified independently.
+- Avoid retaining a complete large stream in a chunks array and then creating another full-size ArrayBuffer solely for SHA-256. Evaluate streaming SHA-256 or per-chunk hashes without weakening integrity checks.
+- Service Worker must bypass Cache Storage for region payload and mutable catalog. On activation remove previously duplicated region/catalog entries from the app-owned cache, but preserve static shell assets.
+
+## 7. Required benchmark and tests before release
+
+### Build-time
+- Report compressed/decompressed bytes per data family.
+- Measure elapsed time and peak RSS for PBF extraction, graph construction, serialization and package assembly.
+- Produce deterministic output and compare graph counts/IDs before and after any chunk builder.
+- Add a stress fixture with long edges, high-degree junctions, disconnected components, barriers, one-way roads, and restrictions crossing chunk boundaries.
+
+### Runtime
+- Track loading/decompression/parse/graph-build timings separately.
+- On actual iPhone Safari, measure or infer peak memory and record OS process termination.
+- Exercise a short local route, a cross-prefecture route, a route crossing multiple chunks, detour, reroute and no-route.
+- Verify all needed route chunks are loaded before exact routing; explicitly expand corridor on a miss.
+- Verify LRU byte limit and active-route pinning.
+- Force quit/relaunch, reboot, airplane mode, storage pressure and interrupted downloads.
+- Run the full legacy JavaScript/search/barrier test suite unchanged.
+
+## 8. Decision gates
+
+Do not replace the production graph format until:
+1. At least two candidate representations have measured size and processing costs.
+2. The chosen format can preserve routing semantics at chunk boundaries.
+3. The full Chiba build can be deterministically regenerated and compared.
+4. Synthetic long-range/cross-chunk route tests pass.
+5. Real iPhone Safari testing confirms startup and rerouting stay stable.
+
+This document is an architecture plan, not a claim that chunked routing or an iPhone-safe memory budget has already been implemented.

@@ -15,24 +15,37 @@ const cacheKeys = [
   "iphone-navi-shell-v162-offline-old",
   "unrelated-app-cache"
 ];
-const deleted = [];
+const deletedCaches = [];
+const currentCacheEntries = [
+  { url: "https://navi.test/app/data/regions/chiba/chiba.pmtiles" },
+  { url: "https://navi.test/app/data/catalog.json" },
+  { url: "https://navi.test/app/static.js" }
+];
+const deletedEntries = [];
 let cacheMatchCalls = 0;
 let cachePutCalls = 0;
 const fetchCalls = [];
 const cachedStaticResponse = { cached: true, clone() { return this; } };
+
+const currentCache = {
+  async put() { cachePutCalls++; },
+  async keys() { return currentCacheEntries.slice(); },
+  async delete(request) {
+    deletedEntries.push(request.url);
+    const index = currentCacheEntries.findIndex(item => item.url === request.url);
+    if (index >= 0) currentCacheEntries.splice(index, 1);
+    return index >= 0;
+  }
+};
 
 const caches = {
   async match(request) {
     cacheMatchCalls++;
     return String(request.url).endsWith("/static.js") ? cachedStaticResponse : null;
   },
-  async open() {
-    return {
-      async put() { cachePutCalls++; }
-    };
-  },
+  async open() { return currentCache; },
   async keys() { return cacheKeys.slice(); },
-  async delete(key) { deleted.push(key); return true; }
+  async delete(key) { deletedCaches.push(key); return true; }
 };
 
 const self = {
@@ -108,11 +121,17 @@ vm.runInContext(workerSource, context, { filename: workerPath });
   let activation;
   handlers.activate({ waitUntil(promise) { activation = Promise.resolve(promise); } });
   await activation;
-  assert(deleted.includes("iphone-navi-shell-v16-offline-old"));
-  assert(deleted.includes("iphone-navi-shell-v162-offline-old"));
-  assert(!deleted.includes("unrelated-app-cache"));
+  assert(deletedCaches.includes("iphone-navi-shell-v16-offline-old"));
+  assert(deletedCaches.includes("iphone-navi-shell-v162-offline-old"));
+  assert(!deletedCaches.includes("unrelated-app-cache"));
+  assert(deletedEntries.includes("https://navi.test/app/data/regions/chiba/chiba.pmtiles"),
+    "previously cached regional package must be purged");
+  assert(deletedEntries.includes("https://navi.test/app/data/catalog.json"),
+    "previously cached catalog must be purged");
+  assert(!deletedEntries.includes("https://navi.test/app/static.js"),
+    "static app asset remains cached");
 
-  console.log("PASS: regional package/catalog network-only; app shell cache-first; v16/v162 cache cleanup scoped");
+  console.log("PASS: region/catalog network-only; prior duplicates purged; static cache retained; v16/v162 cleanup scoped");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

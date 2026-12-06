@@ -89,6 +89,8 @@ class ServiceWorkerCachePatchTests(unittest.TestCase):
         patched_v162 = patch_text(v162)
         self.assertIn('const CACHE = "iphone-navi-shell-v162-offline";', patched_v162)
         self.assertIn('key.startsWith("iphone-navi-shell-v16") && key !== CACHE', patched_v162)
+        self.assertIn("currentRequests.filter(isNetworkOnlyDataRequest)", patched)
+        self.assertIn("currentCache.delete(request)", patched)
 
     def test_patch_is_idempotent(self):
         first = patch_text(BASELINE)

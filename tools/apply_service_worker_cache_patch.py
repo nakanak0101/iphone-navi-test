@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch the V1.6.1 service worker so regional payloads bypass Cache Storage."""
+"""Patch the V1.6.1 service worker to isolate regional data from Cache Storage."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import argparse
 from pathlib import Path
 import sys
 
-# Matches both the baseline v16 shell cache and the V1.6.2 v162 cache name.
+# Matches both baseline v16 and V1.6.2 v162 shell-cache namespaces.
 CACHE_PREFIX = "iphone-navi-shell-v16"
 MARKER = "function isNetworkOnlyDataRequest(request)"
 
@@ -19,7 +19,9 @@ def patch_text(source: str) -> str:
             'url.pathname.includes("/data/regions/")',
             'url.pathname.endsWith("/data/catalog.json")',
             'if (isNetworkOnlyDataRequest(req))',
-            'key.startsWith("iphone-navi-shell-v16")',
+            'key.startsWith("' + CACHE_PREFIX + '")',
+            'currentRequests.filter(isNetworkOnlyDataRequest)',
+            'currentCache.delete(request)',
         )
         missing = [token for token in required if token not in source]
         shell = source.split("const SHELL = [", 1)[-1].split("];", 1)[0]
@@ -33,9 +35,15 @@ def patch_text(source: str) -> str:
     if source.count(catalog_sequence) != 1:
         raise ValueError("Expected exactly one catalog/gps sequence in the Service Worker SHELL")
 
-    activate_filter = "keys.filter(key => key !== CACHE)"
-    if source.count(activate_filter) != 1:
-        raise ValueError("Expected exactly one Service Worker cache cleanup filter")
+    activate_anchor = (
+        'self.addEventListener("activate", event => event.waitUntil(\n'
+        '  caches.keys()\n'
+        '    .then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key))))\n'
+        '    .then(() => self.clients.claim())\n'
+        '));'
+    )
+    if source.count(activate_anchor) != 1:
+        raise ValueError("Expected exactly one known Service Worker activate handler")
 
     fetch_anchor = (
         'self.addEventListener("fetch", event => {\n'
@@ -48,11 +56,20 @@ def patch_text(source: str) -> str:
         raise ValueError("Expected exactly one known Service Worker fetch handler")
 
     patched = source.replace(catalog_sequence, '  "./js/gps.js"', 1)
-    patched = patched.replace(
-        activate_filter,
-        'keys.filter(key => key.startsWith("' + CACHE_PREFIX + '") && key !== CACHE)',
-        1,
+
+    activate_replacement = (
+        'self.addEventListener("activate", event => event.waitUntil((async () => {\n'
+        '  const keys = await caches.keys();\n'
+        '  await Promise.all(keys.filter(key => key.startsWith("' + CACHE_PREFIX + '") && key !== CACHE)\n'
+        '    .map(key => caches.delete(key)));\n'
+        '  const currentCache = await caches.open(CACHE);\n'
+        '  const currentRequests = await currentCache.keys();\n'
+        '  await Promise.all(currentRequests.filter(isNetworkOnlyDataRequest)\n'
+        '    .map(request => currentCache.delete(request)));\n'
+        '  await self.clients.claim();\n'
+        '})()));'
     )
+    patched = patched.replace(activate_anchor, activate_replacement, 1)
 
     fetch_replacement = (
         'function isNetworkOnlyDataRequest(request) {\n'
@@ -79,6 +96,8 @@ def patch_text(source: str) -> str:
         'if (isNetworkOnlyDataRequest(req))',
         'fetch(req, { cache: "no-store" })',
         'key.startsWith("' + CACHE_PREFIX + '")',
+        'currentRequests.filter(isNetworkOnlyDataRequest)',
+        'currentCache.delete(request)',
     )
     missing = [token for token in required if token not in patched]
     shell = patched.split("const SHELL = [", 1)[-1].split("];", 1)[0]
