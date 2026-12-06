@@ -83,7 +83,7 @@ def patch_app(source: str) -> str:
         "  async function refreshStorage(){\n"
         "    const estimate=await NaviDataManager.storageEstimate().catch(()=>null);\n"
         "    const persistent=await NaviStorage.persisted().catch(()=>null);\n"
-        '    const persistenceLabel=persistent===true?"永続化済み":persistent===false?"永続化未確認（ブラウザーに消去される可能性）":"永続化状態を取得できません";\n'
+        '    const persistenceLabel=persistent===true?"永続化済み":persistent===false?"永続化未確認（ホーム画面に追加すると許可される場合があります。保存データは消える可能性）":"永続化状態を取得できません";\n'
         '    if(!estimate){$("storageUsage").textContent="保存容量情報は取得できません · "+persistenceLabel;return}\n'
         '    $("storageUsage").textContent="使用 "+NaviDataManager.formatBytes(estimate.usage||0)+" / 使用可能目安 "+NaviDataManager.formatBytes(estimate.quota||0)+" · "+persistenceLabel;\n'
         "  }"
