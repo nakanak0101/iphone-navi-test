@@ -121,6 +121,12 @@ jobs:
           (cd "$APP_DIR" && node "$GITHUB_WORKSPACE/tests/address-search-regression.test.js")
           grep -Fq 'iphone-navi-shell-v162-offline' "$APP_DIR/sw.js"
 
+      - name: Run V1.6.3 routing contract simulations (spec-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_v163_routing_contracts.py
+
       - name: Run Python and shell static checks
         shell: bash
         run: |
