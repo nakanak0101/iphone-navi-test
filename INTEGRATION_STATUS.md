@@ -105,3 +105,10 @@ The above is a design roadmap, not a statement that these features are already i
 - Additional correction: A* identity, closed set, g-score and parent reconstruction all include active relation-local matcher states; state-budget overflow must fail explicitly and never retry unrestricted.
 - Important: simulations were independent specification-level checks, not tests against the production route engine or real PBF. No advanced feature implementation is claimed.
 - New spec commit: 541231f99854d4c9177b6db2bf66bfaf4fad6f40.
+
+
+## Executable V1.6.3 contract fixtures (2026-12-06)
+- Added `tests/test_v163_routing_contracts.py` and wired it into `.github/workflows/validate-v162.yml` ahead of the existing legacy static checks.
+- Fixtures cover strict numeric unit parsing, malformed/symbolic/conditional values as unknown, exact boundary decisions, intersecting `only_*` exit sets, relation-local matcher deviation reset, sequence reuse after deviation, prohibited-route detours, no-compliant-route behavior, explicit search-budget failure and A* state-key distinction.
+- These are independent specification-contract simulations only. They do not import or validate the production integrated router/compiler and must not be presented as feature implementation or proof of full OSM semantics.
+- Pending CI execution on the updated PR head; no Chiba PBF rebuild or iPhone Safari test performed by this commit.
