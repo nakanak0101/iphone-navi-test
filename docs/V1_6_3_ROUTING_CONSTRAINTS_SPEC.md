@@ -1,165 +1,163 @@
 # iPhone NAVI V1.6.3 Routing Constraints — Implementation-Ready Specification
 
 Updated: 2026-12-06 JST
-Status: source mapping and design prepared; advanced feature implementation not started.
-Target: nakanak0101/iphone-navi-test
+Review state: design only; advanced feature implementation not started.
 Branch: integrate/v1.6.2-source-20261205
-Review: Draft PR #2
+PR #2 remains Draft and unmerged.
 
-## Evidence-based source mapping
+## 1. Source baseline and provenance
 
-The successful Chiba package workflow currently uses the official V1.6.1 archive plus deterministic patchers. Keep this as the proven build baseline until a single consolidated source tree has passed CI and real package validation.
+The proven Chiba package workflow uses the official V1.6.1 `iphone_navi_v1_6.zip` plus deterministic patchers. Keep it as the build baseline until one coherent consolidated source tree passes full CI and Chiba data validation.
 
-Inspected integrated archives:
-- iPhone-NAVI-V1.6.2-Integrated-Source.zip (SHA256 57e05d48800006fcbe0deb2fc94324feee4335cc6295e4ccf5676641b13100c4)
-- iphone_navi_v1_6_2_integrated.zip (SHA256 00a6558c3768defb99bb5213b282476499c22753aecd1af8bba5a6c5468805b6)
+Two integrated V1.6.2 candidate archives were inspected:
+- `iPhone-NAVI-V1.6.2-Integrated-Source.zip` SHA256 `57e05d48800006fcbe0deb2fc94324feee4335cc6295e4ccf5676641b13100c4`
+- `iphone_navi_v1_6_2_integrated.zip` SHA256 `00a6558c3768defb99bb5213b282476499c22753aecd1af8bba5a6c5468805b6`
 
-The extracted copies contain byte-identical main source files: js/router.js, js/osm-graph.js, tools/build_region.py, tools/routing_rules.py, tests/router.test.js and tests/turn-restriction-optimality.test.js. Both identify as V1.6.2 source candidate. The bundled build/test notes explicitly say real Chiba PBF, Pages deployment and iPhone Safari field checks had not been completed at the time of that handoff.
+Their main router/compiler/graph/test sources were byte-identical in the inspected copies. Those candidates' own build notes distinguish synthetic tests from real Chiba PBF/package and physical iPhone Safari checks. The archives are candidates, not a production-validated replacement.
 
-## Current integrated router/compiler facts
+## 2. Inspected integrated runtime/compiler
 
-- js/router.js: NaviRouter.findPath, transitionAllowed, pathStats, buildInstructions, prepareGraph.
-- Current A* state identity is effectively (node, incomingWay, incomingFromNode). This supports the candidate's tested via-node rules, but not ordered via-way sequences.
-- js/osm-graph.js builds directed adjacency, preserves edge attributes through object spread, normalizes way_id and loads turnRestrictions.
-- tools/routing_rules.py compile_way_segments emits directed edge data including way_id, speed, highway, toll, bridge, tunnel and layer.
-- tools/routing_rules.py compile_turn_restriction currently supports one from-way, one via-node and one to-way. via-way, multiple via-node and conditional turn restrictions are unsupported.
-- tools/build_region.py collects relation members, calls compile_turn_restriction in relation callback, builds graph nodes from ways later and counts compiled/unsupported/outside-graph rules.
-- js/navigation.js creates virtual edges for GPS/destination snapping and retains restrictionFrom/restrictionTo endpoint identity. New routing state must preserve this behavior.
-- js/app.js displays compiled/unsupported/outside-graph counts.
+- `js/router.js`: `NaviRouter.findPath`, `transitionAllowed`, `pathStats`, `buildInstructions`, `prepareGraph`.
+- Current A* state identity is effectively (node, incomingWay, incomingFromNode), sufficient for tested via-node rules but not ordered via-way sequences.
+- `js/osm-graph.js` builds directed adjacency, retains edge attributes, normalizes `way_id` and loads turnRestrictions.
+- `tools/routing_rules.py` compiles directed way segments and currently handles a simple single-from-way / single-via-node / single-to-way turn relation. via-way, multiple-via-node and conditional relations remain unsupported.
+- `tools/build_region.py` collects relation members and accounts compiled/unsupported/outside-graph rules.
+- `js/navigation.js` adds virtual edges for GPS/destination snapping and preserves `restrictionFrom` / `restrictionTo`; any router change must retain this identity.
+- `js/app.js` surfaces restriction counts.
 
-## Locally executed candidate tests
+## 3. Locally simulated/tested candidate baseline
 
-Against the extracted integrated candidate:
-- node tests/router.test.js — PASS.
-- node tests/turn-restriction-optimality.test.js — PASS; 500 randomized start/goal queries in fastest and shortest modes against independent Dijkstra, plus same-way U-turn and multiple only-turn cases.
-- node tests/astar-optimality.test.js — PASS; 600 randomized directed-network cases against independent Dijkstra.
-- node tests/osm-graph.test.js — PASS; graph conversion, attributes, snapping, POI search, toll avoidance and indexed-vs-brute-force nearest checks.
-- python -m unittest discover -s tests -p routing_rules_test.py -v — PASS; 6 tests.
+The following local integrated-candidate software tests were reported PASS:
+- `node tests/router.test.js`
+- `node tests/turn-restriction-optimality.test.js` (500 randomized shortest/fastest queries vs independent Dijkstra, with U-turn/only-turn cases)
+- `node tests/astar-optimality.test.js` (600 randomized directed graph queries vs Dijkstra)
+- `node tests/osm-graph.test.js`
+- `python -m unittest discover -s tests -p routing_rules_test.py -v` (6 tests)
 
-These are synthetic/software tests only. They do not prove real Chiba PBF restriction completeness or iPhone Safari operation.
+This does not verify the actual Chiba PBF, complete restriction coverage, browser offline lifecycle or iPhone Safari. The current PR HEAD had no newer workflow run associated with it when checked on 2026-12-06.
 
-## Vehicle profile contract
+## 4. Vehicle profile contract
 
-Canonical runtime/serialized units:
-- height_m: metres
-- width_m: metres
-- length_m: metres
-- gross_weight_t: metric tonnes
-- axle_load_t: metric tonnes per axle
-- vehicle_class: initially motorcar
+Runtime/JSON canonical SI fields:
+- `height_m` metres
+- `width_m` metres
+- `length_m` metres
+- `gross_weight_t` metric tonnes
+- `axle_load_t` tonnes per axle
+- `vehicle_class` initially `motorcar`
 
-Fields are optional. Supplied values must be finite and positive; reject malformed, zero, negative, NaN and Infinity values. Do not silently clamp. Store profile in settings/IndexedDB separately from region map data so a profile change does not require a map redownload.
+Supplied fields must be finite positive numbers. Reject zero, negative, NaN, Infinity and malformed values; do not silently clamp. Profile is user configuration persisted separately from regional map payload so changes do not require redownloading data.
 
-Compiler should preserve and interpret these OSM tags:
-- maxheight, maxheight:physical, maxheight:unsigned
-- maxwidth, maxwidth:physical, maxwidth:unsigned
-- maxlength, maxlength:physical, maxlength:unsigned
-- maxweight, maxweight:physical, maxweight:unsigned
-- maxaxleload, maxaxleload:physical, maxaxleload:unsigned
+Compiler captures:
+- `maxheight`, `maxheight:physical`, `maxheight:unsigned`
+- `maxwidth`, `maxwidth:physical`, `maxwidth:unsigned`
+- `maxlength`, `maxlength:physical`, `maxlength:unsigned`
+- `maxweight`, `maxweight:physical`, `maxweight:unsigned`
+- `maxaxleload`, `maxaxleload:physical`, `maxaxleload:unsigned`
 
-Do not add other vehicle-class tags until their semantics are documented and tested. Define accepted numeric formats/suffixes explicitly. Never infer units from magnitude. Symbolic values (default, none, unsigned, below_default, variable, agricultural, destination) must not be treated as numeric limits or unrestricted by guesswork.
+Do not interpret other vehicle classes until semantics are separately specified. Parser formats are explicit, not magnitude-guessed. Plain numeric values use the documented default unit for that tag. Supported suffixes initially: metres accept `m` and `ft`; weights accept `t` and `kg`. Decimal point is `.`; comma decimal, thousands separators, mixed units, locale-specific values and unsupported suffixes are unparseable until individually specified. No implicit unit guess from numeric magnitude.
 
-Parser result must be tagged, not a bare number/null:
-{status: known_limit|no_limit_tag|conditional|unparseable, value, unit, raw, sourceKey, reason}.
+Symbolic values (`default`, `none`, `unsigned`, `below_default`, `variable`, `agricultural`, `destination`) are not numeric values and must not be treated as unrestricted by guesswork. Preserve original raw tag and parser reason. Tagged parse result:
+`{status:"known_limit"|"no_limit_tag"|"conditional"|"unparseable", value, unit, raw, sourceKey, reason}`.
 
 Dimension result:
-- pass: known limit and profile dimension within documented tolerance.
-- block: known limit and profile dimension exceeds it.
-- unknown: conditional/unparseable limit or missing profile dimension needed for the decision.
-- not_applicable: no restriction tag.
-Aggregate: block if any dimension blocks; otherwise unknown if any applicable dimension is unknown; otherwise pass/not_applicable. Default routing must not silently treat unknown as unrestricted. Any override requires an explicit warning and must not rewrite source data.
+- `pass`: known limit and profile dimension <= limit + explicitly defined tolerance.
+- `block`: known limit and profile exceeds the limit.
+- `unknown`: conditional/unparseable restriction or missing profile dimension for a known numeric limit.
+- `not_applicable`: no restriction tag.
+Aggregate edge result is `block` if any dimension blocks; else `unknown` if any applicable dimension is unknown; else `pass/not_applicable`.
+Default policy: do not silently treat unknown as clear. Return a distinct `constraints_unknown`/needs-confirmation route status or conservatively block in guidance mode. User override must be explicit, warning-gated, and must not change source data. Decide this UX before wiring UI; never collapse unknown into pass.
 
-## Turn restriction model
+Tests: below/above/exact boundary; missing profile; all suffixes; malformed/symbolic values; multi-dimension; conditional; missing tag; unit conversion; mode precedence.
 
-Preserve relation ID, full from/to/via member lists (type/ref/role), restriction kind/value, mode/except applicability, raw conditional expression, compile status and reason code. Keep IDs as strings.
+## 5. Turn restriction model
 
-via-node:
-- Resolve incoming directed from-way edges ending at via node and outgoing to-way edges starting at via node.
-- Respect one-way direction, parallel carriageways and virtual snapped-edge endpoint identities.
-- no_* rejects only the matched transition; it must not remove either road globally.
-- only_* forms an allowed exit set for the matched incoming approach; reject other exits.
-- Ambiguous/missing mappings are reported as ambiguous/unsupported. Never guess.
+Preserve relation string ID, restriction kind/value, all from/to/via members (types/refs/roles), mode/except applicability, raw conditional expression, compile status and reason. Never assume one from, one via and one to member without validating.
 
-via-way:
-- Match ordered directed edge sequences through each via way.
-- Extend A* state with active restriction automaton/trie prefix state in addition to node/incoming-edge context.
-- State key, closed set, g-score, predecessors and route reconstruction all include restriction state.
-- no_* rejects the completed forbidden sequence.
-- only_* enforces required continuation while active.
-- Preserve overlapping rule states; no first-match shortcut.
-- Apply a configurable state cap. Exceeding it must return explicit constrained-search failure, never silently retry unconstrained.
+### via-node
+- Resolve directed incoming edge on from-way ending at via node and outgoing to-way edge starting there.
+- Respect oneway, access, carriageway direction and virtual snapped endpoint identity.
+- `no_*` rejects only the matched transition.
+- `only_*` applies an allowed exit set to the matching incoming approach; do not delete a whole way.
+- Ambiguous/missing edge mapping is `ambiguous` or `unsupported`, never guessed.
+- Test reversed ways, bidirectional ways, parallel carriageways, loops, same-way restrictions, multiple overlapping only/no rules and snap edges.
 
-Every relation found must get one disposition: compiled, unsupported, outside_graph, ambiguous or invalid, with reason code. Relation counts are metrics, not targets.
+### via-way: relation-local automata, not global path suffixes
+A generic rolling history suffix is insufficient: the same way-ID sequence can occur in unrelated parts of the graph and spuriously trigger a restriction. Instead:
+- Compile each OSM relation into its own directed matcher with explicit `from` start condition, ordered `via` member sequence, `to` completion condition, mode and direction.
+- Each active route-search label carries a canonical set/map of active relation-local states, keyed by relation ID and matcher state.
+- A relation state starts only when the exact directed from-way / approach condition is matched.
+- It advances only along the expected directed segments of that relation's ordered via members.
+- If a path deviates from the expected next segment before completion, that relation state is discarded. It must not remain active merely because a later unrelated edge repeats a way ID.
+- When the matcher reaches the via-to boundary, apply no/only completion semantics and clear or transition that relation state according to the matcher definition.
+- If the path arrives at the same graph node with different active relation states, those are distinct A* states.
+- State key, open/closed set, g-score, parent links and reconstruction all include canonical active relation states.
+- Multiple relations can be active at once. Do not overwrite one relation state with another.
+- For overlapping no_* rules, any completed prohibited sequence rejects.
+- For simultaneously active only_* rules on the same directed approach, permitted next transitions are the intersection of each applicable rule's allowed set, not their union. If the intersection is empty, report that approach as having no legal continuation; do not drop one rule to produce a route.
+- Relation matching must use directed edge/segment IDs after barrier splitting and clipping while retaining original OSM way/node refs as provenance.
+- Enforce explicit per-label active-state and total search-state budgets. Exceeding a budget returns a distinct constrained-search error; never retry the route without restrictions.
 
-## Conditional restrictions
+Every discovered relation must receive one status: `compiled`, `unsupported`, `outside_graph`, `ambiguous`, or `invalid`, with reason code and count.
 
-Retain raw expression and parser status. Implement only tested grammar:
+## 6. Conditional restrictions
+
+Preserve raw expression and parse status. Initial grammar only after tests:
 - day lists/ranges (Mo-Fr etc.)
-- local HH:MM-HH:MM windows, including overnight ranges
-- explicit region timezone (Chiba: Asia/Tokyo)
-- date ranges and multiple clauses only after exact precedence/exception semantics have tests.
+- local time windows HH:MM-HH:MM including overnight spans
+- explicit region timezone (Chiba: `Asia/Tokyo`)
+- date ranges, exceptions and multiple clauses only after exact precedence semantics are implemented.
 
-Evaluation returns active/inactive/unknown. Unsupported syntax is unknown, never inactive. Determine time semantics from actual route ETA architecture before implementation. Prefer estimated edge-arrival-time checks only if runtime can produce/recompute them reliably. Otherwise retain conservative handling and do not advertise full conditional routing.
+Evaluation returns `active`, `inactive`, or `unknown`. Unsupported syntax = unknown, never inactive. Route-time semantics must be based on actual ETA architecture. Prefer estimated edge-arrival evaluation only if reliable per-edge ETA and re-evaluation exist; otherwise conservative unknown behavior and no claim of time-aware routing. Test start/end boundaries, midnight, day change, timezone and unsupported text.
 
-## Route expansion contract
+## 7. Router expansion contract
 
 For each candidate directed edge:
-1. Evaluate edge dimensional/conditional constraints against vehicle profile.
-2. Evaluate access and one-way.
-3. Evaluate via-node transition constraints.
-4. Advance via-way automaton and reject prohibited sequences/only_* violations.
-5. Compute cost and enqueue augmented state.
+1. Evaluate dimension/access/oneway/conditional edge constraints.
+2. Evaluate via-node transition constraints.
+3. Advance relation-local via-way matcher states and reject prohibited sequence completion or only_* continuation.
+4. Calculate cost and enqueue next augmented state.
 
-Hard restrictions are not cost penalties. If no compliant route exists return no_route; never return a known-invalid path as fallback. Emit diagnostics for rejected edges/turns, unknown constraints, unsupported coverage and degraded modes.
+Hard restrictions are not cost penalties. If no compliant path exists return `no_route`; never return a known-invalid fallback. Return diagnostics: rejected edges/turns, unknown constraints, compiled coverage, unsupported coverage and budget/degraded mode.
 
-## Offline schema
+## 8. Offline schema contract
 
-Add routingSchemaVersion independent of app version. Logical sections:
-- graph (nodes + directed edges)
-- edgeConstraints
-- turnRestrictions / automaton transitions
-- metadata (schema version, extract timestamp, PBF checksum, compiler version and counts)
+Add `routingSchemaVersion` independent of app version. Logical sections: graph, edgeConstraints, turnRestrictions/automata, metadata (extract timestamp, source PBF checksum, compiler version, counts). IDs are strings. Loader rejects unsupported schema clearly. V1.6.1/Run #13 packages remain loadable only as explicit legacy coverage mode with no new dimension/via-way claims. Every new payload is in the offline asset manifest and checked for byte count, SHA256 and schema version.
 
-Loader rejects unknown schema versions. V1.6.1/Run #13 assets remain loadable only as an explicit legacy coverage mode. Manifest and release validator must check every new payload's byte count, SHA256 and schema version.
+## 9. Implementation order
 
-## Implementation order
+A. Source gate: select one canonical source. Do not transplant router.js alone; bring graph loader, app, navigation snapping, data manager, tests, service worker/cache and builder as one coherent tree. Keep V1.6.1+patchers as proven build baseline until the consolidated tree passes full CI.
 
-A. Canonical source gate:
-- Choose integrated V1.6.2 tree or V1.6.1 archive-plus-patchers after file-level comparison.
-- Do not transplant router.js alone; bring graph loader, app, navigation overlays, data manager, tests, shell and cache version coherently.
-- Retain V1.6.1+patchers as successful build baseline until coherent source CI succeeds.
+B. Vehicle dimensions: implement tagged parsers in `tools/routing_rules.py`; retain per-edge normalized limits; test parser; add browser profile validation and evaluator; add persistence and detour/no-route/unknown tests.
 
-B. Vehicle constraints first:
-- Add tagged OSM value parsers to tools/routing_rules.py.
-- Preserve normalized constraints on each directed edge.
-- Add Python parser tests, then browser profile validation/evaluator, persistence and route detour/no-route tests.
+C. via-node then via-way: harden directed-edge mapping and reason accounting; build relation-local matchers; expand A* state; test overlaps, detours, deviation clearing, same sequence elsewhere, and randomized comparison against independent Dijkstra.
 
-C. Turn constraints:
-- Harden via-node relation-to-directed-edge mapping and status reporting.
-- Add multi-way sequence compiler fixtures.
-- Implement via-way automaton and expand A* state; compare randomized tests against independent Dijkstra.
-- Test virtual GPS/destination edges, parallel roads, loops and overlapping only_* rules.
+D. Conditional last: implement only after ETA model inspected; test syntax and boundary semantics.
 
-D. Conditional rules last:
-- Only after route departure/arrival timing code is mapped.
-- Fuzz supported parser grammar and malformed/unsupported cases.
+E. Full acceptance: full Chiba PBF, relation count reconciliation, PMTiles, manifest, validator, hashes, browser offline routing and iPhone Safari GPS/turn/airplane-mode tests. No deployment without explicit authorization.
 
-E. Acceptance:
-- Full Chiba PBF build and relation accounting.
-- Offline manifest, PMTiles verify, release validator and package digest.
-- Browser offline route integration.
-- iPhone Safari GPS, barrier avoidance, restricted turns and airplane-mode relaunch.
-- No Pages deployment without explicit authorization.
+## 10. Simulation findings and corrections
 
-## Unresolved implementation decisions
+Independent specification-level simulations on 2026-12-06:
+- Height parser boundary: `2.1` -> 2.1 m; `6 ft` -> 1.8288 m; `2,1`, `default`, `none`, unsupported suffix, zero and negative -> unparseable; conditional expression -> conditional. Profile below/equal passes, above blocks, missing profile returns unknown.
+- A* detour simulation: forbidden via-way sequence is rejected and alternate route selected; no compliant path must remain no_route.
+- Duplicate identical relations must not alter route outcome.
+- Additional counterexample identified: a global way-history suffix can falsely match the same way sequence away from the relation's actual from/via/to location. Corrected design to relation-local matchers with exact start, directed progress, deviation reset and completion.
+- Additional correction: simultaneously applicable only_* allowed-exit sets combine by intersection, not union.
+- A single Boolean unknown policy was too underspecified. The runtime must distinguish unknown from pass/block and define explicit route/UI outcome before integration.
+- Virtual snap edges require endpoint identity to prevent restriction checks from being bypassed by snapping into the middle of a restricted way.
 
-- Canonical application source archive.
-- Exact supported units/symbolic OSM values.
-- only_* overlap automaton representation.
-- Conditional rule ETA semantics.
-- State-cap/performance budget on Chiba graph.
-- Policy for unknown profile values where physical limits are present.
-- Mapping original OSM way IDs to barrier-split/region-clipped directed edges.
-- Legacy schema/cache migration behavior.
+These are deterministic contract simulations, not production code or complete OSM semantics verification.
 
-Vehicle dimensions, via-way automaton and conditional runtime evaluation are not implemented by this specification.
+## 11. Remaining blockers before implementation begins
+
+- Confirm canonical application source tree and exact full-tree diff against baseline.
+- Confirm compiler relation member/edge identity mapping for barrier-split and clipped ways.
+- Define exact only_* overlap / relation activation semantics against actual OSM tagging and edge graph.
+- Define unknown physical constraint interaction and user override UX.
+- Confirm edge ETA and route cost implementation for conditionals.
+- Pick and justify A* active-state and overall search-state caps through Chiba-scale benchmarks.
+- Define exact legacy schema fallback/cache invalidation.
+- Add actual executable simulation fixtures to the repository; the prose results above are not CI tests.
+
+No vehicle dimensions, relation-local via-way automaton or conditional runtime evaluation is claimed implemented.
