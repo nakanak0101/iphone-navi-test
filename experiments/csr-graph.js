@@ -9,6 +9,17 @@
   const FLAG_BRIDGE = 2;
   const FLAG_TUNNEL = 4;
 
+  function haversineE7(lonE7, latE7, a, b) {
+    const toRad = Math.PI / 180;
+    const lat1 = latE7[a] / 1e7 * toRad;
+    const lat2 = latE7[b] / 1e7 * toRad;
+    const dLat = lat2 - lat1;
+    const dLon = (lonE7[b] - lonE7[a]) / 1e7 * toRad;
+    const q = Math.sin(dLat / 2) ** 2 +
+      Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+    return 6371.0088 * 2 * Math.asin(Math.min(1, Math.sqrt(q)));
+  }
+
   function create(raw) {
     if (!raw || !raw.nodes || !Array.isArray(raw.edges)) {
       throw new TypeError("Invalid source graph");
@@ -43,6 +54,7 @@
     const edgeWay = new Uint32Array(edgeCount);
     const degrees = new Uint32Array(nodeCount);
     let maxSpeedKmh = 5;
+    let heuristicScale = 1;
 
     for (let i = 0; i < nodeCount; i++) {
       const point = raw.nodes[nodeIds[i]];
@@ -61,6 +73,8 @@
       if (from === undefined || to === undefined) throw new Error("Edge endpoint missing");
       const km = Number(edge.km);
       if (!Number.isFinite(km) || km <= 0) throw new Error("Invalid edge length");
+      const geodesicKm = haversineE7(lonE7, latE7, from, to);
+      if (geodesicKm > 0) heuristicScale = Math.min(heuristicScale, km / geodesicKm);
       degrees[from]++;
     }
 
@@ -146,6 +160,7 @@
       nodeCount,
       edgeCount,
       maxSpeedKmh,
+      heuristicScale: Math.max(0, Math.min(1, heuristicScale) * (1 - 1e-7)),
       restrictionCount,
       region: raw.region || null
     };
@@ -276,14 +291,7 @@
   }
 
   function haversineKm(graph, a, b) {
-    const toRad = Math.PI / 180;
-    const lat1 = graph.latE7[a] / 1e7 * toRad;
-    const lat2 = graph.latE7[b] / 1e7 * toRad;
-    const dLat = lat2 - lat1;
-    const dLon = (graph.lonE7[b] - graph.lonE7[a]) / 1e7 * toRad;
-    const q = Math.sin(dLat / 2) ** 2 +
-      Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
-    return 6371.0088 * 2 * Math.asin(Math.min(1, Math.sqrt(q)));
+    return haversineE7(graph.lonE7, graph.latE7, a, b);
   }
 
   function sourceNodeForEdge(graph, edgeIndex) {
@@ -368,8 +376,9 @@
     parentState.fill(-1);
     const heap = new TypedMinHeap();
     const maxSpeed = Math.max(5, graph.maxSpeedKmh || 5);
+    const scale = Math.max(0, Math.min(1, graph.heuristicScale ?? 1));
     const heuristic = node => {
-      const distance = haversineKm(graph, node, goal);
+      const distance = haversineKm(graph, node, goal) * scale;
       return mode === "shortest" ? distance : distance / maxSpeed * 60;
     };
 
