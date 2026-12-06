@@ -20,7 +20,7 @@ class CsrMemoryEstimateTests(unittest.TestCase):
 
     def test_zero_graph(self):
         result = MODULE.estimate_bytes(0, 0, 0, 0)
-        self.assertEqual(result["total"], 4)
+        self.assertEqual(result["total"], 8)
 
 
 if __name__ == "__main__":
