@@ -42,6 +42,7 @@
     const edgeFlags = new Uint16Array(edgeCount);
     const edgeWay = new Uint32Array(edgeCount);
     const degrees = new Uint32Array(nodeCount);
+    let maxSpeedKmh = 5;
 
     for (let i = 0; i < nodeCount; i++) {
       const point = raw.nodes[nodeIds[i]];
@@ -76,6 +77,7 @@
       edgeSpeedKmh[at] = Math.max(5, Math.min(255, Math.round(
         Number.isFinite(speed) && speed > 0 ? speed : 25
       )));
+      if (edgeSpeedKmh[at] > maxSpeedKmh) maxSpeedKmh = edgeSpeedKmh[at];
       edgeWay[at] = internWay(edge.way_id);
       let flags = 0;
       if (edge.toll) flags |= FLAG_TOLL;
@@ -143,6 +145,7 @@
       restrictionUTurn,
       nodeCount,
       edgeCount,
+      maxSpeedKmh,
       restrictionCount,
       region: raw.region || null
     };
@@ -272,5 +275,186 @@
     return { path, edgePath, km, minutes, cost: g.get(goalKey), visited };
   }
 
-  return { create, findPath, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL };
+  function haversineKm(graph, a, b) {
+    const toRad = Math.PI / 180;
+    const lat1 = graph.latE7[a] / 1e7 * toRad;
+    const lat2 = graph.latE7[b] / 1e7 * toRad;
+    const dLat = lat2 - lat1;
+    const dLon = (graph.lonE7[b] - graph.lonE7[a]) / 1e7 * toRad;
+    const q = Math.sin(dLat / 2) ** 2 +
+      Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+    return 6371.0088 * 2 * Math.asin(Math.min(1, Math.sqrt(q)));
+  }
+
+  function sourceNodeForEdge(graph, edgeIndex) {
+    let lo = 0, hi = graph.nodeCount;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (graph.offsets[mid + 1] <= edgeIndex) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  class TypedMinHeap {
+    constructor(initialCapacity = 1024) {
+      this.states = new Uint32Array(initialCapacity);
+      this.priorities = new Float64Array(initialCapacity);
+      this.size = 0;
+      this.lastPriority = Infinity;
+    }
+    grow() {
+      const next = this.states.length * 2;
+      const states = new Uint32Array(next);
+      const priorities = new Float64Array(next);
+      states.set(this.states);
+      priorities.set(this.priorities);
+      this.states = states;
+      this.priorities = priorities;
+    }
+    push(state, priority) {
+      if (this.size === this.states.length) this.grow();
+      let i = this.size++;
+      while (i > 0) {
+        const parent = (i - 1) >> 1;
+        if (this.priorities[parent] <= priority) break;
+        this.states[i] = this.states[parent];
+        this.priorities[i] = this.priorities[parent];
+        i = parent;
+      }
+      this.states[i] = state;
+      this.priorities[i] = priority;
+    }
+    pop() {
+      if (!this.size) return -1;
+      const rootState = this.states[0];
+      this.lastPriority = this.priorities[0];
+      const lastIndex = --this.size;
+      const lastState = this.states[lastIndex];
+      const lastPriority = this.priorities[lastIndex];
+      if (lastIndex) {
+        let i = 0;
+        while (true) {
+          const left = i * 2 + 1, right = left + 1;
+          let child = i;
+          if (left < lastIndex && this.priorities[left] < (child === i ? lastPriority : this.priorities[child])) child = left;
+          if (right < lastIndex && this.priorities[right] < (child === i ? lastPriority : this.priorities[child])) child = right;
+          if (child === i) break;
+          this.states[i] = this.states[child];
+          this.priorities[i] = this.priorities[child];
+          i = child;
+        }
+        this.states[i] = lastState;
+        this.priorities[i] = lastPriority;
+      }
+      return rootState;
+    }
+    get byteLength() {
+      return this.states.byteLength + this.priorities.byteLength;
+    }
+  }
+
+  function findPathAStarTyped(graph, startId, goalId, mode = "fastest", options = {}) {
+    if (mode !== "fastest" && mode !== "shortest") throw new TypeError("mode must be fastest or shortest");
+    const start = graph.nodeIndex.get(String(startId));
+    const goal = graph.nodeIndex.get(String(goalId));
+    if (start === undefined || goal === undefined) return null;
+
+    const startState = graph.edgeCount;
+    const stateCount = graph.edgeCount + 1;
+    const gScore = new Float64Array(stateCount);
+    gScore.fill(Infinity);
+    const parentState = new Int32Array(stateCount);
+    parentState.fill(-1);
+    const heap = new TypedMinHeap();
+    const maxSpeed = Math.max(5, graph.maxSpeedKmh || 5);
+    const heuristic = node => {
+      const distance = haversineKm(graph, node, goal);
+      return mode === "shortest" ? distance : distance / maxSpeed * 60;
+    };
+
+    gScore[startState] = 0;
+    heap.push(startState, heuristic(start));
+    let visited = 0, goalState = -1;
+
+    while (heap.size) {
+      const state = heap.pop();
+      const node = state === startState ? start : graph.edgeTarget[state];
+      const expectedPriority = gScore[state] + heuristic(node);
+      if (heap.lastPriority > expectedPriority + 1e-8 ||
+          heap.lastPriority < expectedPriority - 1e-8) continue;
+      if (node === goal) {
+        goalState = state;
+        break;
+      }
+      visited++;
+
+      const incomingWay = state === startState ? 0 : graph.edgeWay[state];
+      let incomingFrom = -1;
+      if (state !== startState && incomingWay) {
+        const restrictedIndex = findRestrictedNodeIndex(graph, node);
+        if (restrictedIndex >= 0) {
+          const begin = graph.restrictionOffsets[restrictedIndex];
+          const end = graph.restrictionOffsets[restrictedIndex + 1];
+          for (let ri = begin; ri < end; ri++) {
+            if (graph.restrictionFromWay[ri] === incomingWay &&
+                graph.restrictionToWay[ri] === incomingWay &&
+                graph.restrictionUTurn[ri]) {
+              incomingFrom = sourceNodeForEdge(graph, state);
+              break;
+            }
+          }
+        }
+      }
+
+      for (let ei = graph.offsets[node]; ei < graph.offsets[node + 1]; ei++) {
+        if (options.avoidTolls && (graph.edgeFlags[ei] & FLAG_TOLL)) continue;
+        const nextNode = graph.edgeTarget[ei];
+        const nextWay = graph.edgeWay[ei];
+        if (!transitionAllowed(graph, node, incomingWay, nextWay, nextNode, incomingFrom)) continue;
+        const km = graph.edgeLengthKm[ei];
+        const speed = graph.edgeSpeedKmh[ei];
+        const edgeCost = mode === "shortest" ? km : km / Math.max(5, speed) * 60;
+        const candidate = gScore[state] + edgeCost;
+        if (candidate + 1e-10 < gScore[ei]) {
+          gScore[ei] = candidate;
+          parentState[ei] = state;
+          heap.push(ei, candidate + heuristic(nextNode));
+        }
+      }
+    }
+
+    if (goalState < 0) return null;
+    const edgePath = [];
+    let state = goalState;
+    while (state !== startState && state >= 0) {
+      edgePath.push(state);
+      state = parentState[state];
+    }
+    if (state !== startState) throw new Error("CSR A* parent chain is corrupt");
+    edgePath.reverse();
+    const path = [startId];
+    for (const edge of edgePath) path.push(graph.nodeIds[graph.edgeTarget[edge]]);
+    const km = edgePath.reduce((sum, edge) => sum + graph.edgeLengthKm[edge], 0);
+    const minutes = edgePath.reduce((sum, edge) =>
+      sum + graph.edgeLengthKm[edge] / Math.max(5, graph.edgeSpeedKmh[edge]) * 60, 0);
+    return {
+      path, edgePath, km, minutes,
+      cost: gScore[goalState],
+      visited,
+      searchWorkspaceBytes: gScore.byteLength + parentState.byteLength + heap.byteLength
+    };
+  }
+
+  function findRestrictedNodeIndex(graph, node) {
+    let lo = 0, hi = graph.restrictionNodeIds.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (graph.restrictionNodeIds[mid] < node) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo < graph.restrictionNodeIds.length && graph.restrictionNodeIds[lo] === node ? lo : -1;
+  }
+
+  return { create, findPath, findPathAStarTyped, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL };
 });
