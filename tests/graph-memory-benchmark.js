@@ -73,8 +73,7 @@ function measure(mode) {
     heapAfterPoiAddress: afterPoiAddress,
     graphNodeCount: Object.keys(graph.nodes).length,
     poiCount: pois.length,
-    addressCount: addresses.length,
-    maxRssKb: process.resourceUsage().maxRSS
+    addressCount: addresses.length
   };
   return result;
 }
