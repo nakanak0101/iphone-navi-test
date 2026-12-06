@@ -80,14 +80,14 @@ class ServiceWorkerCachePatchTests(unittest.TestCase):
     def test_activation_cleanup_covers_v16_and_v162_shell_cache_names(self):
         patched = patch_text(BASELINE)
         self.assertIn('key.startsWith("iphone-navi-shell-v16") && key !== CACHE', patched)
-        self.assertIn('const CACHE = "iphone-navi-shell-v16-offline";', patched)
+        self.assertIn('const CACHE = "iphone-navi-shell-v163-offline";', patched)
         v162 = BASELINE.replace(
             'const CACHE = "iphone-navi-shell-v16-offline";',
             'const CACHE = "iphone-navi-shell-v162-offline";',
             1,
         )
         patched_v162 = patch_text(v162)
-        self.assertIn('const CACHE = "iphone-navi-shell-v162-offline";', patched_v162)
+        self.assertIn('const CACHE = "iphone-navi-shell-v163-offline";', patched_v162)
         self.assertIn('key.startsWith("iphone-navi-shell-v16") && key !== CACHE', patched_v162)
         self.assertIn("currentRequests.filter(isNetworkOnlyDataRequest)", patched)
         self.assertIn("currentCache.delete(request)", patched)
