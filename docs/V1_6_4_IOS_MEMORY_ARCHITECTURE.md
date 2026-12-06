@@ -208,7 +208,7 @@ An isolated prototype has been added under `experiments/csr-graph.js`, with a sm
 - way dictionary index (Uint32)
 - via-node no/only restrictions in compact arrays
 
-The prototype exercises directed connectivity, no-turn and multiple only-turn semantics, toll avoidance and route reconstruction. It is an isolated experiment and is not wired into the app, not built from the live PBF, and not yet equivalent to production navigation.
+The prototype exercises directed connectivity, no-turn and multiple only-turn semantics, toll avoidance and route reconstruction. The current search routine is Dijkstra-style (zero heuristic), not A*. The current implementation also keeps string node IDs and a Map, string way IDs and a Map, and allocates several JS Maps/Sets for route state. The typed-array byte figure is therefore only the array payload; it is not a measured end-to-end graph heap or a validated mobile memory target. It is an isolated experiment and is not wired into the app, not built from the live PBF, and not yet equivalent to production navigation.
 
 For the measured Chiba counts, the principal arrays with way references are about 85.8 MB decimal (~81.8 MiB), before strings/road-name tables, routing scratch arrays, spatial indexes, search indexes and browser overhead. The current prototype also retains a string node-ID table and Map for test lookups; a production binary package should resolve external IDs at build time and omit that JS map from the iPhone runtime. The initial design used a full nodeCount+1 restriction-offset array (~7.8 MB); the prototype has since been changed to a sparse sorted list of only nodes with active restrictions plus per-restricted-node offsets. For 587 distinct via nodes this index is only a few kilobytes.
 
