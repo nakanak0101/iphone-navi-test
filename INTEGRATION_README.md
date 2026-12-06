@@ -36,3 +36,7 @@ This package is for validation and testing. Do not treat it as release-ready for
 Run #13 succeeded and its 187,928,899-byte artifact was downloaded. Local SHA256 matches the GitHub digest and ZIP integrity passed (1,112 entries). This confirms artifact identity and archive integrity, not real-device navigation correctness.
 
 The next phase is scoped around vehicle profiles (dimensions/weight), transition-state turn restrictions (including via-way), explicitly bounded conditional-rule evaluation, and consolidation to one canonical source tree. Unknown restriction values must not silently become unrestricted. See `INTEGRATION_STATUS.md` for detailed design gates and current counts.
+
+
+## Implementation-prep review (2026-12-06)
+The implementation-ready routing contract is in `docs/V1_6_3_ROUTING_CONSTRAINTS_SPEC.md`. The integrated-source candidate's turn-aware A*, compiler, graph loader and virtual-edge navigation integration were inspected. Existing router/A*/OSM-graph/Python routing-rule tests passed locally. This is synthetic software verification only: via-way automaton, vehicle dimensions and conditional runtime evaluation are not implemented; real Chiba PBF coverage and iPhone Safari field testing remain separate gates.
