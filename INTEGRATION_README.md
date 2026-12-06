@@ -40,3 +40,10 @@ The next phase is scoped around vehicle profiles (dimensions/weight), transition
 
 ## Counterexample review (2026-12-06)
 The routing spec was revised after deterministic parser and graph-state simulations. Key safeguards now explicit: relation-local via-way matchers (not global path suffix history), only_* overlap by allowed-exit intersection, unknown vehicle constraints stay distinct from pass, and state-cap overflow cannot fall back to unrestricted routing. These remain specification/simulation results, not production implementation or live Chiba PBF verification.
+
+
+## Executable V1.6.3 contract fixtures (2026-12-06)
+- Added `tests/test_v163_routing_contracts.py` and wired it into `.github/workflows/validate-v162.yml` ahead of the existing legacy static checks.
+- Fixtures cover strict numeric unit parsing, malformed/symbolic/conditional values as unknown, exact boundary decisions, intersecting `only_*` exit sets, relation-local matcher deviation reset, sequence reuse after deviation, prohibited-route detours, no-compliant-route behavior, explicit search-budget failure and A* state-key distinction.
+- These are independent specification-contract simulations only. They do not import or validate the production integrated router/compiler and must not be presented as feature implementation or proof of full OSM semantics.
+- Pending CI execution on the updated PR head; no Chiba PBF rebuild or iPhone Safari test performed by this commit.
