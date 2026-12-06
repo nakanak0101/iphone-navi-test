@@ -121,6 +121,16 @@ jobs:
           (cd "$APP_DIR" && node "$GITHUB_WORKSPACE/tests/address-search-regression.test.js")
           grep -Fq 'iphone-navi-shell-v162-offline' "$APP_DIR/sw.js"
 
+      - name: Apply Service Worker regional cache isolation and regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_service_worker_cache_patch.py --app-dir "$APP_DIR"
+          python tools/apply_service_worker_cache_patch.py --app-dir "$APP_DIR"
+          python tests/test_service_worker_cache_patch.py
+          node tests/test_service_worker_cache_policy.js "$APP_DIR/sw.js"
+          grep -Fq 'iphone-navi-shell-v162-offline' "$APP_DIR/sw.js"
+
       - name: Run V1.6.3 routing contract simulations (spec-only)
         shell: bash
         run: |
