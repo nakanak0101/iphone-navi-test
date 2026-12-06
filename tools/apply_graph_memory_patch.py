@@ -19,8 +19,12 @@ def patch_osm_graph(source: str) -> str:
             "if (consumeGraphInput) raw.edges = null;",
             "sourceTurnRestrictions",
             "sourceEdgeCount",
+            "for (const id in adjacency)",
+            "if (speed > maxSpeedKmh) maxSpeedKmh = speed;",
         )
         missing = [item for item in required if item not in source]
+        if "Object.values(adjacency)" in source:
+            missing.append("avoid Object.values(adjacency) temporary allocation")
         if missing:
             raise ValueError("Graph conversion patch is incomplete: " + ", ".join(missing))
         return source
@@ -62,6 +66,18 @@ def patch_osm_graph(source: str) -> str:
             "    }\n"
             "    if (consumeGraphInput) raw.edges = null;\n"
             "    const maxSpeedKmh"
+        ),
+        (
+            "    const maxSpeedKmh = Object.values(adjacency).reduce((max, list) => list.reduce((m, edge) => Math.max(m, edge.speed || 25), max), 0);",
+            "    let maxSpeedKmh = 0;\n"
+            "    for (const id in adjacency) {\n"
+            "      if (!Object.prototype.hasOwnProperty.call(adjacency, id)) continue;\n"
+            "      const list = adjacency[id];\n"
+            "      for (let i = 0; i < list.length; i++) {\n"
+            "        const speed = list[i].speed || 25;\n"
+            "        if (speed > maxSpeedKmh) maxSpeedKmh = speed;\n"
+            "      }\n"
+            "    }"
         ),
         (
             "    if (!edgeIndex && raw.edges.length) throw new Error(\"有効な道路エッジがありません\");",
@@ -109,16 +125,16 @@ def patch_app(source: str) -> str:
     patched = source.replace(old, new, 1)
 
     old_meta = (
-        '    const restrictions=Number(raw.metadata?.restrictionRelationsFound||0);\n'
-        '    const compiled=Number(raw.metadata?.turnRestrictionsCompiled||raw.turnRestrictions?.length||0);\n'
-        '    const unsupported=Number(raw.metadata?.turnRestrictionsUnsupported||0);\n'
-        '    const outside=Number(raw.metadata?.turnRestrictionsOutsideGraph||0);'
+        "    const restrictions=Number(raw.metadata?.restrictionRelationsFound||0);\n"
+        "    const compiled=Number(raw.metadata?.turnRestrictionsCompiled||raw.turnRestrictions?.length||0);\n"
+        "    const unsupported=Number(raw.metadata?.turnRestrictionsUnsupported||0);\n"
+        "    const outside=Number(raw.metadata?.turnRestrictionsOutsideGraph||0);"
     )
     new_meta = (
-        '    const restrictions=Number(graph.metadata?.restrictionRelationsFound||0);\n'
-        '    const compiled=Number(graph.metadata?.turnRestrictionsCompiled||graph.turnRestrictions?.length||0);\n'
-        '    const unsupported=Number(graph.metadata?.turnRestrictionsUnsupported||0);\n'
-        '    const outside=Number(graph.metadata?.turnRestrictionsOutsideGraph||0);'
+        "    const restrictions=Number(graph.metadata?.restrictionRelationsFound||0);\n"
+        "    const compiled=Number(graph.metadata?.turnRestrictionsCompiled||graph.turnRestrictions?.length||0);\n"
+        "    const unsupported=Number(graph.metadata?.turnRestrictionsUnsupported||0);\n"
+        "    const outside=Number(graph.metadata?.turnRestrictionsOutsideGraph||0);"
     )
     if patched.count(old_meta) != 1:
         raise ValueError("Expected exactly one known routing metadata UI block")
