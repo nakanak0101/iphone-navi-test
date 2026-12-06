@@ -100,4 +100,14 @@ assert(graph.lonE7 instanceof Int32Array);
 assert(graph.edgeLengthKm instanceof Float32Array);
 assert(graph.byteLength>0);
 
-console.log("PASS: CSR typed-array routing preserves directed connectivity, no-turn and only-turn semantics, toll avoidance and dense-ID lookup");
+const chiba = CSR.estimateBytes(1941701, 4166791, 587, 587);
+assert.equal(chiba.coordinates, 15533608);
+assert.equal(chiba.offsets, 7766808);
+assert.equal(chiba.targets, 16667164);
+assert.equal(chiba.edgeWay, 16667164);
+assert.equal(chiba.total, 85812851);
+assert(chiba.restrictedNodeOffsets < (1941701 + 1) * 4,
+  "restriction lookup remains sparse rather than allocating one offset per node");
+
+console.log("PASS: CSR directed routing/restriction tests and Chiba typed-array size estimate (85,812,851 bytes before names/spatial/search/A* workspace)");
+
