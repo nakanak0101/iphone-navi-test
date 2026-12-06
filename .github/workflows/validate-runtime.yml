@@ -135,6 +135,13 @@ jobs:
           python tests/test_storage_persistence_patch.py
           node tests/storage-persistence.test.js "$APP_DIR"
 
+      - name: Verify CSR fixed-width array memory estimate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_csr_memory_estimate.py
+          python tools/estimate_csr_bytes.py --nodes 1941701 --edges 4166791 --restricted-nodes 587 --restrictions 587
+
       - name: Test experimental CSR typed-array graph (not production enabled)
         shell: bash
         run: |
