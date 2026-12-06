@@ -135,6 +135,12 @@ jobs:
           python tests/test_storage_persistence_patch.py
           node tests/storage-persistence.test.js "$APP_DIR"
 
+      - name: Test experimental CSR typed-array graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/csr-graph.test.js
+
       - name: Run V1.6.3 routing contract simulations (spec-only)
         shell: bash
         run: |
