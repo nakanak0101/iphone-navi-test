@@ -182,3 +182,34 @@ This is a visibility and best-effort persistence improvement only. The user agen
 
 ### Spatial-index equivalence regression
 A deterministic JavaScript property-style test now compares the legacy `cells[] + Set(cells)` behavior with the allocation-reduced direct-indexing behavior for 10,000 generated line segments. It includes short, medium and long extents, varied directions, and grid-boundary placements. The test asserts that both methods produce exactly the same set of spatial cell keys. The runtime fixture separately verifies nearest-segment/GPS map matching on short and long segments. This confirms equivalence of the cell coverage algorithm under the generated cases; it is not yet a full iPhone test or a production-Chiba route proof.
+
+
+## 14. Real-data streaming parser / graph-builder experiment (host-side, not production)
+
+The gzip routing JSON was parsed with a streaming tokenizer that consumes decompressed UTF-8 chunks, parses one node/edge record at a time, and never constructs the full 936 MB JSON string. On the Run #16 Chiba routing gzip it recovered:
+- 1,941,701 node records
+- 4,166,791 directed edge records
+- 587 restriction records
+- metadata: 6,900 relations found, 587 compiled
+
+No graph objects were built in this parser-only measurement: 18.32 seconds, terminal Node heap ~15.4 MB, RSS ~151 MB. This proves the file can be tokenized incrementally on the host, not that a full offline graph can fit in iPhone memory.
+
+A second experiment fed all 1,941,701 nodes into the current object-based graph builder and then began adding edges. With all nodes and per-node adjacency/spatial structures present, RSS was ~1.04 GB before any edge records were added. At 500,000 edges RSS was ~1.17 GB. The run was intentionally stopped at 500,000 edges. Therefore, simply replacing full JSON.parse with a streaming parser is not enough; the current JavaScript object-per-node graph is the dominant memory consumer.
+
+## 15. CSR typed-array routing prototype (experimental only)
+
+An isolated prototype has been added under `experiments/csr-graph.js`, with a small regression fixture in `tests/csr-graph.test.js`. It constructs dense node indexes and CSR-style typed arrays for:
+- E7 coordinates (Int32 lon/lat)
+- per-node outgoing-edge offsets (Uint32)
+- target node IDs (Uint32)
+- edge distance (Float32)
+- speed (Uint8)
+- flags (Uint16)
+- way dictionary index (Uint32)
+- via-node no/only restrictions in compact arrays
+
+The prototype exercises directed connectivity, no-turn and multiple only-turn semantics, toll avoidance and route reconstruction. It is an isolated experiment and is not wired into the app, not built from the live PBF, and not yet equivalent to production navigation.
+
+For the measured Chiba counts, the principal arrays with way references are about 85.8 MB decimal (~81.8 MiB), before strings/road-name tables, routing scratch arrays, spatial indexes, search indexes and browser overhead. The current prototype also retains a string node-ID table and Map for test lookups; a production binary package should resolve external IDs at build time and omit that JS map from the iPhone runtime. Its per-node restriction offsets also cost an additional ~7.8 MB and should be replaced with a sparse restricted-node index.
+
+Missing production features include via-way automata, conditional rules, vehicle dimensions/weights, all access/barrier semantics, route guidance names, full GPS spatial indexing and no-route behavior equivalence. Keep the existing production router authoritative until all of these have binary encodings and differential tests. Do not remove the old routing JSON or change app startup yet.
