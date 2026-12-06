@@ -272,5 +272,25 @@
     return { path, edgePath, km, minutes, cost: g.get(goalKey), visited };
   }
 
-  return { create, findPath, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL };
+  function estimateBytes(nodeCount, edgeCount, restrictedNodeCount, restrictionCount) {
+    const bytes = {
+      coordinates: nodeCount * 8,
+      offsets: (nodeCount + 1) * 4,
+      targets: edgeCount * 4,
+      distance: edgeCount * 4,
+      speed: edgeCount,
+      flags: edgeCount * 2,
+      edgeWay: edgeCount * 4,
+      restrictedNodeIds: restrictedNodeCount * 4,
+      restrictedNodeOffsets: (restrictedNodeCount + 1) * 4,
+      restrictionFromWay: restrictionCount * 4,
+      restrictionToWay: restrictionCount * 4,
+      restrictionKind: restrictionCount,
+      restrictionUTurn: restrictionCount
+    };
+    bytes.total = Object.values(bytes).reduce((sum, value) => sum + value, 0);
+    return bytes;
+  }
+
+  return { create, findPath, estimateBytes, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL };
 });
