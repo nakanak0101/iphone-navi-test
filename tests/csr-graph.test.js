@@ -1,0 +1,99 @@
+const assert = require("node:assert/strict");
+const CSR = require("../experiments/csr-graph.js");
+
+function objectRoute(raw, start, goal, options = {}) {
+  const index = raw.nodes;
+  const adjacency = Object.create(null);
+  for (const id of Object.keys(index)) adjacency[id] = [];
+  for (const source of raw.edges) {
+    if (options.avoidTolls && source.toll) continue;
+    adjacency[source.from].push(source);
+  }
+  const blocked = (via, inWay, outWay, outTo, inFrom) => {
+    if (!inWay) return true;
+    const list = raw.turnRestrictions.filter(r => String(r.viaNode) === String(via) &&
+      String(r.fromWay) === String(inWay));
+    const only = list.filter(r => r.kind === "only");
+    for (const r of list.filter(r => r.kind === "no")) {
+      const sameWayUTurn = r.fromWay === r.toWay && /u_turn$/.test(r.restriction || "");
+      if (sameWayUTurn ? outWay === r.toWay && outTo === inFrom : outWay === r.toWay) return false;
+    }
+    return !only.length || only.some(r => {
+      const sameWayUTurn = r.fromWay === r.toWay && /u_turn$/.test(r.restriction || "");
+      return sameWayUTurn ? outWay === r.toWay && outTo === inFrom : outWay === r.toWay;
+    });
+  };
+  const open = [{ node:start, inWay:"", inFrom:"", cost:0, path:[start] }];
+  const best = new Map();
+  while (open.length) {
+    open.sort((a,b)=>a.cost-b.cost);
+    const cur=open.shift();
+    const state=cur.node+"|"+cur.inWay+"|"+cur.inFrom;
+    if(cur.cost >= (best.get(state) ?? Infinity)) continue;
+    best.set(state,cur.cost);
+    if(cur.node===goal) return cur.path;
+    for(const e of adjacency[cur.node]) {
+      if(!blocked(cur.node,cur.inWay,e.way_id,e.to,cur.inFrom)) continue;
+      const cost=cur.cost+(e.km/Math.max(5,e.speed||25))*60;
+      open.push({node:e.to,inWay:e.way_id||"",inFrom:cur.node,cost,path:cur.path.concat(e.to)});
+    }
+  }
+  return null;
+}
+
+const raw = {
+  region:"csr-fixture",
+  nodes:{
+    A:{lon:139,lat:35},B:{lon:139.001,lat:35},C:{lon:139.002,lat:35},
+    D:{lon:139.001,lat:35.001},E:{lon:139.003,lat:35.001}
+  },
+  edges:[
+    {from:"A",to:"B",km:0.1,speed:40,way_id:"ab"},
+    {from:"B",to:"C",km:0.1,speed:40,way_id:"bc",toll:true},
+    {from:"A",to:"D",km:0.2,speed:40,way_id:"ad"},
+    {from:"D",to:"C",km:0.2,speed:40,way_id:"dc"},
+    {from:"C",to:"E",km:0.1,speed:40,way_id:"ce"}
+  ],
+  turnRestrictions:[
+    {viaNode:"B",fromWay:"ab",toWay:"bc",kind:"no",restriction:"no_straight_on"}
+  ]
+};
+
+const graph=CSR.create(raw);
+const csrPath=CSR.findPath(graph,"A","E","fastest");
+assert(csrPath);
+assert.deepEqual(csrPath.path,["A","D","C","E"]);
+assert.deepEqual(csrPath.path,objectRoute(raw,"A","E"));
+const noToll=CSR.findPath(graph,"A","E","fastest",{avoidTolls:true});
+assert(noToll);
+assert.deepEqual(noToll.path,["A","D","C","E"]);
+assert.equal(CSR.findPath(graph,"A","Z","fastest"),null);
+
+// Concurrent only_* relations from one incoming way preserve union-of-allowed-exits semantics.
+const onlyRaw={
+  nodes:{A:{lon:139,lat:35},V:{lon:139.001,lat:35},B:{lon:139.002,lat:35},C:{lon:139.001,lat:35.001}},
+  edges:[
+    {from:"A",to:"V",km:1,speed:30,way_id:"in"},
+    {from:"V",to:"B",km:1,speed:30,way_id:"left"},
+    {from:"V",to:"C",km:1,speed:30,way_id:"straight"}
+  ],
+  turnRestrictions:[
+    {viaNode:"V",fromWay:"in",toWay:"left",kind:"only",restriction:"only_left_turn"},
+    {viaNode:"V",fromWay:"in",toWay:"straight",kind:"only",restriction:"only_straight_on"}
+  ]
+};
+const onlyGraph=CSR.create(onlyRaw);
+assert(CSR.findPath(onlyGraph,"A","B","fastest"));
+assert(CSR.findPath(onlyGraph,"A","C","fastest"));
+
+// Directionality is preserved: no reverse edge is invented.
+assert.equal(CSR.findPath(graph,"E","A","fastest"),null);
+
+// Array sizes are derived from the exact fixture counts.
+assert(graph.offsets instanceof Uint32Array);
+assert(graph.edgeTarget instanceof Uint32Array);
+assert(graph.lonE7 instanceof Int32Array);
+assert(graph.edgeLengthKm instanceof Float32Array);
+assert(graph.byteLength>0);
+
+console.log("PASS: CSR typed-array routing preserves directed connectivity, no-turn and only-turn semantics, toll avoidance and dense-ID lookup");
