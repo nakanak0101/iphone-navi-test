@@ -93,3 +93,15 @@ Real-world traffic restrictions and road signage always take precedence.
 5. Validation: synthetic graph tests for height/weight limits, access precedence, via-node and via-way restrictions, conditional schedule boundaries, unknown values, detours and no-route outcomes. Then rebuild Chiba and run browser/device checks. No deployment until acceptance gates pass.
 
 The above is a design roadmap, not a statement that these features are already implemented. iPhone Safari real-device checks remain outstanding.
+
+
+## 2026-12-06 counterexample review / simulation
+- Re-read the current V1.6.3 implementation spec and checked the live PR HEAD. PR #2 remains Draft/open/unmerged.
+- Independent parser/decision simulation: plain `2.1` (height) is interpreted only as the documented default metres; `6 ft` converts to 1.8288 m; decimal comma, symbolic values, unsupported suffixes, zero and negative values are unparseable; conditional text stays conditional. Profile below/equal limit passes, above blocks, missing profile returns unknown.
+- Independent route-state simulation: a prohibited ordered way sequence is rejected and a legal detour is selected; no-compliant-path must remain no_route. Duplicate identical no/only relations preserve result.
+- Counterexample found and spec corrected: global rolling way-history suffixes can falsely trigger a via-way restriction at an unrelated location where the same way-ID sequence appears. Use relation-local matchers with exact directed from start, via progression, to completion, and deviation reset.
+- Additional correction: concurrently applicable only_* relation exit sets are intersected, not unioned. Empty intersection means no legal continuation.
+- Additional correction: unknown physical limits must remain a distinct status; do not silently map unknown to pass. UI/route outcomes require explicit policy.
+- Additional correction: A* identity, closed set, g-score and parent reconstruction all include active relation-local matcher states; state-budget overflow must fail explicitly and never retry unrestricted.
+- Important: simulations were independent specification-level checks, not tests against the production route engine or real PBF. No advanced feature implementation is claimed.
+- New spec commit: 541231f99854d4c9177b6db2bf66bfaf4fad6f40.
