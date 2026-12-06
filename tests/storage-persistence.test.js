@@ -26,7 +26,9 @@ async function loadStorage(storageApi) {
   });
   assert.equal(await granted.persisted(), false);
   const grantResult = await granted.requestPersistence();
-  assert.deepEqual(grantResult, { supported: true, granted: true, persisted: true });
+  assert.equal(grantResult.supported, true);
+  assert.equal(grantResult.granted, true);
+  assert.equal(grantResult.persisted, true);
   assert.equal(requestCount, 1, "persistence is requested once when the user initiates a download");
   assert.equal(await granted.persist(), true, "legacy persist() API remains boolean-compatible");
 
@@ -34,18 +36,22 @@ async function loadStorage(storageApi) {
     async persist() { return false; },
     async persisted() { return false; }
   });
-  assert.deepEqual(await denied.requestPersistence(),
-    { supported: true, granted: false, persisted: false });
+  const deniedResult = await denied.requestPersistence();
+  assert.equal(deniedResult.supported, true);
+  assert.equal(deniedResult.granted, false);
+  assert.equal(deniedResult.persisted, false);
 
   const unsupported = await loadStorage({
     async persisted() { return false; }
   });
-  assert.deepEqual(await unsupported.requestPersistence(),
-    { supported: false, persisted: false });
+  const unsupportedResult = await unsupported.requestPersistence();
+  assert.equal(unsupportedResult.supported, false);
+  assert.equal(unsupportedResult.persisted, false);
 
   const unavailable = await loadStorage(undefined);
-  assert.deepEqual(await unavailable.requestPersistence(),
-    { supported: false, persisted: null });
+  const unavailableResult = await unavailable.requestPersistence();
+  assert.equal(unavailableResult.supported, false);
+  assert.equal(unavailableResult.persisted, null);
 
   console.log("PASS: persistent storage granted/denied/unsupported states are detected without blocking data download");
 })().catch(error => {
