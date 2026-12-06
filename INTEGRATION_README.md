@@ -36,3 +36,7 @@ This package is for validation and testing. Do not treat it as release-ready for
 Run #13 succeeded and its 187,928,899-byte artifact was downloaded. Local SHA256 matches the GitHub digest and ZIP integrity passed (1,112 entries). This confirms artifact identity and archive integrity, not real-device navigation correctness.
 
 The next phase is scoped around vehicle profiles (dimensions/weight), transition-state turn restrictions (including via-way), explicitly bounded conditional-rule evaluation, and consolidation to one canonical source tree. Unknown restriction values must not silently become unrestricted. See `INTEGRATION_STATUS.md` for detailed design gates and current counts.
+
+
+## Counterexample review (2026-12-06)
+The routing spec was revised after deterministic parser and graph-state simulations. Key safeguards now explicit: relation-local via-way matchers (not global path suffix history), only_* overlap by allowed-exit intersection, unknown vehicle constraints stay distinct from pass, and state-cap overflow cannot fall back to unrestricted routing. These remain specification/simulation results, not production implementation or live Chiba PBF verification.
