@@ -20,6 +20,7 @@ def patch_text(source: str) -> str:
             'url.pathname.endsWith("/data/catalog.json")',
             'if (isNetworkOnlyDataRequest(req))',
             'key.startsWith("' + CACHE_PREFIX + '")',
+            'const CACHE = "iphone-navi-shell-v163-offline";',
             'currentRequests.filter(isNetworkOnlyDataRequest)',
             'currentCache.delete(request)',
         )
@@ -34,6 +35,14 @@ def patch_text(source: str) -> str:
     catalog_sequence = '  "./data/catalog.json", "./js/gps.js"'
     if source.count(catalog_sequence) != 1:
         raise ValueError("Expected exactly one catalog/gps sequence in the Service Worker SHELL")
+
+    cache_names = (
+        'const CACHE = "iphone-navi-shell-v16-offline";',
+        'const CACHE = "iphone-navi-shell-v162-offline";',
+    )
+    existing_cache_names = [name for name in cache_names if source.count(name) == 1]
+    if len(existing_cache_names) != 1:
+        raise ValueError("Expected exactly one supported v16/v162 app-shell cache name")
 
     activate_anchor = (
         'self.addEventListener("activate", event => event.waitUntil(\n'
@@ -56,6 +65,7 @@ def patch_text(source: str) -> str:
         raise ValueError("Expected exactly one known Service Worker fetch handler")
 
     patched = source.replace(catalog_sequence, '  "./js/gps.js"', 1)
+    patched = patched.replace(existing_cache_names[0], 'const CACHE = "iphone-navi-shell-v163-offline";', 1)
 
     activate_replacement = (
         'self.addEventListener("activate", event => event.waitUntil((async () => {\n'
@@ -96,6 +106,7 @@ def patch_text(source: str) -> str:
         'if (isNetworkOnlyDataRequest(req))',
         'fetch(req, { cache: "no-store" })',
         'key.startsWith("' + CACHE_PREFIX + '")',
+        'const CACHE = "iphone-navi-shell-v163-offline";',
         'currentRequests.filter(isNetworkOnlyDataRequest)',
         'currentCache.delete(request)',
     )
