@@ -21,6 +21,7 @@
 
     const wayIds = [];
     const wayIndex = new Map();
+    internWay("");
     function internWay(value) {
       const key = value == null ? "" : String(value);
       if (wayIndex.has(key)) return wayIndex.get(key);
