@@ -39,10 +39,10 @@ def patch_osm_graph(source: str) -> str:
     replacements = [
         (
             "  function toGraph(raw) {\n"
-            "    if (!raw || raw.schemaVersion < 2 || !raw.nodes || !Array.isArray(raw.edges)) throw new Error(\\"道路データ形式が不正です\\");\n"
+            "    if (!raw || raw.schemaVersion < 2 || !raw.nodes || !Array.isArray(raw.edges)) throw new Error(\"道路データ形式が不正です\");\n"
             "    const nodes = Object.create(null), adjacency = Object.create(null), spatial = Object.create(null), segments = Object.create(null), segmentSize = 0.005;",
             "  function toGraph(raw, options = {}) {\n"
-            "    if (!raw || raw.schemaVersion < 2 || !raw.nodes || !Array.isArray(raw.edges)) throw new Error(\\"道路データ形式が不正です\\");\n"
+            "    if (!raw || raw.schemaVersion < 2 || !raw.nodes || !Array.isArray(raw.edges)) throw new Error(\"道路データ形式が不正です\");\n"
             "    const consumeGraphInput = options?.consume === true;\n"
             "    const sourceTurnRestrictions = raw.turnRestrictions;\n"
             "    const metadata = raw.metadata || {};\n"
@@ -67,7 +67,7 @@ def patch_osm_graph(source: str) -> str:
         (
             "      const cells = [];\n"
             "      if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 64) {\n"
-            "        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) cells.push(x + \\":\\" + y);\n"
+            "        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) cells.push(x + \":\" + y);\n"
             "      } else {\n"
             "        // Very long segments are indexed by their midpoint as well as endpoints to limit memory.\n"
             "        // Sample long segments at half-cell intervals so a query near the middle\n"
@@ -76,7 +76,7 @@ def patch_osm_graph(source: str) -> str:
             "        for (let i = 0; i <= steps; i++) {\n"
             "          const t = i / steps, lon = a.lon + (b.lon - a.lon) * t, lat = a.lat + (b.lat - a.lat) * t;\n"
             "          const x = Math.floor(lon / segmentSize), y = Math.floor(lat / segmentSize);\n"
-            "          for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) cells.push((x + dx) + \\":\\" + (y + dy));\n"
+            "          for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) cells.push((x + dx) + \":\" + (y + dy));\n"
             "        }\n"
             "      }\n"
             "      for (const key of new Set(cells)) (segments[key] || (segments[key] = [])).push(segment);",
@@ -85,7 +85,7 @@ def patch_osm_graph(source: str) -> str:
             "        // Short segments occupy a unique rectangular cell grid; add directly without an intermediate array or Set.\n"
             "        for (let x = x0; x <= x1; x++) {\n"
             "          for (let y = y0; y <= y1; y++) {\n"
-            "            const key = x + \\":\\" + y;\n"
+            "            const key = x + \":\" + y;\n"
             "            (segments[key] || (segments[key] = [])).push(segment);\n"
             "          }\n"
             "        }\n"
@@ -93,7 +93,7 @@ def patch_osm_graph(source: str) -> str:
             "        // Long segments are sampled. Neighboring samples overlap, so deduplicate as each cell is indexed.\n"
             "        const seenCells = new Set();\n"
             "        const addCell = (x, y) => {\n"
-            "          const key = x + \\":\\" + y;\n"
+            "          const key = x + \":\" + y;\n"
             "          if (seenCells.has(key)) return;\n"
             "          seenCells.add(key);\n"
             "          (segments[key] || (segments[key] = [])).push(segment);\n"
@@ -119,13 +119,13 @@ def patch_osm_graph(source: str) -> str:
             "    }"
         ),
         (
-            "    if (!edgeIndex && raw.edges.length) throw new Error(\\"有効な道路エッジがありません\\");",
-            "    if (!edgeIndex && sourceEdgeCount) throw new Error(\\"有効な道路エッジがありません\\");"
+            "    if (!edgeIndex && raw.edges.length) throw new Error(\"有効な道路エッジがありません\");",
+            "    if (!edgeIndex && sourceEdgeCount) throw new Error(\"有効な道路エッジがありません\");"
         ),
         (
-            "      turnRestrictions: Array.isArray(raw.turnRestrictions) ? raw.turnRestrictions.filter(r => r && r.viaNode != null && r.fromWay != null && r.toWay != null && [\\"no\\", \\"only\\"].includes(r.kind)) : [],\n"
+            "      turnRestrictions: Array.isArray(raw.turnRestrictions) ? raw.turnRestrictions.filter(r => r && r.viaNode != null && r.fromWay != null && r.toWay != null && [\"no\", \"only\"].includes(r.kind)) : [],\n"
             "      metadata: raw.metadata || {}, region: raw.region };",
-            "      turnRestrictions: Array.isArray(sourceTurnRestrictions) ? sourceTurnRestrictions.filter(r => r && r.viaNode != null && r.fromWay != null && r.toWay != null && [\\"no\\", \\"only\\"].includes(r.kind)) : [],\n"
+            "      turnRestrictions: Array.isArray(sourceTurnRestrictions) ? sourceTurnRestrictions.filter(r => r && r.viaNode != null && r.fromWay != null && r.toWay != null && [\"no\", \"only\"].includes(r.kind)) : [],\n"
             "      metadata, region };"
         ),
     ]
