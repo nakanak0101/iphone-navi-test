@@ -143,6 +143,7 @@ jobs:
           set -euo pipefail
           python -m unittest discover -s "$APP_DIR/tests" -p 'routing_rules_test.py' -v
           python -m py_compile "$APP_DIR"/tools/*.py "$APP_DIR"/tests/*.py
+          python tests/test_mobile_payload_report.py
           bash -n "$APP_DIR"/tools/build_chiba.sh "$APP_DIR"/tools/vendor_assets.sh
 
       - name: Build Chiba basemap, routing graph, POI and address indexes
@@ -153,6 +154,7 @@ jobs:
           /usr/bin/time -v -o "$RUNNER_TEMP/chiba-build-time.txt" bash tools/build_chiba.sh
           python tools/create_offline_asset_manifest.py
           python tools/validate_release.py
+          python "$GITHUB_WORKSPACE/tools/measure_mobile_payload.py" --region-dir "$APP_DIR/data/regions/chiba" --output "$APP_DIR/data/regions/chiba/mobile-payload-report.json"
 
       - name: Prepare complete offline package artifact
         shell: bash
