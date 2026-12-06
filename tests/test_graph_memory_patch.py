@@ -58,6 +58,9 @@ class GraphMemoryPatchTests(unittest.TestCase):
         self.assertIn("raw.edges[sourceIndex] = null", patched)
         self.assertIn("raw.nodes = null", patched)
         self.assertIn("raw.edges = null", patched)
+        self.assertIn("for (const id in adjacency)", patched)
+        self.assertIn("if (speed > maxSpeedKmh) maxSpeedKmh = speed;", patched)
+        self.assertNotIn("Object.values(adjacency)", patched)
         self.assertEqual(patch_osm_graph(patched), patched)
 
     def test_app_uses_consume_mode_and_reads_graph_metadata_afterward(self):
