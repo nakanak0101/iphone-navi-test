@@ -119,7 +119,7 @@ jobs:
           python tools/apply_search_patch.py --app-dir "$APP_DIR"
           python tests/test_search_patcher.py tools/apply_search_patch.py "$APP_DIR"
           (cd "$APP_DIR" && node "$GITHUB_WORKSPACE/tests/address-search-regression.test.js")
-          grep -Fq 'iphone-navi-shell-v163-offline' "$APP_DIR/sw.js"
+          grep -Fq 'iphone-navi-shell-v162-offline' "$APP_DIR/sw.js"
 
       - name: Apply Service Worker regional cache isolation and regression tests
         shell: bash
@@ -129,7 +129,7 @@ jobs:
           python tools/apply_service_worker_cache_patch.py --app-dir "$APP_DIR"
           python tests/test_service_worker_cache_patch.py
           node tests/test_service_worker_cache_policy.js "$APP_DIR/sw.js"
-          grep -Fq 'iphone-navi-shell-v162-offline' "$APP_DIR/sw.js"
+          grep -Fq 'iphone-navi-shell-v163-offline' "$APP_DIR/sw.js"
 
       - name: Apply graph conversion memory patch and regressions
         shell: bash
