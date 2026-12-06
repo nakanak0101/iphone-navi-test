@@ -84,7 +84,7 @@
       edgeFlags[at] = flags;
     }
 
-    const restrictionsByNode = Array.from({ length: nodeCount }, () => []);
+    const restrictionRows = [];
     for (const restriction of raw.turnRestrictions || []) {
       const via = nodeIndex.get(String(restriction.viaNode));
       if (via === undefined) continue;
@@ -92,32 +92,35 @@
       const toWay = wayIndex.get(String(restriction.toWay));
       if (fromWay === undefined || toWay === undefined) continue;
       if (restriction.kind !== "no" && restriction.kind !== "only") continue;
-      restrictionsByNode[via].push({
-        fromWay, toWay, kind: restriction.kind === "only" ? 1 : 0,
+      restrictionRows.push({
+        via, fromWay, toWay, kind: restriction.kind === "only" ? 1 : 0,
         uTurn: /u_turn$/.test(String(restriction.restriction || ""))
       });
     }
-
-    const restrictionOffsets = new Uint32Array(nodeCount + 1);
-    let restrictionCount = 0;
-    for (let i = 0; i < nodeCount; i++) {
-      restrictionOffsets[i] = restrictionCount;
-      restrictionCount += restrictionsByNode[i].length;
+    restrictionRows.sort((a, b) => a.via - b.via);
+    const restrictedNodeIds = [];
+    for (const row of restrictionRows) {
+      if (restrictedNodeIds[restrictedNodeIds.length - 1] !== row.via) restrictedNodeIds.push(row.via);
     }
-    restrictionOffsets[nodeCount] = restrictionCount;
+    const restrictionNodeIds = new Uint32Array(restrictedNodeIds);
+    const restrictionOffsets = new Uint32Array(restrictedNodeIds.length + 1);
+    let rowCursor = 0;
+    for (let i = 0; i < restrictedNodeIds.length; i++) {
+      restrictionOffsets[i] = rowCursor;
+      while (rowCursor < restrictionRows.length && restrictionRows[rowCursor].via === restrictedNodeIds[i]) rowCursor++;
+    }
+    restrictionOffsets[restrictedNodeIds.length] = rowCursor;
+    const restrictionCount = restrictionRows.length;
     const restrictionFromWay = new Uint32Array(restrictionCount);
     const restrictionToWay = new Uint32Array(restrictionCount);
     const restrictionKind = new Uint8Array(restrictionCount);
     const restrictionUTurn = new Uint8Array(restrictionCount);
-    let ri = 0;
-    for (const group of restrictionsByNode) {
-      for (const r of group) {
-        restrictionFromWay[ri] = r.fromWay;
-        restrictionToWay[ri] = r.toWay;
-        restrictionKind[ri] = r.kind;
-        restrictionUTurn[ri] = r.uTurn ? 1 : 0;
-        ri++;
-      }
+    for (let i = 0; i < restrictionCount; i++) {
+      const row = restrictionRows[i];
+      restrictionFromWay[i] = row.fromWay;
+      restrictionToWay[i] = row.toWay;
+      restrictionKind[i] = row.kind;
+      restrictionUTurn[i] = row.uTurn ? 1 : 0;
     }
 
     const graph = {
@@ -132,6 +135,7 @@
       edgeSpeedKmh,
       edgeFlags,
       edgeWay,
+      restrictionNodeIds,
       restrictionOffsets,
       restrictionFromWay,
       restrictionToWay,
@@ -144,7 +148,7 @@
     };
     graph.byteLength = [
       lonE7, latE7, offsets, edgeTarget, edgeLengthKm, edgeSpeedKmh,
-      edgeFlags, edgeWay, restrictionOffsets, restrictionFromWay,
+      edgeFlags, edgeWay, restrictionNodeIds, restrictionOffsets, restrictionFromWay,
       restrictionToWay, restrictionKind, restrictionUTurn
     ].reduce((sum, array) => sum + array.byteLength, 0);
     return graph;
@@ -152,8 +156,15 @@
 
   function transitionAllowed(graph, viaNode, incomingWay, outgoingWay, outgoingTo, incomingFrom) {
     if (!incomingWay) return true;
+    let lo = 0, hi = graph.restrictionNodeIds.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (graph.restrictionNodeIds[mid] < viaNode) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo >= graph.restrictionNodeIds.length || graph.restrictionNodeIds[lo] !== viaNode) return true;
     let hasOnly = false, allowedOnly = false;
-    for (let i = graph.restrictionOffsets[viaNode]; i < graph.restrictionOffsets[viaNode + 1]; i++) {
+    for (let i = graph.restrictionOffsets[lo]; i < graph.restrictionOffsets[lo + 1]; i++) {
       if (graph.restrictionFromWay[i] !== incomingWay) continue;
       const toWay = graph.restrictionToWay[i];
       const sameWayUTurn = graph.restrictionUTurn[i] && incomingWay === toWay;
