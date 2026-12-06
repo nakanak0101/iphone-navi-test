@@ -21,13 +21,16 @@ def patch_text(source: str) -> str:
             'key.startsWith("iphone-navi-shell-v16-offline")',
         )
         missing = [token for token in required if token not in source]
+        shell = source.split("const SHELL = [", 1)[-1].split("];", 1)[0]
+        if '"./data/catalog.json"' in shell:
+            missing.append("catalog removed from static shell")
         if missing:
             raise ValueError("Service Worker patch is partial: " + ", ".join(missing))
         return source
 
-    catalog_line = '  "./data/catalog.json",\n'
-    if source.count(catalog_line) != 1:
-        raise ValueError("Expected exactly one catalog entry in the Service Worker SHELL")
+    catalog_sequence = '  "./data/catalog.json", "./js/gps.js"'
+    if source.count(catalog_sequence) != 1:
+        raise ValueError("Expected exactly one catalog/gps sequence in the Service Worker SHELL")
 
     activate_filter = "keys.filter(key => key !== CACHE)"
     if source.count(activate_filter) != 1:
@@ -43,7 +46,7 @@ def patch_text(source: str) -> str:
     if source.count(fetch_anchor) != 1:
         raise ValueError("Expected exactly one known Service Worker fetch handler")
 
-    patched = source.replace(catalog_line, "", 1)
+    patched = source.replace(catalog_sequence, '  "./js/gps.js"', 1)
     patched = patched.replace(
         activate_filter,
         'keys.filter(key => key.startsWith("' + CACHE_PREFIX + '") && key !== CACHE)',
@@ -77,10 +80,11 @@ def patch_text(source: str) -> str:
         'key.startsWith("' + CACHE_PREFIX + '")',
     )
     missing = [token for token in required if token not in patched]
+    shell = patched.split("const SHELL = [", 1)[-1].split("];", 1)[0]
+    if '"./data/catalog.json"' in shell:
+        missing += ["catalog remains in static shell"]
     if missing:
         raise ValueError("Patched Service Worker failed verification: " + ", ".join(missing))
-    if catalog_line.rstrip("\n") in patched.split("const SHELL = [", 1)[1].split("];", 1)[0]:
-        raise ValueError("Catalog must not be part of the static cache shell")
     return patched
 
 
