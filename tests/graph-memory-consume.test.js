@@ -54,6 +54,12 @@ assert(graphConsumed.nodes.A && graphConsumed.nodes.C, "converted node dictionar
 assert.equal(graphConsumed.adjacency.A[0].to, "B");
 assert.equal(graphConsumed.metadata.restrictionRelationsFound, 1);
 assert.equal(graphConsumed.turnRestrictions.length, 1);
-const route = R.findPath(graphConsumed, "A", "C", "shortest");
+const blockedRoute = R.findPath(graphConsumed, "A", "C", "shortest");
+assert.equal(blockedRoute, null, "compiled no-turn restriction remains active after consuming conversion");
+
+const routableRaw = fixture();
+routableRaw.turnRestrictions = [];
+const routableGraph = O.toGraph(routableRaw, { consume: true });
+const route = R.findPath(routableGraph, "A", "C", "shortest");
 assert(route && route.path.join(",") === "A,B,C", "converted graph remains routable");
-console.log("PASS: non-destructive default API and opt-in graph input consumption preserve routing output");
+console.log("PASS: input consumption preserves graph data, routing behavior and turn restrictions");
