@@ -5,12 +5,14 @@ const appDir = process.argv[2];
 if (process.argv[2] === "--worker") {
   const mode = process.argv[3];
   const n = Number(process.argv[4] || 100000);
+  const workerAppDir = process.argv[5];
+  if (!workerAppDir) throw new Error("worker app directory is required");
   const vm = require("node:vm");
   const fs = require("node:fs");
   if (!["normal", "consume"].includes(mode)) throw new Error("mode must be normal or consume");
   const context = { window: {}, Math, Map, Set, Object, Number, String, Array, Error };
   vm.createContext(context);
-  vm.runInContext(fs.readFileSync(path.join(appDir, "js/osm-graph.js"), "utf8"), context);
+  vm.runInContext(fs.readFileSync(path.join(workerAppDir, "js/osm-graph.js"), "utf8"), context);
   const O = context.window.NaviOSMGraph;
 
   function createInput() {
@@ -71,7 +73,6 @@ if (process.argv[2] === "--worker") {
     addressCount: addresses.length,
     maxRssKb: process.resourceUsage().maxRSS
   }));
-  process.exit(0);
 }
 
 if (!appDir) throw new Error("Usage: node graph-memory-benchmark.js <app-dir> [node-count]");
