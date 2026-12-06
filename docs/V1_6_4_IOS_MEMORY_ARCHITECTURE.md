@@ -115,3 +115,11 @@ A conservative client-side preflight checks `navigator.storage.estimate()` after
 - Existing installed package generation continues to be retained until the new manifest is fully committed.
 
 This check is best-effort because the estimate can change and does not reserve storage. It is not a substitute for atomic IndexedDB writes, quota-exceeded rollback tests, and real-device Safari validation.
+
+
+## 11. Spatial segment index allocation optimization (pending CI)
+The graph memory patch now identifies the existing two segment-index construction paths:
+- When the bounding rectangle spans at most 64 spatial cells, the nested x/y grid loops produce unique cell keys. In that common path, the builder iterates the cell list directly and avoids constructing a new `Set` per directed edge.
+- For longer segments sampled at half-cell intervals, neighboring 3×3 samples can overlap. That path retains `new Set(cells)` so a segment is stored at most once per cell.
+- Runtime regression fixtures cover both a short route and a long segment that spans many sampled cells.
+This is an allocation-reduction hypothesis based on the source's branch invariants. Its effect on build time and memory should be reported by CI; it has not yet been measured against an unoptimized baseline.
