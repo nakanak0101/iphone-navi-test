@@ -178,3 +178,7 @@ The prepared patch:
 - Keeps legacy `persist()` boolean behavior for existing callers.
 
 This is a visibility and best-effort persistence improvement only. The user agent retains the decision, and a successful persistent-storage request is not an unconditional guarantee against all data loss, device resets, user-cleared website data, browser defects, or explicit deletion. IndexedDB integrity checks, atomic version switching, quota failure rollback and actual iPhone Safari force-quit/reboot/airplane-mode tests remain required.
+
+
+### Spatial-index equivalence regression
+A deterministic JavaScript property-style test now compares the legacy `cells[] + Set(cells)` behavior with the allocation-reduced direct-indexing behavior for 10,000 generated line segments. It includes short, medium and long extents, varied directions, and grid-boundary placements. The test asserts that both methods produce exactly the same set of spatial cell keys. The runtime fixture separately verifies nearest-segment/GPS map matching on short and long segments. This confirms equivalence of the cell coverage algorithm under the generated cases; it is not yet a full iPhone test or a production-Chiba route proof.

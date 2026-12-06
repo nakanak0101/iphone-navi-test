@@ -70,7 +70,6 @@ def patch_osm_graph(source: str) -> str:
             "      if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 64) {\n"
             "        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) cells.push(x + \":\" + y);\n"
             "      } else {\n"
-            "        // Very long segments are indexed by their midpoint as well as endpoints to limit memory.\n"
             "        // Sample long segments at half-cell intervals so a query near the middle\n"
             "        // cannot miss a road whose endpoints happen to be far away.\n"
             "        const steps = Math.max(2, Math.ceil(Math.max(maxLon - minLon, maxLat - minLat) / (segmentSize * 0.5)));\n"
@@ -131,9 +130,13 @@ def patch_osm_graph(source: str) -> str:
         ),
     ]
     patched = source
-    for old, new in replacements:
-        if patched.count(old) != 1:
-            raise ValueError("Expected exactly one known graph-conversion source block")
+    for block_index, (old, new) in enumerate(replacements, start=1):
+        matches = patched.count(old)
+        if matches != 1:
+            preview = old[:120].replace("\\n", "\\\\n")
+            raise ValueError(
+                f"Graph conversion source block #{block_index} expected once, found {matches}: {preview}"
+            )
         patched = patched.replace(old, new, 1)
     return patched
 

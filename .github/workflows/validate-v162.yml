@@ -139,6 +139,7 @@ jobs:
           python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
           python tests/test_graph_memory_patch.py
           node tests/graph-memory-consume.test.js "$APP_DIR"
+          node tests/spatial-index-equivalence.test.js
           node --expose-gc tests/graph-memory-benchmark.js "$APP_DIR" 100000
 
       - name: Apply download storage preflight and regression tests
