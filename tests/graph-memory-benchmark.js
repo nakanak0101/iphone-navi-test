@@ -66,7 +66,7 @@ function measure(mode) {
     directedEdges: (count - 1) * 2,
     heapBefore: before,
     heapAfterGraph: afterGraph,
-    heapAfterPoiAddress,
+    heapAfterPoiAddress: afterPoiAddress,
     graphNodeCount: Object.keys(graph.nodes).length,
     poiCount: pois.length,
     addressCount: addresses.length,
