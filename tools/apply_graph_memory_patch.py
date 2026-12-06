@@ -21,6 +21,9 @@ def patch_osm_graph(source: str) -> str:
             "sourceEdgeCount",
             "for (const id in adjacency)",
             "if (speed > maxSpeedKmh) maxSpeedKmh = speed;",
+            "const cellsAreUnique = (x1 - x0 + 1) * (y1 - y0 + 1) <= 64;",
+            "if (cellsAreUnique) {",
+            "for (const key of cells) (segments[key] || (segments[key] = [])).push(segment);",
         )
         missing = [item for item in required if item not in source]
         if "Object.values(adjacency)" in source:
@@ -50,6 +53,13 @@ def patch_osm_graph(source: str) -> str:
             "      const p = raw.nodes[id];"
         ),
         (
+            "      const cells = [];\n"
+            "      if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 64) {",
+            "      const cells = [];\n"
+            "      const cellsAreUnique = (x1 - x0 + 1) * (y1 - y0 + 1) <= 64;\n"
+            "      if (cellsAreUnique) {"
+        ),
+        (
             "    let edgeIndex = 0;\n"
             "    for (const source of raw.edges) {",
             "    if (consumeGraphInput) raw.nodes = null;\n"
@@ -61,7 +71,11 @@ def patch_osm_graph(source: str) -> str:
             "      for (const key of new Set(cells)) (segments[key] || (segments[key] = [])).push(segment);\n"
             "    }\n"
             "    const maxSpeedKmh",
-            "      for (const key of new Set(cells)) (segments[key] || (segments[key] = [])).push(segment);\n"
+            "      if (cellsAreUnique) {\n"
+            "        for (const key of cells) (segments[key] || (segments[key] = [])).push(segment);\n"
+            "      } else {\n"
+            "        for (const key of new Set(cells)) (segments[key] || (segments[key] = [])).push(segment);\n"
+            "      }\n"
             "      if (consumeGraphInput) raw.edges[sourceIndex] = null;\n"
             "    }\n"
             "    if (consumeGraphInput) raw.edges = null;\n"
