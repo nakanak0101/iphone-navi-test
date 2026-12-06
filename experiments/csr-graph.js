@@ -74,7 +74,7 @@
       const km = Number(edge.km);
       if (!Number.isFinite(km) || km <= 0) throw new Error("Invalid edge length");
       const geodesicKm = haversineE7(lonE7, latE7, from, to);
-      if (geodesicKm > 0) heuristicScale = Math.min(heuristicScale, km / geodesicKm);
+      if (geodesicKm > 0) heuristicScale = Math.min(heuristicScale, Math.fround(km) / geodesicKm);
       degrees[from]++;
     }
 
