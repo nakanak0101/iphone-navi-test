@@ -7,7 +7,8 @@ import argparse
 from pathlib import Path
 import sys
 
-CACHE_PREFIX = "iphone-navi-shell-v16-offline"
+# Matches both the baseline v16 shell cache and the V1.6.2 v162 cache name.
+CACHE_PREFIX = "iphone-navi-shell-v16"
 MARKER = "function isNetworkOnlyDataRequest(request)"
 
 
@@ -18,7 +19,7 @@ def patch_text(source: str) -> str:
             'url.pathname.includes("/data/regions/")',
             'url.pathname.endsWith("/data/catalog.json")',
             'if (isNetworkOnlyDataRequest(req))',
-            'key.startsWith("iphone-navi-shell-v16-offline")',
+            'key.startsWith("iphone-navi-shell-v16")',
         )
         missing = [token for token in required if token not in source]
         shell = source.split("const SHELL = [", 1)[-1].split("];", 1)[0]
@@ -82,7 +83,7 @@ def patch_text(source: str) -> str:
     missing = [token for token in required if token not in patched]
     shell = patched.split("const SHELL = [", 1)[-1].split("];", 1)[0]
     if '"./data/catalog.json"' in shell:
-        missing += ["catalog remains in static shell"]
+        missing.append("catalog remains in static shell")
     if missing:
         raise ValueError("Patched Service Worker failed verification: " + ", ".join(missing))
     return patched
