@@ -60,22 +60,25 @@ assert.equal(decoded.restrictionToWay[0],original.restrictionToWay[0]);
 
 // The millimetre edge-length field is intentionally quantized to 1 mm.
 // Route costs must remain within a bounded error after the binary round trip.
+const toDenseId = originalId => String(original.nodeIndex.get(String(originalId)));
+const restoreOriginalPath = densePath => densePath.map(id=>original.nodeIds[Number(id)]);
 for(const [start,goal] of [["A","E"],["A","C"],["D","E"]]) {
   for(const mode of ["fastest","shortest"]) {
     const before=CSR.findPathTypedDijkstra(original,start,goal,mode);
-    const after=CSR.findPathTypedDijkstra(decoded,start,goal,mode);
+    const after=CSR.findPathTypedDijkstra(decoded,toDenseId(start),toDenseId(goal),mode);
     assert.equal(after===null,before===null,"binary round trip must preserve route reachability");
     if(before) {
-      assert.deepEqual(after.path,before.path,"binary round trip must preserve selected route");
+      assert.deepEqual(restoreOriginalPath(after.path),before.path,
+        "binary dense-ID path must map back to the same original route");
       assert(Math.abs(after.cost-before.cost)<2e-5,
         "millimetre quantization must keep route cost close to the reference");
     }
   }
 }
 const avoidBefore=CSR.findPathTypedDijkstra(original,"A","E","fastest",{avoidTolls:true});
-const avoidAfter=CSR.findPathTypedDijkstra(decoded,"A","E","fastest",{avoidTolls:true});
+const avoidAfter=CSR.findPathTypedDijkstra(decoded,toDenseId("A"),toDenseId("E"),"fastest",{avoidTolls:true});
 assert(avoidBefore && avoidAfter);
-assert.deepEqual(avoidAfter.path,avoidBefore.path);
+assert.deepEqual(restoreOriginalPath(avoidAfter.path),avoidBefore.path);
 
 // A Uint8Array view with a non-zero byteOffset is valid input.
 const prefixed=new Uint8Array(encoded.byteLength+13);
