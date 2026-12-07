@@ -1,0 +1,47 @@
+name: CSR binary format experiment validation
+
+on:
+  push:
+    branches:
+      - experiment/csr-binary-format
+    paths:
+      - "experiments/csr-graph.js"
+      - "experiments/csr-binary.js"
+      - "tests/csr-binary.test.js"
+      - ".github/workflows/validate-csr-binary-experiment.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: csr-binary-format-experiment
+  cancel-in-progress: true
+
+jobs:
+  binary-experiment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check experiments/csr-graph.js
+          node --check experiments/csr-binary.js
+          node --check tests/csr-binary.test.js
+
+      - name: Test CSR binary round trip and validation
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/csr-binary.test.js
