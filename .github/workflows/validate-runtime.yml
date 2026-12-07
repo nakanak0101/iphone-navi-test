@@ -168,6 +168,12 @@ jobs:
           set -euo pipefail
           node tests/csr-random-equivalence.test.js
 
+      - name: Run transactional track storage contract simulations (in-memory model)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/track-storage-contracts.test.js
+
       - name: Run GPX 1.1 import/export contract simulations
         shell: bash
         run: |
