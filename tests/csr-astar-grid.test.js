@@ -37,7 +37,7 @@ const t1=performance.now();
 const typed=CSR.findPathTypedDijkstra(graph,start,goal,"fastest");
 const t2=performance.now();
 
-assert(dijkstra && astar,"both search methods find a path");
+assert(dijkstra && typed,"both search methods find a path");
 if (Math.abs(dijkstra.cost-typed.cost) >= 1e-7) {
   console.error("Typed-state Dijkstra diagnostic:", JSON.stringify({
     dijkstraCost:dijkstra.cost,
@@ -62,6 +62,6 @@ console.log(JSON.stringify({
   visitedDelta:typed.visited-dijkstra.visited,
   dijkstraMs:Number((t1-t0).toFixed(2)),
   typedDijkstraMs:Number((t2-t1).toFixed(2)),
-  astarTypedWorkspaceBytes:typed.searchWorkspaceBytes
+  typedTypedWorkspaceBytes:typed.searchWorkspaceBytes
 },null,2));
 console.log("PASS: typed-state Dijkstra matches the corrected Dijkstra optimum on the deterministic grid");
