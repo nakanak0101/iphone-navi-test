@@ -367,6 +367,11 @@
 
     const startState = graph.edgeCount;
     const stateCount = graph.edgeCount + 1;
+    const requestedBudget = options.maxVisitedStates ?? stateCount;
+    if (!Number.isSafeInteger(requestedBudget) || requestedBudget < 1) {
+      throw new RangeError("maxVisitedStates must be a positive safe integer");
+    }
+    const maxVisitedStates = Math.min(requestedBudget, stateCount);
     const gScore = new Float64Array(stateCount);
     gScore.fill(Infinity);
     const parentState = new Int32Array(stateCount);
@@ -378,6 +383,13 @@
     let visited = 0, goalState = -1;
 
     while (heap.size) {
+      if (visited >= maxVisitedStates) {
+        return {
+          path: null, edgePath: null, km: null, minutes: null, cost: null,
+          visited, searchBudgetExceeded: true,
+          searchWorkspaceBytes: gScore.byteLength + parentState.byteLength + heap.byteLength
+        };
+      }
       const state = heap.pop();
       const node = state === startState ? start : graph.edgeTarget[state];
       const expectedPriority = gScore[state];
@@ -444,6 +456,7 @@
       path, edgePath, km, minutes,
       cost: gScore[goalState],
       visited,
+      searchBudgetExceeded: false,
       searchWorkspaceBytes: gScore.byteLength + parentState.byteLength + heap.byteLength
     };
   }
