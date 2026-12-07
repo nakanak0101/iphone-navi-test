@@ -1,0 +1,124 @@
+const assert = require("node:assert/strict");
+const CSR = require("./csr-graph.js");
+const Binary = require("../experiments/csr-binary.js");
+
+function throws(fn, pattern, message) {
+  assert.throws(fn, pattern, message);
+}
+
+const raw = {
+  region: "binary-roundtrip",
+  nodes: {
+    A:{lon:139.00000004,lat:35.00000004},
+    B:{lon:139.00100004,lat:35.00000004},
+    C:{lon:139.00200004,lat:35.00000004},
+    D:{lon:139.00100004,lat:35.00100004},
+    E:{lon:139.00300004,lat:35.00100004}
+  },
+  edges: [
+    {from:"A",to:"B",km:0.1001234,speed:48.2802,way_id:"ab"},
+    {from:"B",to:"C",km:0.1002345,speed:50.125,way_id:"bc",toll:true},
+    {from:"A",to:"D",km:0.2003456,speed:40.5,way_id:"ad"},
+    {from:"D",to:"C",km:0.2004567,speed:42.75,way_id:"dc"},
+    {from:"C",to:"E",km:0.1005678,speed:35.25,way_id:"ce"}
+  ],
+  turnRestrictions: [
+    {viaNode:"B",fromWay:"ab",toWay:"bc",kind:"no",restriction:"no_straight_on"}
+  ]
+};
+
+const original = CSR.create(raw);
+const encoded = Binary.encode(original);
+const inspected = Binary.inspect(encoded);
+assert.equal(Binary.HEADER_SIZE,320);
+assert.equal(Binary.SECTION_COUNT,14);
+assert.equal(inspected.major,1);
+assert.equal(inspected.minor,0);
+assert.equal(inspected.headerSize,320);
+assert.equal(inspected.counts.nodeCount,5);
+assert.equal(inspected.counts.edgeCount,5);
+assert.equal(inspected.counts.restrictedNodeCount,1);
+assert.equal(inspected.counts.restrictionCount,1);
+assert.equal(inspected.counts.wayCount,6); // empty way sentinel + five named ways
+assert.equal(inspected.counts.roadNameCount,0);
+assert.equal(inspected.counts.totalBytes,encoded.byteLength);
+assert.deepEqual(inspected.descriptors.map(x=>x.name),Binary.SECTION_NAMES);
+for(const section of inspected.descriptors) {
+  assert.equal(section.offset%8,0,"all section starts are 8-byte aligned");
+  assert(section.offset>=Binary.HEADER_SIZE);
+  assert(section.offset+section.byteLength<=encoded.byteLength);
+}
+
+const decoded=Binary.decode(encoded);
+assert.equal(decoded.nodeCount,original.nodeCount);
+assert.equal(decoded.edgeCount,original.edgeCount);
+assert.equal(decoded.restrictionCount,original.restrictionCount);
+assert.equal(decoded.edgeSpeedKmh[0],original.edgeSpeedKmh[0]);
+assert.equal(decoded.edgeWay[0],original.edgeWay[0]);
+assert.equal(decoded.restrictionKind[0],original.restrictionKind[0]);
+assert.equal(decoded.restrictionToWay[0],original.restrictionToWay[0]);
+
+// The millimetre edge-length field is intentionally quantized to 1 mm.
+// Route costs must remain within a bounded error after the binary round trip.
+for(const [start,goal] of [["A","E"],["A","C"],["D","E"]]) {
+  for(const mode of ["fastest","shortest"]) {
+    const before=CSR.findPathTypedDijkstra(original,start,goal,mode);
+    const after=CSR.findPathTypedDijkstra(decoded,start,goal,mode);
+    assert.equal(after===null,before===null,"binary round trip must preserve route reachability");
+    if(before) {
+      assert.deepEqual(after.path,before.path,"binary round trip must preserve selected route");
+      assert(Math.abs(after.cost-before.cost)<2e-5,
+        "millimetre quantization must keep route cost close to the reference");
+    }
+  }
+}
+const avoidBefore=CSR.findPathTypedDijkstra(original,"A","E","fastest",{avoidTolls:true});
+const avoidAfter=CSR.findPathTypedDijkstra(decoded,"A","E","fastest",{avoidTolls:true});
+assert(avoidBefore && avoidAfter);
+assert.deepEqual(avoidAfter.path,avoidBefore.path);
+
+// A Uint8Array view with a non-zero byteOffset is valid input.
+const prefixed=new Uint8Array(encoded.byteLength+13);
+prefixed.set(encoded,13);
+const subview=prefixed.subarray(13);
+assert.deepEqual(Binary.decode(subview).edgeTarget,decoded.edgeTarget);
+
+// Corrupt magic/version/total size/section range/section size/overlap/reserved bytes.
+const badMagic=encoded.slice();
+badMagic[0]^=0xff;
+throws(()=>Binary.inspect(badMagic),/magic/i,"invalid magic must be rejected");
+
+const badVersion=encoded.slice();
+new DataView(badVersion.buffer).setUint16(8,2,true);
+throws(()=>Binary.inspect(badVersion),/major version/i,"unknown major version must be rejected");
+
+const badTotal=encoded.slice();
+new DataView(badTotal.buffer).setUint32(44,encoded.byteLength-1,true);
+throws(()=>Binary.inspect(badTotal),/byte count/i,"wrong total size must be rejected");
+
+const badRange=encoded.slice();
+new DataView(badRange.buffer).setUint32(64,0xfffffff8,true);
+throws(()=>Binary.inspect(badRange),/exceeds file length|section offset/i,"out-of-file section must be rejected");
+
+const badLength=encoded.slice();
+new DataView(badLength.buffer).setUint32(72,new DataView(badLength.buffer).getUint32(72,true)+4,true);
+throws(()=>Binary.inspect(badLength),/byte length mismatch/i,"wrong section size must be rejected");
+
+const overlapping=encoded.slice();
+const overlappingView=new DataView(overlapping.buffer);
+const firstOffset=overlappingView.getUint32(64,true);
+overlappingView.setUint32(80,firstOffset,true);
+overlappingView.setUint32(84,0,true);
+throws(()=>Binary.inspect(overlapping),/overlap/i,"overlapping sections must be rejected");
+
+const reserved=encoded.slice();
+reserved[319]=1;
+throws(()=>Binary.inspect(reserved),/reserved/i,"non-zero reserved header byte must be rejected");
+
+// The header can be valid while section content is corrupt; decode validates indices.
+const badTarget=encoded.slice();
+const targetDescriptor=inspected.descriptors.find(x=>x.name==="edgeTarget");
+new DataView(badTarget.buffer).setUint32(targetDescriptor.offset,0xffffffff,true);
+throws(()=>Binary.decode(badTarget),/edge target/i,"out-of-range decoded node index must be rejected");
+
+console.log("PASS: NAVICSR1 header/section alignment/length checks, endian-safe decode path, route round-trip and corruption rejection");
