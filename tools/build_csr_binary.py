@@ -318,6 +318,11 @@ def build_csr_binary(input_path: Path, output_path: Path, *, expected_nodes=None
                         1 if match.group(5).endswith(b"u_turn") else 0,
                     ))
                 if turn_tokens != turn_count:
+                    if strict_restrictions:
+                        raise ValueError(
+                            "strict restriction mode rejected unparsed turn restriction records: "
+                            f"{turn_tokens - turn_count} records do not match the supported via-node schema"
+                        )
                     raise ValueError(f"unparsed turn restriction records: {turn_tokens - turn_count}")
                 if turn_object_count != turn_count and strict_restrictions:
                     raise ValueError(
