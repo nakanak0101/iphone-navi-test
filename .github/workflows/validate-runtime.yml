@@ -143,6 +143,13 @@ jobs:
           python tests/test_csr_memory_estimate.py
           python tools/estimate_csr_bytes.py --nodes 1941701 --edges 4166791 --restricted-nodes 587 --restrictions 587
 
+      - name: Test NAVICSR1 binary builder and loader
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_csr_binary_builder.py
+          node tests/csr-binary-loader.test.js
+
       - name: Test experimental CSR typed-array graph (not production enabled)
         shell: bash
         run: |
