@@ -50,6 +50,12 @@ for(const section of inspected.descriptors) {
 }
 
 const decoded=Binary.decode(encoded);
+assert.equal(decoded.lonE7.buffer,encoded.buffer,
+  "aligned little-endian sections should be zero-copy views over the original binary buffer");
+assert.equal(decoded.latE7.buffer,encoded.buffer);
+assert.equal(decoded.edgeTarget.buffer,encoded.buffer);
+assert.equal(decoded.edgeSpeedKmh.buffer,encoded.buffer);
+assert.equal(decoded.lonE7.byteOffset,inspected.descriptors.find(x=>x.name==="longitudeE7").offset);
 assert.equal(decoded.nodeCount,original.nodeCount);
 assert.equal(decoded.edgeCount,original.edgeCount);
 assert.equal(decoded.restrictionCount,original.restrictionCount);
@@ -84,7 +90,10 @@ assert.deepEqual(restoreOriginalPath(avoidAfter.path),avoidBefore.path);
 const prefixed=new Uint8Array(encoded.byteLength+13);
 prefixed.set(encoded,13);
 const subview=prefixed.subarray(13);
-assert.deepEqual(Binary.decode(subview).edgeTarget,decoded.edgeTarget);
+const copiedSubview=Binary.decode(subview);
+assert.deepEqual(copiedSubview.edgeTarget,decoded.edgeTarget);
+assert.notEqual(copiedSubview.lonE7.buffer,prefixed.buffer,
+  "unaligned subview must use the defensive copy path");
 
 // Corrupt magic/version/total size/section range/section size/overlap/reserved bytes.
 const badMagic=encoded.slice();
