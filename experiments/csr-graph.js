@@ -375,12 +375,10 @@
     const parentState = new Int32Array(stateCount);
     parentState.fill(-1);
     const heap = new TypedMinHeap();
-    const maxSpeed = Math.max(5, graph.maxSpeedKmh || 5);
-    const scale = Math.max(0, Math.min(1, graph.heuristicScale ?? 1));
-    const heuristic = node => {
-      const distance = haversineKm(graph, node, goal) * scale;
-      return mode === "shortest" ? distance : distance / maxSpeed * 60;
-    };
+    // Use a zero heuristic until the lower-bound proof survives the full
+    // differential corpus. This keeps the typed-state search optimal (Dijkstra
+    // ordering) while still measuring the typed-array state/heap representation.
+    const heuristic = () => 0;
 
     gScore[startState] = 0;
     heap.push(startState, heuristic(start));
