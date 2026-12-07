@@ -143,6 +143,14 @@ jobs:
           python tests/test_csr_memory_estimate.py
           python tools/estimate_csr_bytes.py --nodes 1941701 --edges 4166791 --restricted-nodes 353 --restrictions 575
 
+      - name: Record CSR resident-array and route-workspace estimates
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_csr_memory_estimate.py
+          python tools/estimate_csr_bytes.py --nodes 1941701 --edges 4166791 --restricted-nodes 353 --restrictions 575
+          python tools/estimate_csr_bytes.py --nodes 1941701 --edges 4166791 --restricted-nodes 353 --restrictions 575 --heap-entry-capacity 1048576 --other-resident-bytes 67108864
+
       - name: Test NAVICSR1 binary builder and loader
         shell: bash
         run: |
