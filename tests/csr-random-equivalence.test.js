@@ -102,18 +102,27 @@ for (let c = 0; c < 20; c++) {
         const options = { avoidTolls };
         const expected = CSR.findPath(graph, start, goal, mode, options);
         const actual = CSR.findPathTypedDijkstra(graph, start, goal, mode, options);
+        const astar = CSR.findPathTypedAStar(graph, start, goal, mode, options);
         assert.equal(actual === null, expected === null,
-          "reachability differs in " + raw.region);
+          "typed Dijkstra reachability differs in " + raw.region);
+        assert.equal(astar === null, expected === null,
+          "typed A* reachability differs in " + raw.region);
         if (expected) {
           assert(Math.abs(actual.cost - expected.cost) <= 1e-7,
-            "cost differs in " + raw.region + " " + mode + " avoidTolls=" + avoidTolls);
+            "Dijkstra cost differs in " + raw.region + " " + mode + " avoidTolls=" + avoidTolls);
+          assert(Math.abs(astar.cost - expected.cost) <= 1e-7,
+            "A* cost differs in " + raw.region + " " + mode + " avoidTolls=" + avoidTolls);
           assert.equal(actual.path[0], start);
           assert.equal(actual.path.at(-1), goal);
+          assert.equal(astar.path[0], start);
+          assert.equal(astar.path.at(-1), goal);
         }
+        assert(CSR.testTypedHeuristicConsistency(graph, goal, mode),
+          "A* heuristic must be consistent on every directed edge in " + raw.region);
         comparisons++;
       }
     }
   }
 }
-console.log("PASS: typed-state Dijkstra matches Map/Set Dijkstra on " + comparisons +
-  " deterministic random route queries across 20 directed graphs");
+console.log("PASS: typed-state Dijkstra and admissible A* match Map/Set Dijkstra on " + comparisons +
+  " deterministic random route queries across 20 directed graphs; heuristic consistency verified");
