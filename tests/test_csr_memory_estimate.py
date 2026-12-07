@@ -33,9 +33,9 @@ class CsrMemoryEstimateTests(unittest.TestCase):
             extra_resident_bytes=200_000_000,
         )
         self.assertEqual(result["search_workspace_estimate"],
-                         50001504 + 50001504)
+                         50_001_504 + 50_001_504)
         self.assertEqual(result["peak_scenario_estimate"],
-                         98_311_232 + 50_001_504+ (4_166_792 * 12)
+                         98_311_232 + 50_001_504 + (4_166_792 * 12)
                          + 98_311_232 + 200_000_000)
 
     def test_zero_graph(self):
