@@ -490,6 +490,10 @@
       : 0;
   }
 
+  function prepareTypedHeuristicBounds(graph) {
+    return getTypedHeuristicBounds(graph);
+  }
+
   function testTypedHeuristicConsistency(graph, goalId, mode) {
     if (mode !== "fastest" && mode !== "shortest") throw new TypeError("mode must be fastest or shortest");
     const goal = graph.nodeIndex.get(String(goalId));
@@ -628,5 +632,5 @@
     return lo < graph.restrictionNodeIds.length && graph.restrictionNodeIds[lo] === node ? lo : -1;
   }
 
-  return { create, findPath, findPathTypedDijkstra, findPathTypedAStar, testTypedHeuristicConsistency, testHeapInvariant, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL };
+  return { create, findPath, findPathTypedDijkstra, findPathTypedAStar, prepareTypedHeuristicBounds, testTypedHeuristicConsistency, testHeapInvariant, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL };
 });
