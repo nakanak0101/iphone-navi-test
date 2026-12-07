@@ -423,7 +423,7 @@
       edgePath.push(state);
       state = parentState[state];
     }
-    if (state !== startState) throw new Error("CSR A* parent chain is corrupt");
+    if (state !== startState) throw new Error("Typed-state Dijkstra parent chain is corrupt");
     edgePath.reverse();
     const path = [startId];
     for (const edge of edgePath) path.push(graph.nodeIds[graph.edgeTarget[edge]]);
