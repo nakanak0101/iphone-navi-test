@@ -79,7 +79,9 @@
     }
     if (graph.lonE7.length !== n || graph.latE7.length !== n) throw new Error("Coordinate array length mismatch");
     if (graph.offsets.length !== n + 1) throw new Error("Node offset array length mismatch");
-    if (graph.edgeTarget.length !== e || graph.edgeLengthKm.length !== e ||
+    const hasKmLengths = graph.edgeLengthKm && graph.edgeLengthKm.length === e;
+    const hasMmLengths = graph.edgeLengthMm && graph.edgeLengthMm.length === e;
+    if (graph.edgeTarget.length !== e || (!hasKmLengths && !hasMmLengths) ||
         graph.edgeSpeedKmh.length !== e || graph.edgeFlags.length !== e ||
         graph.edgeWay.length !== e) {
       throw new Error("Edge array length mismatch");
@@ -92,13 +94,24 @@
       throw new Error("Restriction array length mismatch");
     }
 
-    const edgeLengthMm = new Uint32Array(e);
-    for (let i = 0; i < e; i++) {
-      const mm = Math.round(Number(graph.edgeLengthKm[i]) * 1000000);
-      if (!Number.isSafeInteger(mm) || mm <= 0 || mm > 0xffffffff) {
-        throw new RangeError("Edge length cannot be encoded as uint32 millimetres at index " + i);
+    let edgeLengthMm;
+    if (hasMmLengths) {
+      if (!(graph.edgeLengthMm instanceof Uint32Array)) {
+        throw new TypeError("Binary-backed edgeLengthMm must be a Uint32Array");
       }
-      edgeLengthMm[i] = mm;
+      edgeLengthMm = graph.edgeLengthMm;
+      for (let i = 0; i < e; i++) {
+        if (edgeLengthMm[i] === 0) throw new Error("Edge length cannot be zero at index " + i);
+      }
+    } else {
+      edgeLengthMm = new Uint32Array(e);
+      for (let i = 0; i < e; i++) {
+        const mm = Math.round(Number(graph.edgeLengthKm[i]) * 1000000);
+        if (!Number.isSafeInteger(mm) || mm <= 0 || mm > 0xffffffff) {
+          throw new RangeError("Edge length cannot be encoded as uint32 millimetres at index " + i);
+        }
+        edgeLengthMm[i] = mm;
+      }
     }
 
     const wayCount = graph.wayIds?.length;
@@ -331,9 +344,6 @@
     const restrictionKind = readArray(view, d.restrictionKind, Uint8Array, "getUint8", 1);
     const restrictionUTurn = readArray(view, d.restrictionUTurn, Uint8Array, "getUint8", 1);
 
-    const edgeLengthKm = new Float32Array(edgeLengthMm.length);
-    for (let i = 0; i < edgeLengthMm.length; i++) edgeLengthKm[i] = edgeLengthMm[i] / 1000000;
-
     const { nodeCount, edgeCount, restrictedNodeCount, restrictionCount, wayCount } = header.counts;
     const nodeIds = Array.from({length:nodeCount},(_,i)=>String(i));
     const wayIds = Array.from({length:wayCount},(_,i)=>String(i));
@@ -381,7 +391,7 @@
       restrictionKind,restrictionUTurn
     ].reduce((sum,array)=>sum+array.byteLength,0);
     return {
-      nodeIds,nodeIndex,wayIds,lonE7,latE7,offsets,edgeTarget,edgeLengthKm,
+      nodeIds,nodeIndex,wayIds,lonE7,latE7,offsets,edgeTarget,edgeLengthMm,
       edgeSpeedKmh,edgeFlags,edgeWay,restrictionNodeIds,restrictionOffsets,
       restrictionFromWay,restrictionToWay,restrictionKind,restrictionUTurn,
       nodeCount,edgeCount,restrictionCount,byteLength
