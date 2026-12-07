@@ -66,17 +66,25 @@ const raw = {
 const graph=CSR.create(raw);
 const csrPath=CSR.findPath(graph,"A","E","fastest");
 const typedPath=CSR.findPathTypedDijkstra(graph,"A","E","fastest");
-assert(csrPath && typedPath);
+const astarPath=CSR.findPathTypedAStar(graph,"A","E","fastest");
+assert(csrPath && typedPath && astarPath);
 assert.deepEqual(csrPath.path,["A","D","C","E"]);
 assert.deepEqual(typedPath.path,csrPath.path);
+assert.deepEqual(astarPath.path,csrPath.path);
 assert.deepEqual(csrPath.path,objectRoute(raw,"A","E"));
 assert(Math.abs(typedPath.cost-csrPath.cost)<1e-6);
+assert(Math.abs(astarPath.cost-csrPath.cost)<1e-6);
 assert(typedPath.searchWorkspaceBytes>0);
+assert(astarPath.searchWorkspaceBytes>0);
+assert(CSR.testTypedHeuristicConsistency(graph,"E","fastest"));
+assert(CSR.testTypedHeuristicConsistency(graph,"E","shortest"));
 const noToll=CSR.findPath(graph,"A","E","fastest",{avoidTolls:true});
 const typedNoToll=CSR.findPathTypedDijkstra(graph,"A","E","fastest",{avoidTolls:true});
-assert(noToll && typedNoToll);
+const astarNoToll=CSR.findPathTypedAStar(graph,"A","E","fastest",{avoidTolls:true});
+assert(noToll && typedNoToll && astarNoToll);
 assert.deepEqual(noToll.path,["A","D","C","E"]);
 assert.deepEqual(typedNoToll.path,noToll.path);
+assert.deepEqual(astarNoToll.path,noToll.path);
 assert.equal(CSR.findPath(graph,"A","Z","fastest"),null);
 
 // Concurrent only_* relations from one incoming way preserve union-of-allowed-exits semantics.
@@ -101,6 +109,9 @@ assert(CSR.findPath(onlyGraph,"A","B","fastest"));
 assert(CSR.findPath(onlyGraph,"A","C","fastest"));
 assert(CSR.findPathTypedDijkstra(onlyGraph,"A","B","fastest"));
 assert(CSR.findPathTypedDijkstra(onlyGraph,"A","C","fastest"));
+assert(CSR.findPathTypedAStar(onlyGraph,"A","B","fastest"));
+assert(CSR.findPathTypedAStar(onlyGraph,"A","C","fastest"));
+assert(CSR.testTypedHeuristicConsistency(onlyGraph,"B","fastest"));
 
 // Directionality is preserved: no reverse edge is invented.
 assert.equal(CSR.findPath(graph,"E","A","fastest"),null);
@@ -144,6 +155,8 @@ const prohibitedGraph=CSR.create(prohibitedUTurn);
 assert.equal(CSR.findPath(prohibitedGraph,"P","C","fastest"),null);
 assert.equal(CSR.findPathTypedDijkstra(prohibitedGraph,"P","C","fastest"),null,
   "typed-state search must prohibit a same-way U-turn using the actual previous node");
+assert.equal(CSR.findPathTypedAStar(prohibitedGraph,"P","C","fastest"),null,
+  "typed-state A* must prohibit a same-way U-turn using the actual previous node");
 
 const requiredUTurn = {
   ...uTurnBase,
@@ -156,13 +169,19 @@ const requiredReference=CSR.findPath(requiredGraph,"P","C","fastest");
 const requiredTyped=CSR.findPathTypedDijkstra(requiredGraph,"P","C","fastest");
 assert(requiredReference && requiredTyped,
   "only_u_turn should allow the reverse edge when that is the only legal exit");
+const requiredAStar=CSR.findPathTypedAStar(requiredGraph,"P","C","fastest");
+assert(requiredAStar);
 assert.deepEqual(requiredTyped.path,requiredReference.path);
+assert.deepEqual(requiredAStar.path,requiredReference.path);
 assert.deepEqual(requiredTyped.path,["P","A","B","A","C"]);
 
 const sameNode=CSR.findPathTypedDijkstra(graph,"A","A","fastest");
-assert(sameNode);
+const sameNodeAStar=CSR.findPathTypedAStar(graph,"A","A","fastest");
+assert(sameNode && sameNodeAStar);
 assert.deepEqual(sameNode.path,["A"]);
+assert.deepEqual(sameNodeAStar.path,["A"]);
 assert.equal(sameNode.cost,0);
+assert.equal(sameNodeAStar.cost,0);
 
 // Preserve fractional speed values found in the real Chiba edge sample.
 const fractionalGraph=CSR.create({
@@ -174,8 +193,11 @@ assert(fractionalGraph.edgeSpeedKmh instanceof Float32Array);
 assert.equal(fractionalGraph.edgeSpeedKmh[0],Math.fround(48.2802));
 assert.notEqual(fractionalGraph.edgeSpeedKmh[0],48);
 const fractionalPath=CSR.findPathTypedDijkstra(fractionalGraph,"S","T","fastest");
-assert(fractionalPath);
+const fractionalAStar=CSR.findPathTypedAStar(fractionalGraph,"S","T","fastest");
+assert(fractionalPath && fractionalAStar);
 assert(Math.abs(fractionalPath.cost-(60/Math.fround(48.2802)))<1e-7,
+  "fractional maxspeed must remain part of the fastest-route cost");
+assert(Math.abs(fractionalAStar.cost-fractionalPath.cost)<1e-7,
   "fractional maxspeed must remain part of the fastest-route cost");
 
 console.log("PASS: CSR typed-array Dijkstra matches reference costs and preserves directed connectivity, via-node restrictions and toll avoidance");
