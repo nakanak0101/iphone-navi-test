@@ -8,6 +8,8 @@
   const FLAG_TOLL = 1;
   const FLAG_BRIDGE = 2;
   const FLAG_TUNNEL = 4;
+  // Maximum pairwise geodesic uncertainty caused by rounding both coordinates to E7.
+  const E7_DISTANCE_ERROR_KM = 0.00002;
 
   function create(raw) {
     if (!raw || !raw.nodes || !Array.isArray(raw.edges)) {
@@ -458,11 +460,14 @@
       for (let edge = graph.offsets[from]; edge < graph.offsets[from + 1]; edge++) {
         const to = graph.edgeTarget[edge];
         const geoKm = distanceKmE7(graph, from, to);
+        const geoKmUpper = geoKm + E7_DISTANCE_ERROR_KM;
         const roadKm = graph.edgeLengthKm[edge];
-        if (!(geoKm > 0) || !(roadKm > 0)) continue;
-        minLengthRatio = Math.min(minLengthRatio, roadKm / geoKm);
+        if (!(geoKmUpper > 0) || !(roadKm > 0)) continue;
+        // Edge length is compiled from source coordinates while CSR stores rounded E7
+        // coordinates. Use an upper bound on geodesic edge length here.
+        minLengthRatio = Math.min(minLengthRatio, roadKm / geoKmUpper);
         const speed = Math.max(5, Number(graph.edgeSpeedKmh[edge]) || 25);
-        maxEffectiveSpeedKmh = Math.max(maxEffectiveSpeedKmh, geoKm * speed / roadKm);
+        maxEffectiveSpeedKmh = Math.max(maxEffectiveSpeedKmh, geoKmUpper * speed / roadKm);
       }
     }
     const bounds = {
@@ -476,9 +481,12 @@
   function typedHeuristic(graph, from, goal, mode, bounds) {
     const geoKm = distanceKmE7(graph, from, goal);
     if (!Number.isFinite(geoKm)) return 0;
-    if (mode === "shortest") return geoKm * bounds.minLengthRatio;
+    // E7 rounding makes the measured direct distance uncertain. Use a lower
+    // bound for the current-node-to-goal distance so the heuristic stays admissible.
+    const geoKmLower = Math.max(0, geoKm - E7_DISTANCE_ERROR_KM);
+    if (mode === "shortest") return geoKmLower * bounds.minLengthRatio;
     return Number.isFinite(bounds.maxEffectiveSpeedKmh)
-      ? geoKm / bounds.maxEffectiveSpeedKmh * 60
+      ? geoKmLower / bounds.maxEffectiveSpeedKmh * 60
       : 0;
   }
 
