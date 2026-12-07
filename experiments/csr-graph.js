@@ -452,7 +452,7 @@
     ["offsets", Uint32Array, count => count.nodeCount + 1],
     ["edgeTarget", Uint32Array, count => count.edgeCount],
     ["edgeLengthKm", Float32Array, count => count.edgeCount],
-    ["edgeSpeedKmh", Uint8Array, count => count.edgeCount],
+    ["edgeSpeedKmh", Float32Array, count => count.edgeCount],
     ["edgeFlags", Uint16Array, count => count.edgeCount],
     ["edgeWay", Uint32Array, count => count.edgeCount],
     ["restrictionNodeIds", Uint32Array, count => count.restrictedNodeCount],
@@ -561,8 +561,8 @@
       if (!Number.isFinite(graph.edgeLengthKm[i]) || graph.edgeLengthKm[i] <= 0) {
         throw new Error("CSR edge length is not finite and positive");
       }
-      if (graph.edgeSpeedKmh[i] < 5 || graph.edgeSpeedKmh[i] > 255) {
-        throw new Error("CSR edge speed is outside supported range");
+      if (!Number.isFinite(graph.edgeSpeedKmh[i]) || graph.edgeSpeedKmh[i] <= 0) {
+        throw new Error("CSR edge speed is not finite and positive");
       }
       if (graph.edgeWay[i] >= graph.wayCount) throw new Error("CSR edge way index is outside way range");
     }
