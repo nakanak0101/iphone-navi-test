@@ -80,3 +80,12 @@ Safe work that can proceed independently of a fresh Chiba PBF:
 - Retain the V1.6.1 production JSON router as authoritative. NAVICSR1 and chunked-graph experiments remain separate until complete routing semantics and device evidence exist.
 
 Production map/UI integration, real IndexedDB schema migration, GPX browser parsing and iOS permission handling are blocked on source inspection and real-browser validation. Do not modify app startup, router, map camera or geolocation lifecycle merely from simulation contracts.
+
+## 8. Isolated lifecycle and startup timing primitives (2026-12-07)
+
+The experimental module `experiments/navigation-lifecycle.js` is intentionally not imported by the PWA. It provides:
+- a small recording lifecycle state machine with explicit interruption reasons and a new segment boundary on pause/interruption;
+- optional browser event binding for `pagehide` and `visibilitychange`, which marks a discontinuity rather than claiming background recording;
+- stage timing marks and duration calculations; any `performance.memory` reading is explicitly labeled JavaScript heap only, not total iOS WebKit process memory.
+
+Contract coverage is run in CI through `tests/navigation-lifecycle-contracts.test.js`. These are deterministic unit tests only. They do not prove iOS event delivery, background GPS continuity, persistent storage or real map-controller behavior. The feature remains disabled in the production PWA pending source integration and actual iPhone testing.
