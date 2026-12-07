@@ -500,11 +500,19 @@
     const expectedHeaderMin = 68 + BINARY_SECTION_SPECS.length * 16;
 
     if (counts.sectionCount !== BINARY_SECTION_SPECS.length) throw new Error("Unexpected CSR section count");
-    if (headerBytes < expectedHeaderMin || headerBytes % 8 !== 0 || headerBytes > bytes.byteLength) {
+    // v1 has one exact header layout; accepting larger headers would silently
+    // skip unknown fields while still interpreting the payload as v1.
+    if (headerBytes !== 296 || headerBytes !== expectedHeaderMin || headerBytes % 8 !== 0 ||
+        headerBytes > bytes.byteLength) {
       throw new Error("Invalid CSR header size");
     }
     if (flags !== 0 || reserved !== 0) throw new Error("Unknown CSR header flags or reserved bits");
     if (totalBytes !== bytes.byteLength) throw new Error("CSR declared file size does not match input size");
+    if (counts.nodeCount > 0x7fffffff || counts.edgeCount > 0x7fffffff ||
+        counts.restrictedNodeCount > counts.nodeCount || counts.restrictionCount > counts.edgeCount * 2 ||
+        counts.wayCount < 1 || counts.restrictedNodeCount > counts.restrictionCount) {
+      throw new Error("CSR header counts are inconsistent or exceed supported limits");
+    }
     if (coordinateScale !== 10000000 || lengthUnit !== 1 || checksumAlgorithm !== 1) {
       throw new Error("Unsupported CSR coordinate, length or checksum encoding");
     }
@@ -545,18 +553,55 @@
       previousEnd = sectionOffset + sectionBytes;
       arrayBytes += sectionBytes;
     }
+    // The last descriptor must account for the complete file; otherwise a
+    // truncated or appended payload could pass the individual range checks.
+    if (previousEnd !== totalBytes) throw new Error("CSR sections do not cover the declared file size");
     graph.byteLength = arrayBytes;
+    validateBinaryGraph(graph);
     return graph;
   }
 
   function validateBinaryGraph(graph) {
-    if (!graph || !graph.offsets || !graph.edgeTarget) throw new TypeError("Invalid loaded CSR graph");
+    if (!graph || !graph.offsets || !graph.edgeTarget ||
+        !graph.lonE7 || !graph.latE7 || !graph.edgeLengthKm || !graph.edgeSpeedKmh ||
+        !graph.edgeFlags || !graph.edgeWay || !graph.restrictionNodeIds ||
+        !graph.restrictionOffsets || !graph.restrictionFromWay || !graph.restrictionToWay ||
+        !graph.restrictionKind || !graph.restrictionUTurn) {
+      throw new TypeError("Invalid loaded CSR graph");
+    }
+    const typedChecks = [
+      [graph.lonE7, Int32Array, graph.nodeCount],
+      [graph.latE7, Int32Array, graph.nodeCount],
+      [graph.offsets, Uint32Array, graph.nodeCount + 1],
+      [graph.edgeTarget, Uint32Array, graph.edgeCount],
+      [graph.edgeLengthKm, Float32Array, graph.edgeCount],
+      [graph.edgeSpeedKmh, Float32Array, graph.edgeCount],
+      [graph.edgeFlags, Uint16Array, graph.edgeCount],
+      [graph.edgeWay, Uint32Array, graph.edgeCount],
+      [graph.restrictionNodeIds, Uint32Array, graph.restrictedNodeCount],
+      [graph.restrictionOffsets, Uint32Array, graph.restrictedNodeCount + 1],
+      [graph.restrictionFromWay, Uint32Array, graph.restrictionCount],
+      [graph.restrictionToWay, Uint32Array, graph.restrictionCount],
+      [graph.restrictionKind, Uint8Array, graph.restrictionCount],
+      [graph.restrictionUTurn, Uint8Array, graph.restrictionCount]
+    ];
+    for (const [array, Constructor, expectedLength] of typedChecks) {
+      if (!(array instanceof Constructor) || array.length !== expectedLength) {
+        throw new Error("CSR array type or length mismatch");
+      }
+    }
     if (graph.offsets.length !== graph.nodeCount + 1 || graph.offsets[0] !== 0 ||
         graph.offsets[graph.nodeCount] !== graph.edgeCount) {
       throw new Error("CSR node edge offsets have invalid endpoints");
     }
     for (let i = 1; i < graph.offsets.length; i++) {
-      if (graph.offsets[i] < graph.offsets[i - 1]) throw new Error("CSR node offsets are not monotonic");
+      if (graph.offsets[i] < graph.offsets[i - 1] ||
+          graph.offsets[i] > graph.edgeCount) throw new Error("CSR node offsets are not monotonic or exceed edge count");
+    }
+    for (let i = 0; i < graph.nodeCount; i++) {
+      if (Math.abs(graph.lonE7[i]) > 1800000000 || Math.abs(graph.latE7[i]) > 900000000) {
+        throw new Error("CSR node coordinate is outside geographic range");
+      }
     }
     for (let i = 0; i < graph.edgeCount; i++) {
       if (graph.edgeTarget[i] >= graph.nodeCount) throw new Error("CSR edge target is outside node range");
@@ -574,8 +619,9 @@
       throw new Error("CSR restriction offsets have invalid endpoints");
     }
     for (let i = 1; i < graph.restrictionOffsets.length; i++) {
-      if (graph.restrictionOffsets[i] < graph.restrictionOffsets[i - 1]) {
-        throw new Error("CSR restriction offsets are not monotonic");
+      if (graph.restrictionOffsets[i] < graph.restrictionOffsets[i - 1] ||
+          graph.restrictionOffsets[i] > graph.restrictionCount) {
+        throw new Error("CSR restriction offsets are not monotonic or exceed restriction count");
       }
     }
     for (let i = 0; i < graph.restrictedNodeCount; i++) {
@@ -585,7 +631,9 @@
       }
     }
     for (let i = 0; i < graph.restrictionCount; i++) {
-      if (graph.restrictionFromWay[i] >= graph.wayCount ||
+      if (graph.restrictionFromWay[i] === 0 ||
+          graph.restrictionToWay[i] === 0 ||
+          graph.restrictionFromWay[i] >= graph.wayCount ||
           graph.restrictionToWay[i] >= graph.wayCount ||
           graph.restrictionKind[i] > 1 || graph.restrictionUTurn[i] > 1) {
         throw new Error("CSR turn restriction row is invalid");
