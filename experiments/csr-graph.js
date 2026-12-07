@@ -519,7 +519,11 @@
     if (counts.sectionCount !== BINARY_SECTION_SPECS.length) throw new Error("Unexpected CSR section count");
     // v1 has one exact header layout; accepting larger headers would silently
     // skip unknown fields while still interpreting the payload as v1.
-    if (headerBytes !== 296 || headerBytes !== expectedHeaderMin || headerBytes % 8 !== 0 ||
+    // The descriptor table ends at byte 292; v1 rounds the fixed header
+    // up to the next 8-byte boundary, yielding 296 bytes. Padding is part of
+    // the on-disk format and must not be mistaken for an unknown extension.
+    const expectedHeaderBytes = (expectedHeaderMin + 7) & ~7;
+    if (headerBytes !== expectedHeaderBytes || headerBytes % 8 !== 0 ||
         headerBytes > bytes.byteLength) {
       throw new Error("Invalid CSR header size");
     }
