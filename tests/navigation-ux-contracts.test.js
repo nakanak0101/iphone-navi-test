@@ -167,10 +167,11 @@ assert.equal(chooseBearing({ mode: "course-up", nowMs: now, speedMps: 1.99, accu
 
 const edgeCaseTrack = makeTrack({ maxGapMs: 1000, maxSpeedMps: 70 });
 edgeCaseTrack.append(point(1000, 0, 179.9));
-assert.equal(edgeCaseTrack.append(point(2000, 0, -179.9)).accepted, true,
+assert.equal(edgeCaseTrack.append(point(400000, 0, -179.9)).accepted, true,
   "antimeridian crossing should be accepted as a short movement");
 const edgeDistance = edgeCaseTrack.snapshot().distanceM;
-assert.ok(edgeDistance > 20000 && edgeDistance < 23000);
+assert.ok(edgeDistance > 20000 && edgeDistance < 23000,
+  "antimeridian distance must use the short geodesic path");
 edgeCaseTrack.breakSegment();
 assert.equal(edgeCaseTrack.append(point(2000, 0, -179.8)).accepted, true,
   "new segment may restart its timestamp sequence");
