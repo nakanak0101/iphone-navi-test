@@ -141,7 +141,7 @@ jobs:
         run: |
           set -euo pipefail
           python tests/test_csr_memory_estimate.py
-          python tools/estimate_csr_bytes.py --nodes 1941701 --edges 4166791 --restricted-nodes 587 --restrictions 587
+          python tools/estimate_csr_bytes.py --nodes 1941701 --edges 4166791 --restricted-nodes 353 --restrictions 575
 
       - name: Test NAVICSR1 binary builder and loader
         shell: bash

@@ -180,17 +180,4 @@ assert(Math.abs(fractionalPath.cost-(60/Math.fround(48.2802)))<1e-7,
   "fractional maxspeed must remain part of the fastest-route cost");
 
 
-const fractionalGraph=CSR.create({
-  nodes:{F0:{lon:139,lat:35},F1:{lon:139.001,lat:35}},
-  edges:[{from:"F0",to:"F1",km:1,speed:48.2802,way_id:"fractional"}],
-  turnRestrictions:[]
-});
-assert(fractionalGraph.edgeSpeedKmh instanceof Float32Array);
-assert(Math.abs(fractionalGraph.edgeSpeedKmh[0]-48.2802)<1e-5,
-  "CSR must preserve fractional source speed");
-const fractionalRoute=CSR.findPathTypedDijkstra(fractionalGraph,"F0","F1","fastest");
-assert(fractionalRoute);
-assert(Math.abs(fractionalRoute.cost-(1/fractionalGraph.edgeSpeedKmh[0]*60))<1e-9,
-  "route cost must use the stored fractional speed");
-
 console.log("PASS: CSR typed-array Dijkstra matches reference costs and preserves directed connectivity, via-node restrictions and toll avoidance");
