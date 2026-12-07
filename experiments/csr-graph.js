@@ -125,6 +125,7 @@
       nodeIds,
       nodeIndex,
       wayIds,
+      wayCount: wayIds.length,
       lonE7,
       latE7,
       offsets,
@@ -213,6 +214,18 @@
     get size() { return this.values.length; }
   }
 
+  function resolveNodeIndex(graph, id) {
+    if (graph.nodeIndex && typeof graph.nodeIndex.get === "function") {
+      return graph.nodeIndex.get(String(id));
+    }
+    if (Number.isInteger(id) && id >= 0 && id < graph.nodeCount) return id;
+    return undefined;
+  }
+
+  function nodeIdForOutput(graph, nodeIndex) {
+    return Array.isArray(graph.nodeIds) ? graph.nodeIds[nodeIndex] : nodeIndex;
+  }
+
   function edgeLengthKmAt(graph, edgeIndex) {
     if (graph.edgeLengthKm) return graph.edgeLengthKm[edgeIndex];
     if (graph.edgeLengthMm) return graph.edgeLengthMm[edgeIndex] / 1000000;
@@ -220,8 +233,8 @@
   }
 
   function findPath(graph, startId, goalId, mode = "fastest", options = {}) {
-    const start = graph.nodeIndex.get(String(startId));
-    const goal = graph.nodeIndex.get(String(goalId));
+    const start = resolveNodeIndex(graph,startId);
+    const goal = resolveNodeIndex(graph,goalId);
     if (start === undefined || goal === undefined) return null;
     const keyOf = (node, way, from) => node + "|" + way + "|" + from;
     const open = new MinHeap();
@@ -261,13 +274,13 @@
     }
 
     if (!goalKey) return null;
-    const path = [goalId], edgePath = [];
+    const path = [nodeIdForOutput(graph,goal)], edgePath = [];
     let key = goalKey;
     while (came.has(key)) {
       const step = came.get(key);
       edgePath.unshift(step.edge);
       const previous = state.get(step.previous);
-      path.unshift(graph.nodeIds[previous.node]);
+      path.unshift(nodeIdForOutput(graph,previous.node));
       key = step.previous;
     }
     const km = edgePath.reduce((sum, edge) => sum + edgeLengthKmAt(graph,edge), 0);
@@ -429,8 +442,8 @@
     }
     if (state !== startState) throw new Error("Typed-state Dijkstra parent chain is corrupt");
     edgePath.reverse();
-    const path = [startId];
-    for (const edge of edgePath) path.push(graph.nodeIds[graph.edgeTarget[edge]]);
+    const path = [nodeIdForOutput(graph,start)];
+    for (const edge of edgePath) path.push(nodeIdForOutput(graph,graph.edgeTarget[edge]));
     const km = edgePath.reduce((sum, edge) => sum + edgeLengthKmAt(graph,edge), 0);
     const minutes = edgePath.reduce((sum, edge) =>
       sum + edgeLengthKmAt(graph,edge) / Math.max(5, graph.edgeSpeedKmh[edge]) * 60, 0);
