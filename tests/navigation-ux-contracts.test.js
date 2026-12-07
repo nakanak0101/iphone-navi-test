@@ -149,4 +149,36 @@ const jumpTrack = makeTrack({ maxSpeedMps: 70 });
 jumpTrack.append(point(1000, 35, 140));
 assert.equal(jumpTrack.append(point(2000, 36, 141)).reason, "implausible-jump");
 
+
+const assertHeadingRejects = (sample, opts = {}) => chooseBearing({
+  mode: "heading-up", nowMs: 50000, heading: sample, ...opts
+});
+assert.equal(assertHeadingRejects({ degrees: 10, timestampMs: 50001, accuracyDeg: 2 }), null,
+  "future-dated compass sample must be rejected");
+assert.equal(assertHeadingRejects({ degrees: 10, timestampMs: 49999, accuracyDeg: 46 }), null,
+  "poor compass accuracy must be rejected");
+assert.equal(assertHeadingRejects({ degrees: 10, timestampMs: 49999, accuracyDeg: 2 }, { maxAgeMs: 0 }), null);
+assert.equal(chooseBearing({ mode: "course-up", nowMs: now, speedMps: 2, accuracyM: 35,
+  course: { degrees: -1, timestampMs: now, accuracyDeg: 45 } }), 359,
+  "valid course boundary values should normalize");
+assert.equal(chooseBearing({ mode: "course-up", nowMs: now, speedMps: 1.99, accuracyM: 35,
+  course: { degrees: 180, timestampMs: now, accuracyDeg: 1 } }), null,
+  "speed below threshold must not rotate map");
+
+const edgeCaseTrack = makeTrack({ maxGapMs: 1000, maxSpeedMps: 70 });
+edgeCaseTrack.append(point(1000, 0, 179.9));
+assert.equal(edgeCaseTrack.append(point(2000, 0, -179.9)).accepted, true,
+  "antimeridian crossing should be accepted as a short movement");
+const edgeDistance = edgeCaseTrack.snapshot().distanceM;
+assert.ok(edgeDistance > 20000 && edgeDistance < 23000);
+edgeCaseTrack.breakSegment();
+assert.equal(edgeCaseTrack.append(point(2000, 0, -179.8)).accepted, true,
+  "new segment may restart its timestamp sequence");
+assert.equal(edgeCaseTrack.snapshot().segments.length, 2);
+
+const accuracyTrack = makeTrack();
+assert.equal(accuracyTrack.append(point(1000, 35, 140, 1000)).accepted, true,
+  "degraded accuracy stays observable rather than being silently discarded");
+assert.equal(accuracyTrack.snapshot().segments[0][0].accuracyM, 1000);
+
 console.log("navigation-ux-contracts: PASS");
