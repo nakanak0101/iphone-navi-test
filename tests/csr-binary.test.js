@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const CSR = require("./csr-graph.js");
+const CSR = require("../experiments/csr-graph.js");
 const Binary = require("../experiments/csr-binary.js");
 
 function throws(fn, pattern, message) {
