@@ -22,7 +22,8 @@ Last updated: 2026-12-07
 - CI success is not physical iPhone Safari validation.
 
 ## Chiba build artifact audit
-- Full PWA artifact ID: 16031748457; compressed ZIP size 187,955,987 bytes; 1,113 entries; ZIP CRC test passed.
+- Full PWA artifact ID: 16031748457; compressed ZIP size 187,955,987 bytes; 1,113 entries; total uncompressed entry bytes 194,422,870; ZIP CRC test passed.
+- The workflow touches a `.nojekyll` marker before uploading, but the downloaded Actions artifact does not contain that hidden file (the artifact upload step does not enable hidden-file inclusion). This does not affect the validation/download-only ZIP; if Pages hosting is ever authorized, explicitly include hidden files or add the marker after extraction.
 - CSR experiment artifact ID: 16032815211; ZIP size 39,739,901 bytes; contains a 98,337,367-byte NAVICSR1 binary and metadata; ZIP CRC test passed.
 - Diagnostics artifact ID: 16032535926; ZIP size 2,052 bytes; ZIP CRC test passed.
 - Chiba graph: 1,942,216 nodes; 4,167,881 directed edges; 90,552 POIs.
