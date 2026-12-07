@@ -400,7 +400,7 @@
       const state = heap.pop();
       const node = state === startState ? start : graph.edgeTarget[state];
       const expectedPriority = gScore[state] + heuristic(node);
-      if (heap.lastPriority !== expectedPriority) continue;
+      if (heap.lastPriority > expectedPriority + 1e-8) continue;
       if (node === goal) {
         goalState = state;
         break;
