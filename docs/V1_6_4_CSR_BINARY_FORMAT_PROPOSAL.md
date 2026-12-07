@@ -148,3 +148,8 @@ Run 47723283217 completed successfully with checks for:
 - malformed magic/version/total length/section ranges/sizes/overlaps/reserved bytes and out-of-range edge targets being rejected.
 
 This removes fixed-section copies from the normal aligned decode path. It does not make the whole loader production-ready: the compatibility decoder still builds a JS node-ID string array and Map plus a way-ID string array; those should be removed by making the production router and GPS matcher operate on dense numeric IDs. The encoder still materializes an output Uint8Array, and manifest SHA-256 verification must be wired to the package download/activation workflow. No real Chiba CSR archive has been generated from PBF yet, and no iPhone Safari test has been performed.
+## 13. Dense numeric IDs in the decoder
+
+The binary decoder no longer creates a JavaScript array of node-ID strings, a nodeIndex Map, or a way-ID string array. The decoded graph retains only the numeric wayCount and fixed-width sections. The experimental route APIs accept either the original string ID (when a normal in-memory graph has a Map) or a dense numeric node index (when a binary graph has no Map). Output paths are likewise strings for the legacy graph and numeric IDs for the binary graph.
+
+The round-trip test asserts these JS lookup structures are absent after decode, and compares both the reference Map/Set route algorithm and TypedArray route algorithm using dense numeric IDs. The external OSM ID-to-dense ID mapping is a build-time responsibility; POI/address/GPS snapping will need compact lookup files, not a re-created million-entry JavaScript Map.
