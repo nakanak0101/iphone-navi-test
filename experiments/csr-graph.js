@@ -482,10 +482,14 @@
     if (!(input instanceof ArrayBuffer) && !ArrayBuffer.isView(input)) {
       throw new TypeError("CSR binary input must be an ArrayBuffer or typed-array view");
     }
-    let bytes = input instanceof ArrayBuffer
+    // Typed-array views may start at a non-zero offset in a larger backing
+    // buffer. Align a copy of the *view bytes* rather than testing the backing
+    // buffer offset (which may be non-zero even when the view's own data is
+    // already safe to read through DataView).
+    const sourceBytes = input instanceof ArrayBuffer
       ? new Uint8Array(input)
       : new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
-    if (bytes.byteOffset % 8 !== 0) bytes = Uint8Array.from(bytes);
+    const bytes = Uint8Array.from(sourceBytes);
     if (bytes.byteLength < 296) throw new Error("CSR binary is shorter than the NAVICSR1 header");
 
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
