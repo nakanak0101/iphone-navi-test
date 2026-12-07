@@ -19,7 +19,7 @@ The spatial chunks are independent from the route graph. The CSR graph is region
 
 ## 3. Container header
 
-All integer/floating fields are little-endian. The header is fixed-size and aligned to 8 bytes. The first format revision should use a 128-byte header with:
+All integer/floating fields are little-endian. The header is fixed-size and aligned to 8 bytes. The first format revision should use a 320-byte header: 64 bytes of fixed fields, fourteen 16-byte section descriptors (224 bytes total), and 32 reserved bytes for forward-compatible extension. Each section descriptor contains a uint64 offset and uint64 byte length. The fixed fields are:
 - 8-byte magic NAVICSR1
 - uint16 major version, uint16 minor version
 - uint32 header size
@@ -31,11 +31,10 @@ All integer/floating fields are little-endian. The header is fixed-size and alig
 - uint32 road-name count
 - uint32 road-class count
 - uint64 total file bytes
-- uint64 offsets and uint64 byte lengths for each section
 - uint32 coordinate scale (10,000,000 for E7)
 - uint32 length unit (millimetres in v1)
 - uint32 checksum algorithm identifier
-- reserved bytes set to zero
+- 32 reserved bytes set to zero
 
 The loader must reject unknown major versions, out-of-file section ranges, overlapping sections, unaligned offsets, invalid counts and nonzero reserved fields.
 
