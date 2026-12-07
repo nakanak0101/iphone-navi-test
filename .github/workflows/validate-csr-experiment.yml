@@ -1,0 +1,59 @@
+name: CSR admissible A* experiment validation
+
+on:
+  push:
+    branches:
+      - experiment/csr-admissible-astar
+    paths:
+      - "experiments/csr-graph.js"
+      - "tests/csr-*.test.js"
+      - ".github/workflows/validate-csr-experiment.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: csr-admissible-astar-experiment
+  cancel-in-progress: true
+
+jobs:
+  csr-experiment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check experiments/csr-graph.js
+          node --check tests/csr-graph.test.js
+          node --check tests/csr-random-equivalence.test.js
+          node --check tests/csr-typed-dijkstra-grid.test.js
+
+      - name: Run CSR fixture and restriction regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/csr-graph.test.js
+
+      - name: Differential-test Dijkstra and A* on deterministic random graphs
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/csr-random-equivalence.test.js
+
+      - name: Benchmark admissible A* on deterministic grid
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/csr-typed-dijkstra-grid.test.js
