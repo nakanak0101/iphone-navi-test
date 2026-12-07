@@ -362,6 +362,18 @@
     }
   }
 
+  function testHeapInvariant() {
+    const h = new TypedMinHeap(2);
+    const input = [
+      [100, 9], [101, 4], [102, 7], [103, 1], [104, 3],
+      [105, 2], [106, 8], [107, 5], [108, 6], [109, 0]
+    ];
+    for (const [state, priority] of input) h.push(state, priority);
+    const actual = [];
+    while (h.size) actual.push(h.pop());
+    return actual;
+  }
+
   function findPathAStarTyped(graph, startId, goalId, mode = "fastest", options = {}) {
     if (mode !== "fastest" && mode !== "shortest") throw new TypeError("mode must be fastest or shortest");
     const start = graph.nodeIndex.get(String(startId));
@@ -463,5 +475,5 @@
     return lo < graph.restrictionNodeIds.length && graph.restrictionNodeIds[lo] === node ? lo : -1;
   }
 
-  return { create, findPath, findPathAStarTyped, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL };
+  return { create, findPath, findPathAStarTyped, testHeapInvariant, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL };
 });
