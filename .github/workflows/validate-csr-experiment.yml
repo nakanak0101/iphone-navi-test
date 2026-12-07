@@ -57,3 +57,4 @@ jobs:
         run: |
           set -euo pipefail
           node tests/csr-typed-dijkstra-grid.test.js
+          node tests/csr-astar-large-network.test.js
