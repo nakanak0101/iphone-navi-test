@@ -110,5 +110,7 @@ const padded = Buffer.concat([Buffer.from([9, 8, 7, 6]), Buffer.from(buffer), Bu
 const view = new Uint8Array(padded.buffer, padded.byteOffset + 4, buffer.byteLength);
 const viewGraph = CSR.loadBinary(view);
 assert.equal(CSR.validateBinaryGraph(viewGraph).nodeCount, 3);
+const misalignedView = new Uint8Array(padded.buffer, padded.byteOffset + 5, buffer.byteLength);
+assert.equal(CSR.validateBinaryGraph(CSR.loadBinary(misalignedView)).edgeCount, 4);
 
 console.log("PASS: NAVICSR1 header/section validation, dense-index routing, turn restrictions, Float32 speed and corruption checks");
