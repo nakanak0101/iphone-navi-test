@@ -60,3 +60,18 @@ The corrected experiment run (47722298858) passed the grid and large varied-netw
 | 180×180 varied network, avoid tolls | 32,400 / 129,240 | 16.24 ms | 11.98 ms | 44.05% | 129,600 B |
 
 The A* and Dijkstra optimal costs matched within the regression tolerance, and the corrected Float32-cached heuristic passed edge-wise consistency checks. The grid still favors Dijkstra; the larger varied network favors A*. This supports a possible scale-dependent strategy but is not a production selection. All results remain synthetic host-CI measurements, not iPhone Safari measurements or Chiba CSR route tests.
+
+
+## Cold-start heuristic preparation cost and workspace accounting
+
+The large-network benchmark now measures the first graph-wide heuristic-bound scan separately instead of silently warming it before the query timings. On the 32,400-node / 129,240-edge varied network, this one-time preparation took 9.19 ms on the CI host. This scan is O(E) and must be included in end-to-end cold-route timing unless the bounds are computed during the server build and serialized into the CSR header/manifest.
+
+The Float32 per-node heuristic cache is allocated per A* query and adds 4×N bytes. At the verified Chiba node count (N=1,941,701), the cache alone is 7,766,804 bytes (~7.41 MiB). The Chiba estimate is arithmetic, not a runtime measurement. The cache is not shared between concurrent/overlapping A* requests in this prototype; such a design would either need a bounded query context or serialized access.
+
+Latest cached A* medians from Run 47722597159 on the 32,400-node / 129,240-edge varied network:
+- fastest, tolls allowed: typed Dijkstra 17.31 ms vs A* 12.46 ms; expanded states 124,042 vs 64,106 (48.32% fewer).
+- fastest, tolls avoided: typed Dijkstra 18.29 ms vs A* 13.83 ms; expanded states 126,176 vs 70,601 (44.05% fewer).
+- A* typed workspace 1,729,644 bytes vs typed Dijkstra 1,600,044 bytes; the 129,600-byte difference is exactly 4×32,400 nodes.
+- one-time heuristic-bound scan: 9.19 ms, measured separately.
+
+The 45×45 grid still favors Dijkstra in query time (A* 1.386 ms vs typed Dijkstra 0.881 ms) despite 6.11% fewer expanded states. The larger varied graph favors A* on warm queries. No universal default should be selected from these synthetic host tests.
