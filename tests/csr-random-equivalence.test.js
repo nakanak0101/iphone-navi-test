@@ -27,7 +27,7 @@ function makeGraph(caseNo) {
       from: "n" + from,
       to: "n" + to,
       km: 0.03 + random() * 0.8,
-      speed: 20 + int(91),
+      speed: 20 + random() * 90,
       way_id: way,
       toll: random() < 0.12
     });
