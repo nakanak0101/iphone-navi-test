@@ -136,7 +136,7 @@ Illustrative fixed-width array sizes (decimal bytes, before compression, metadat
 | adjacency offsets | Uint32 per node + terminal offset | 7,766,808 |
 | edge target node | Uint32 per directed edge | 16,667,164 |
 | edge length/cost | Float32 per directed edge | 16,667,164 |
-| speed class/value | Uint8 per directed edge | 4,166,791 |
+| speed | Float32 per directed edge | 16,667,164 |
 | routing flags | Uint16 per directed edge | 8,333,582 |
 | way reference (optional) | Uint32 per directed edge | 16,667,164 |
 
@@ -203,7 +203,7 @@ An isolated prototype has been added under `experiments/csr-graph.js`, with a sm
 - per-node outgoing-edge offsets (Uint32)
 - target node IDs (Uint32)
 - edge distance (Float32)
-- speed (Uint8)
+- speed (Float32, preserves fractional km/h)
 - flags (Uint16)
 - way dictionary index (Uint32)
 - via-node no/only restrictions in compact arrays
@@ -217,3 +217,6 @@ Missing production features include via-way automata, conditional rules, vehicle
 
 ### Typed-state Dijkstra grid measurement (host CI, single run)
 A 45×45 bidirectional grid (2,025 nodes, 7,920 directed edges) was used to compare the corrected JavaScript Map/Set Dijkstra against the TypedArray edge-state Dijkstra. Both returned the same optimal cost and expanded 7,915 states. The observed single-run times were 16.64 ms and 6.74 ms respectively; typed-state workspace was 107,340 bytes. This is a single GitHub-host measurement, not a repeatable performance claim or iPhone Safari evidence. The old JavaScript MinHeap had a pop/sink bug that compared children with the old root rather than the new tail element; it was corrected before this successful comparison. The geometric A* heuristic remains disabled, so no A* speedup is claimed.
+
+### Fractional speed precision correction (2026-12-07)
+A scan of the first 100,000 real Chiba directed edges found 236 fractional speed values; examples included 48.2802 km/h. The experimental CSR prototype previously rounded speeds into Uint8, which could change fastest-route costs and tie-breaking relative to the reference graph. The prototype now stores speed as Float32 without integer rounding. The fixed-width Chiba base-array estimate consequently rises from 85,812,851 bytes to 98,313,224 bytes (~93.76 MiB), before the separately documented name/spatial/search/browser memory costs. This is still an arithmetic array estimate, not measured iPhone memory.
