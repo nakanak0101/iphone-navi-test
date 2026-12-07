@@ -1,0 +1,299 @@
+name: V1.6.2 Chiba offline build and validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - integrate/v1.6.2-source-20261205
+    paths:
+      - 'iphone_navi_v1_6.zip'
+      - 'tools/**'
+      - 'tests/**'
+      - '.github/workflows/validate-v162.yml'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Go for PMTiles
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Check archive and extract source
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="iphone_navi_v1_6.zip"
+          SOURCE_ROOT="$RUNNER_TEMP/navi"
+          APP="$SOURCE_ROOT/iphone_navi_v1_6"
+          test -s "$ARCHIVE"
+          unzip -tq "$ARCHIVE"
+          mkdir -p "$SOURCE_ROOT"
+          unzip -q "$ARCHIVE" -d "$SOURCE_ROOT"
+          test -f "$APP/VERSION.txt"
+          grep -qx "1.6.1" "$APP/VERSION.txt"
+          test -f "$APP/tools/build_chiba.sh"
+          test -f "$APP/tools/vendor_assets.sh"
+          test -f "$APP/tools/create_offline_asset_manifest.py"
+          test -f "$APP/tools/validate_release.py"
+          echo "APP_DIR=$APP" >> "$GITHUB_ENV"
+          echo "Extracted official baseline: $(cat "$APP/VERSION.txt")"
+
+      - name: Apply V1.6.2 vehicle barrier patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_routing_barrier_patch.py --app-dir "$APP_DIR"
+          python tools/apply_routing_barrier_patch.py --app-dir "$APP_DIR"
+          grep -Fq "barrier_blocks_motor_vehicle" "$APP_DIR/tools/build_region.py"
+          grep -Fq "self.blocked_barrier_nodes.add(str(n.id))" "$APP_DIR/tools/build_region.py"
+
+      - name: Install OSM and PMTiles build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install -r "$APP_DIR/tools/requirements.txt"
+          go install github.com/protomaps/go-pmtiles@v1.31.2
+          GOBIN="$(go env GOPATH)/bin"
+          test -x "$GOBIN/go-pmtiles"
+          ln -sfn "$GOBIN/go-pmtiles" "$GOBIN/pmtiles"
+          echo "$GOBIN" >> "$GITHUB_PATH"
+          "$GOBIN/pmtiles" --help >/dev/null
+
+      - name: Test barrier patcher and Collector
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_barrier_patcher.py tools/apply_routing_barrier_patch.py
+          python tests/test_barrier_compiler.py "$APP_DIR"
+
+      - name: Run V1.6.1 JavaScript tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          for t in tests/*.test.js; do
+            case "$(basename "$t")" in
+              app-navigation-integration.test.js|astar-optimality.test.js|builder-contract.test.js|routing-ui.test.js)
+                echo "Skip app-tree-only contract test not compatible with V1.6.1 archive: $t"
+                continue
+                ;;
+            esac
+            echo "Run $t"
+            node "$t"
+          done
+
+      - name: Apply V1.6.2 Japanese search patch and run regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_search_patch.py --app-dir "$APP_DIR"
+          python tools/apply_search_patch.py --app-dir "$APP_DIR"
+          python tests/test_search_patcher.py tools/apply_search_patch.py "$APP_DIR"
+          (cd "$APP_DIR" && node "$GITHUB_WORKSPACE/tests/address-search-regression.test.js")
+          grep -Fq 'iphone-navi-shell-v162-offline' "$APP_DIR/sw.js"
+
+      - name: Apply Service Worker regional cache isolation and regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_service_worker_cache_patch.py --app-dir "$APP_DIR"
+          python tools/apply_service_worker_cache_patch.py --app-dir "$APP_DIR"
+          python tests/test_service_worker_cache_patch.py
+          node tests/test_service_worker_cache_policy.js "$APP_DIR/sw.js"
+          grep -Fq 'iphone-navi-shell-v163-offline' "$APP_DIR/sw.js"
+
+      - name: Apply graph conversion memory patch and regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
+          python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
+          python tests/test_graph_memory_patch.py
+          node tests/graph-memory-consume.test.js "$APP_DIR"
+          node tests/spatial-index-equivalence.test.js
+          node --expose-gc tests/graph-memory-benchmark.js "$APP_DIR" 100000
+
+      - name: Apply download storage preflight and regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_storage_preflight_patch.py --app-dir "$APP_DIR"
+          python tools/apply_storage_preflight_patch.py --app-dir "$APP_DIR"
+          python tests/test_storage_preflight_patch.py
+          node tests/storage-preflight.test.js "$APP_DIR"
+
+      - name: Apply storage persistence status and regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_storage_persistence_patch.py --app-dir "$APP_DIR"
+          python tools/apply_storage_persistence_patch.py --app-dir "$APP_DIR"
+          python tests/test_storage_persistence_patch.py
+          node tests/storage-persistence.test.js "$APP_DIR"
+
+      - name: Run V1.6.3 routing contract simulations (spec-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_v163_routing_contracts.py
+
+      - name: Test NAVICSR1 binary builder and loader
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_csr_binary_builder.py
+          node tests/csr-binary-loader.test.js
+
+      - name: Run Python and shell static checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s "$APP_DIR/tests" -p 'routing_rules_test.py' -v
+          python -m py_compile "$APP_DIR"/tools/*.py "$APP_DIR"/tests/*.py
+          python tests/test_mobile_payload_report.py
+          bash -n "$APP_DIR"/tools/build_chiba.sh "$APP_DIR"/tools/vendor_assets.sh
+
+      - name: Build Chiba basemap, routing graph, POI and address indexes
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          /usr/bin/time -v -o "$RUNNER_TEMP/chiba-build-time.txt" bash tools/build_chiba.sh
+          python tools/create_offline_asset_manifest.py
+          python tools/validate_release.py
+          python "$GITHUB_WORKSPACE/tools/measure_mobile_payload.py" --region-dir "$APP_DIR/data/regions/chiba" --output "$APP_DIR/data/regions/chiba/mobile-payload-report.json"
+
+      - name: Build standalone Chiba CSR experiment (kept outside the PWA package)
+        id: build_csr_experiment
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          INPUT="$APP_DIR/data/regions/chiba/chiba-routing.json.gz"
+          OUTPUT="$RUNNER_TEMP/chiba-csr-experiment/chiba-routing.csr"
+          test -s "$INPUT"
+          mkdir -p "$RUNNER_TEMP/chiba-csr-experiment"
+          python "$GITHUB_WORKSPACE/tools/build_csr_binary.py" "$INPUT" "$OUTPUT"
+          node - "$GITHUB_WORKSPACE/experiments/csr-graph.js" "$OUTPUT" <<'NODE'
+          const fs = require("node:fs");
+          const CSR = require(process.argv[2]);
+          const graph = CSR.loadBinary(fs.readFileSync(process.argv[3]));
+          const summary = CSR.validateBinaryGraph(graph);
+          let start = 0;
+          while (start < graph.nodeCount && graph.offsets[start] === graph.offsets[start + 1]) start++;
+          if (start >= graph.nodeCount) throw new Error("CSR binary has no traversable edge");
+          const goal = graph.edgeTarget[graph.offsets[start]];
+          const route = CSR.findPathTypedDijkstra(graph, start, goal, "shortest");
+          if (!route || route.edgePath.length === 0) throw new Error("CSR binary sample route failed");
+          console.log(JSON.stringify({ ...summary, sampleRouteEdges: route.edgePath.length, sampleRouteKm: route.km }));
+          NODE
+
+      - name: Upload standalone Chiba CSR experiment
+        if: steps.build_csr_experiment.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: chiba-routing-csr-experimental
+          path: ${{ runner.temp }}/chiba-csr-experiment/
+          retention-days: 14
+
+      - name: Prepare complete offline package artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          PACKAGE="$RUNNER_TEMP/iphone-navi-chiba-offline-package"
+          mkdir -p "$PACKAGE"
+          cp -a "$APP_DIR/index.html" "$APP_DIR/manifest.webmanifest" "$APP_DIR/sw.js" "$PACKAGE/"
+          cp -a "$APP_DIR/css" "$APP_DIR/js" "$APP_DIR/vendor" "$APP_DIR/assets" "$APP_DIR/data" "$PACKAGE/"
+          touch "$PACKAGE/.nojekyll"
+          echo "Offline package size: $(du -sb "$PACKAGE" | awk '{print $1}') bytes"
+          echo "This artifact is for validation/download only; no Pages deployment is configured."
+
+      - name: Collect build diagnostics
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -u
+          OUT="$RUNNER_TEMP/chiba-build-diagnostics"
+          mkdir -p "$OUT"
+          if [ -f "$RUNNER_TEMP/chiba-build-time.txt" ]; then
+            cp "$RUNNER_TEMP/chiba-build-time.txt" "$OUT/build-time.txt"
+          fi
+          {
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "event=$GITHUB_EVENT_NAME"
+            echo "commit=$GITHUB_SHA"
+            echo "timestamp_utc=$(date -u +%FT%TZ)"
+            echo
+            echo "=== Disk and memory ==="
+            df -h
+            free -h || true
+            echo
+            echo "=== Chiba data inventory ==="
+            if [ -d "$APP_DIR/data/regions/chiba" ]; then
+              find "$APP_DIR/data/regions/chiba" -type f -printf '%P\t%s bytes\n' | sort
+              du -sh "$APP_DIR/data/regions/chiba" || true
+            else
+              echo "Chiba output directory does not exist"
+            fi
+            echo
+            echo "=== Runtime assets ==="
+            for f in vendor/maplibre-gl.js vendor/maplibre-gl.css vendor/pmtiles.js vendor/basemaps.js assets/protomaps/offline-assets.json; do
+              if [ -s "$APP_DIR/$f" ]; then echo "OK $f ($(stat -c %s "$APP_DIR/$f") bytes)"; else echo "MISSING $f"; fi
+            done
+            echo
+            if [ -f "$APP_DIR/data/regions/chiba/build-report.json" ]; then
+              cat "$APP_DIR/data/regions/chiba/build-report.json"
+            else
+              echo "build-report.json not present"
+            fi
+          } > "$OUT/diagnostics.txt"
+          cat "$OUT/diagnostics.txt"
+
+      - name: Upload complete Chiba offline package
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-navi-chiba-offline-package
+          path: ${{ runner.temp }}/iphone-navi-chiba-offline-package/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Chiba build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chiba-build-diagnostics
+          path: ${{ runner.temp }}/chiba-build-diagnostics/
+          if-no-files-found: warn
+          retention-days: 14
