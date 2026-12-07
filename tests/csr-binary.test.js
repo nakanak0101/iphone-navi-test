@@ -81,11 +81,19 @@ const restoreOriginalPath = densePath => densePath.map(id=>original.nodeIds[Numb
 for(const [start,goal] of [["A","E"],["A","C"],["D","E"]]) {
   for(const mode of ["fastest","shortest"]) {
     const before=CSR.findPathTypedDijkstra(original,start,goal,mode);
-    const after=CSR.findPathTypedDijkstra(decoded,toDenseId(start),toDenseId(goal),mode);
+    const beforeReference=CSR.findPath(original,start,goal,mode);
+    const denseStart=toDenseId(start),denseGoal=toDenseId(goal);
+    const after=CSR.findPathTypedDijkstra(decoded,denseStart,denseGoal,mode);
+    const afterReference=CSR.findPath(decoded,denseStart,denseGoal,mode);
     assert.equal(after===null,before===null,"binary round trip must preserve route reachability");
+    assert.equal(afterReference===null,beforeReference===null,
+      "Map/Set reference router must also accept dense numeric IDs without a lookup Map");
     if(before) {
       assert.deepEqual(restoreOriginalPath(after.path),before.path,
         "binary dense-ID path must map back to the same original route");
+      assert.deepEqual(restoreOriginalPath(afterReference.path),beforeReference.path,
+        "reference route path must also survive binary dense-ID round trip");
+      assert(Math.abs(afterReference.cost-beforeReference.cost)<2e-5);
       assert(Math.abs(after.cost-before.cost)<2e-5,
         "millimetre quantization must keep route cost close to the reference");
     }
