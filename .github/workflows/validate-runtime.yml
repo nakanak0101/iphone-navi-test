@@ -149,7 +149,7 @@ jobs:
           set -euo pipefail
           node tests/csr-graph.test.js
 
-      - name: Benchmark experimental typed-state A* on deterministic grid
+      - name: Benchmark experimental typed-state Dijkstra on deterministic grid
         shell: bash
         run: |
           set -euo pipefail
