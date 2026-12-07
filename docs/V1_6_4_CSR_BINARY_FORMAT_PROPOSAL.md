@@ -47,7 +47,7 @@ The loader must reject unknown major versions, out-of-file section ranges, overl
 | Node edge offsets | Uint32 | N+1 | CSR adjacency ranges |
 | Edge target | Uint32 | E | Dense target node index |
 | Edge length | Uint32 | E | Millimetres |
-| Edge speed | Uint8 | E | Rounded km/h; 0 reserved/invalid |
+| Edge speed | Float32 | E | km/h; preserves fractional speed values |
 | Edge flags | Uint16 | E | Toll, bridge, tunnel, access/profile flags |
 | Edge way index | Uint32 | E | Compact way identity used by turn restrictions |
 | Restricted node IDs | Uint32 | R | Sorted dense via-node IDs only |
@@ -63,11 +63,11 @@ The format stores one directed edge for each legal travel direction. A reverse e
 
 ## 5. Chiba base array estimate
 
-Using the verified Run #31 build counts (N=1,941,701; E=4,166,791; R=587; T=587), the currently proposed fixed-width sections require 85,812,851 bytes (~81.84 MiB), before names, spatial chunks, header/alignment, A* heap growth, browser runtime overhead and any extra vehicle profile arrays.
+Using the verified Run #31 build counts (N=1,941,701; E=4,166,791; R=587; T=587), the currently proposed fixed-width sections require 98,313,224 bytes (~93.76 MiB), before names, spatial chunks, header/alignment, typed-state Dijkstra workspace growth, browser runtime overhead and any extra vehicle profile arrays.
 
 This is a byte arithmetic estimate, not a measured binary build or an iPhone heap measurement. The separate Python estimator and tests are in tools/estimate_csr_bytes.py and tests/test_csr_memory_estimate.py.
 
-Using millimetre lengths instead of Float32 km changes the edge-length array to the same 16,667,164 bytes (Uint32 per edge), while making units explicit and deterministic. Speeds are currently rounded to Uint8 km/h; test routing-cost error against the reference before freezing this choice.
+Using millimetre lengths instead of Float32 km changes the edge-length array to the same 16,667,164 bytes (Uint32 per edge), while making units explicit and deterministic. Speeds use Float32 km/h to preserve fractional source values. A scan of the first 100,000 real Chiba directed edges found 236 fractional speed values, including 48.2802 km/h. Float32 still has finite precision; differential route-cost tests must validate its impact against the production Number-based reference.
 
 ## 6. Search workspace
 
