@@ -118,4 +118,50 @@ assert(shortestDijkstra && shortestTyped);
 assert(Math.abs(shortestTyped.cost-shortestDijkstra.cost)<1e-6,
   "typed-state Dijkstra matches reference shortest-distance cost");
 
+// Same-way U-turn restrictions must recover the previous node from the incoming edge state.
+const uTurnBase = {
+  nodes: {
+    P:{lon:139,lat:35}, A:{lon:139.001,lat:35}, B:{lon:139.002,lat:35},
+    C:{lon:139.001,lat:35.001}
+  },
+  edges: [
+    {from:"P",to:"A",km:0.1,speed:30,way_id:"approach"},
+    {from:"A",to:"B",km:0.1,speed:30,way_id:"road"},
+    {from:"B",to:"A",km:0.1,speed:30,way_id:"road"},
+    {from:"A",to:"C",km:0.1,speed:30,way_id:"exit"}
+  ],
+  turnRestrictions: [
+    {viaNode:"A",fromWay:"approach",toWay:"exit",kind:"no",restriction:"no_right_turn"}
+  ]
+};
+const prohibitedUTurn = {
+  ...uTurnBase,
+  turnRestrictions: uTurnBase.turnRestrictions.concat([
+    {viaNode:"B",fromWay:"road",toWay:"road",kind:"no",restriction:"no_u_turn"}
+  ])
+};
+const prohibitedGraph=CSR.create(prohibitedUTurn);
+assert.equal(CSR.findPath(prohibitedGraph,"P","C","fastest"),null);
+assert.equal(CSR.findPathTypedDijkstra(prohibitedGraph,"P","C","fastest"),null,
+  "typed-state search must prohibit a same-way U-turn using the actual previous node");
+
+const requiredUTurn = {
+  ...uTurnBase,
+  turnRestrictions: uTurnBase.turnRestrictions.concat([
+    {viaNode:"B",fromWay:"road",toWay:"road",kind:"only",restriction:"only_u_turn"}
+  ])
+};
+const requiredGraph=CSR.create(requiredUTurn);
+const requiredReference=CSR.findPath(requiredGraph,"P","C","fastest");
+const requiredTyped=CSR.findPathTypedDijkstra(requiredGraph,"P","C","fastest");
+assert(requiredReference && requiredTyped,
+  "only_u_turn should allow the reverse edge when that is the only legal exit");
+assert.deepEqual(requiredTyped.path,requiredReference.path);
+assert.deepEqual(requiredTyped.path,["P","A","B","A","C"]);
+
+const sameNode=CSR.findPathTypedDijkstra(graph,"A","A","fastest");
+assert(sameNode);
+assert.deepEqual(sameNode.path,["A"]);
+assert.equal(sameNode.cost,0);
+
 console.log("PASS: CSR typed-array Dijkstra matches reference costs and preserves directed connectivity, via-node restrictions and toll avoidance");
