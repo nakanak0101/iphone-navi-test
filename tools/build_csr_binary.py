@@ -55,6 +55,7 @@ TURN_RE = re.compile(
 NODE_TOKEN_RE = re.compile(rb'"lon":')
 EDGE_TOKEN_RE = re.compile(rb'\{"from":')
 TURN_TOKEN_RE = re.compile(rb'\{"fromWay":')
+TURN_OBJECT_START_RE = re.compile(rb'\{')
 
 
 def js_round(value: float) -> int:
@@ -291,6 +292,11 @@ def build_csr_binary(input_path: Path, output_path: Path, *, expected_nodes=None
                     raise ValueError("CSR edge fill cursor mismatch")
 
                 turn_tokens = sum(1 for _ in TURN_TOKEN_RE.finditer(data, *turn_section))
+                # Count every object start in the top-level turnRestrictions array.
+                # The deterministic schema-v3 collector emits compact objects; a
+                # missing/unsupported record must not disappear from strict mode
+                # merely because it does not start with a "fromWay" field.
+                turn_object_count = sum(1 for _ in TURN_OBJECT_START_RE.finditer(data, *turn_section))
                 rows = []
                 skipped = {"viaNodeMissing": 0, "fromWayMissing": 0, "toWayMissing": 0}
                 turn_count = 0
@@ -313,6 +319,11 @@ def build_csr_binary(input_path: Path, output_path: Path, *, expected_nodes=None
                     ))
                 if turn_tokens != turn_count:
                     raise ValueError(f"unparsed turn restriction records: {turn_tokens - turn_count}")
+                if turn_object_count != turn_count and strict_restrictions:
+                    raise ValueError(
+                        "strict restriction mode rejected unparsed turn restriction records: "
+                        f"{turn_object_count - turn_count} objects do not match the supported via-node schema"
+                    )
                 if expected_turn_relations is not None and turn_count != expected_turn_relations:
                     raise ValueError(f"turn relation count mismatch: {turn_count} != {expected_turn_relations}")
 
