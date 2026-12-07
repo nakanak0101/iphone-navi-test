@@ -66,17 +66,17 @@ const raw = {
 const graph=CSR.create(raw);
 const csrPath=CSR.findPath(graph,"A","E","fastest");
 const typedPath=CSR.findPathTypedDijkstra(graph,"A","E","fastest");
-assert(csrPath && astarPath);
+assert(csrPath && typedPath);
 assert.deepEqual(csrPath.path,["A","D","C","E"]);
-assert.deepEqual(astarPath.path,csrPath.path);
+assert.deepEqual(typedPath.path,csrPath.path);
 assert.deepEqual(csrPath.path,objectRoute(raw,"A","E"));
-assert(Math.abs(astarPath.cost-csrPath.cost)<1e-6);
-assert(astarPath.searchWorkspaceBytes>0);
+assert(Math.abs(typedPath.cost-csrPath.cost)<1e-6);
+assert(typedPath.searchWorkspaceBytes>0);
 const noToll=CSR.findPath(graph,"A","E","fastest",{avoidTolls:true});
 const typedNoToll=CSR.findPathTypedDijkstra(graph,"A","E","fastest",{avoidTolls:true});
-assert(noToll && astarNoToll);
+assert(noToll && typedNoToll);
 assert.deepEqual(noToll.path,["A","D","C","E"]);
-assert.deepEqual(astarNoToll.path,noToll.path);
+assert.deepEqual(typedNoToll.path,noToll.path);
 assert.equal(CSR.findPath(graph,"A","Z","fastest"),null);
 
 // Concurrent only_* relations from one incoming way preserve union-of-allowed-exits semantics.
@@ -114,8 +114,8 @@ assert(graph.byteLength>0);
 
 const shortestDijkstra=CSR.findPath(graph,"A","E","shortest");
 const shortestTyped=CSR.findPathTypedDijkstra(graph,"A","E","shortest");
-assert(shortestDijkstra && shortestAStar);
-assert(Math.abs(shortestAStar.cost-shortestDijkstra.cost)<1e-6,
+assert(shortestDijkstra && shortestTyped);
+assert(Math.abs(shortestTyped.cost-shortestDijkstra.cost)<1e-6,
   "typed-state Dijkstra matches reference shortest-distance cost");
 
 console.log("PASS: CSR typed-array Dijkstra matches reference costs and preserves directed connectivity, via-node restrictions and toll avoidance");
