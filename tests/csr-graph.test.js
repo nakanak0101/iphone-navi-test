@@ -188,6 +188,29 @@ assert(sameNode);
 assert.deepEqual(sameNode.path,["A"]);
 assert.equal(sameNode.cost,0);
 
+// Search-state budget is explicit and fail-closed: it must never return a
+// partial path or silently retry without restrictions.
+const budgetGraph=CSR.create({
+  nodes:{S:{lon:139,lat:35},A:{lon:139.001,lat:35},G:{lon:139.002,lat:35}},
+  edges:[
+    {from:"S",to:"A",km:1,speed:30,way_id:"sa"},
+    {from:"A",to:"G",km:1,speed:30,way_id:"ag"}
+  ],
+  turnRestrictions:[]
+});
+const withinBudget=CSR.findPathTypedDijkstra(budgetGraph,"S","G","shortest",{maxVisitedStates:2});
+assert(withinBudget);
+assert.equal(withinBudget.searchBudgetExceeded,false);
+assert.deepEqual(withinBudget.path,["S","A","G"]);
+const tooSmallBudget=CSR.findPathTypedDijkstra(budgetGraph,"S","G","shortest",{maxVisitedStates:1});
+assert.equal(tooSmallBudget.path,null);
+assert.equal(tooSmallBudget.searchBudgetExceeded,true);
+assert.equal(tooSmallBudget.cost,null);
+assert.equal(tooSmallBudget.visited,1);
+assert.throws(() => CSR.findPathTypedDijkstra(budgetGraph,"S","G","shortest",{maxVisitedStates:0}),/maxVisitedStates/i);
+assert.throws(() => CSR.findPathTypedDijkstra(budgetGraph,"S","G","shortest",{maxVisitedStates:1.5}),/maxVisitedStates/i);
+assert.throws(() => CSR.findPathTypedDijkstra(budgetGraph,"S","G","shortest",{maxVisitedStates:Infinity}),/maxVisitedStates/i);
+
 // Preserve fractional speed values found in the real Chiba edge sample.
 const fractionalGraph=CSR.create({
   nodes:{S:{lon:139,lat:35},T:{lon:139.001,lat:35}},
