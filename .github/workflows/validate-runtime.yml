@@ -155,6 +155,12 @@ jobs:
           set -euo pipefail
           node tests/csr-typed-dijkstra-grid.test.js
 
+      - name: Differential-test typed-state Dijkstra on deterministic random graphs
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/csr-random-equivalence.test.js
+
       - name: Run V1.6.3 routing contract simulations (spec-only)
         shell: bash
         run: |
