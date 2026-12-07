@@ -60,6 +60,13 @@ assert.equal(decoded.edgeLengthKm,undefined,
   "binary-backed graph should not allocate a duplicate Float32 edge-length array");
 assert.equal(decoded.lonE7.byteOffset,inspected.descriptors.find(x=>x.name==="longitudeE7").offset);
 assert.equal(decoded.nodeCount,original.nodeCount);
+assert.equal(decoded.nodeIds,undefined,
+  "binary graph must not allocate a JS array of node ID strings");
+assert.equal(decoded.nodeIndex,undefined,
+  "binary graph must not allocate a JS node ID Map");
+assert.equal(decoded.wayIds,undefined,
+  "binary graph must not allocate a JS array of way ID strings");
+assert.equal(decoded.wayCount,original.wayCount);
 assert.equal(decoded.edgeCount,original.edgeCount);
 assert.equal(decoded.restrictionCount,original.restrictionCount);
 assert.equal(decoded.edgeSpeedKmh[0],original.edgeSpeedKmh[0]);
@@ -69,7 +76,7 @@ assert.equal(decoded.restrictionToWay[0],original.restrictionToWay[0]);
 
 // The millimetre edge-length field is intentionally quantized to 1 mm.
 // Route costs must remain within a bounded error after the binary round trip.
-const toDenseId = originalId => String(original.nodeIndex.get(String(originalId)));
+const toDenseId = originalId => original.nodeIndex.get(String(originalId));
 const restoreOriginalPath = densePath => densePath.map(id=>original.nodeIds[Number(id)]);
 for(const [start,goal] of [["A","E"],["A","C"],["D","E"]]) {
   for(const mode of ["fastest","shortest"]) {
