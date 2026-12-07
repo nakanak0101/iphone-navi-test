@@ -177,6 +177,17 @@ class CsrBinaryBuilderTests(unittest.TestCase):
                 BUILDER.build_csr_binary(source, output, strict_restrictions=True)
             self.assertFalse(output.exists())
 
+    def test_top_level_counter_ignores_nested_and_escaped_braces(self):
+        payload = (b'{"restriction":"literal { } and \\\"quoted\\\" text"},'
+                   b'{"future":{"nested":[{"brace":"} {"}]}},'
+                   b'null,"plain } { string"')
+        self.assertEqual(BUILDER.count_top_level_array_items(payload, 0, len(payload)), 4)
+
+    def test_top_level_counter_rejects_malformed_nesting(self):
+        payload = b'{"future":]}'
+        with self.assertRaisesRegex(ValueError, "malformed turnRestrictions"):
+            BUILDER.count_top_level_array_items(payload, 0, len(payload))
+
     def test_rejects_expected_count_mismatch(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

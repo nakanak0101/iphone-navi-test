@@ -55,7 +55,56 @@ TURN_RE = re.compile(
 NODE_TOKEN_RE = re.compile(rb'"lon":')
 EDGE_TOKEN_RE = re.compile(rb'\{"from":')
 TURN_TOKEN_RE = re.compile(rb'\{"fromWay":')
-TURN_OBJECT_START_RE = re.compile(rb'\{')
+
+
+def count_top_level_array_items(data, start: int, end: int) -> int:
+    """Count JSON array values without counting braces inside strings/nested values."""
+    stack: list[int] = []
+    in_string = False
+    escaped = False
+    item_started = False
+    count = 0
+    matching = {ord("}"): ord("{"), ord("]"): ord("[")}
+    whitespace = {9, 10, 13, 32}
+
+    for index in range(start, end):
+        byte = data[index]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif byte == ord("\\\\"):
+                escaped = True
+            elif byte == ord('"'):
+                in_string = False
+            continue
+
+        if byte == ord('"'):
+            if not stack and not item_started:
+                count += 1
+                item_started = True
+            in_string = True
+        elif byte in (ord("{"), ord("[")):
+            if not stack and not item_started:
+                count += 1
+                item_started = True
+            stack.append(byte)
+        elif byte in (ord("}"), ord("]")):
+            if not stack or stack[-1] != matching[byte]:
+                raise ValueError("malformed turnRestrictions JSON nesting")
+            stack.pop()
+            if not stack:
+                item_started = False
+        elif byte == ord(",") and not stack:
+            item_started = False
+        elif byte in whitespace:
+            continue
+        elif not stack and not item_started:
+            count += 1
+            item_started = True
+
+    if in_string or stack:
+        raise ValueError("unterminated turnRestrictions JSON value")
+    return count
 
 
 def js_round(value: float) -> int:
@@ -292,11 +341,9 @@ def build_csr_binary(input_path: Path, output_path: Path, *, expected_nodes=None
                     raise ValueError("CSR edge fill cursor mismatch")
 
                 turn_tokens = sum(1 for _ in TURN_TOKEN_RE.finditer(data, *turn_section))
-                # Count every object start in the top-level turnRestrictions array.
-                # The deterministic schema-v3 collector emits compact objects; a
-                # missing/unsupported record must not disappear from strict mode
-                # merely because it does not start with a "fromWay" field.
-                turn_object_count = sum(1 for _ in TURN_OBJECT_START_RE.finditer(data, *turn_section))
+                # Count top-level array values, not raw braces: braces inside escaped
+                # strings and nested unknown payloads must not alter the record count.
+                turn_item_count = count_top_level_array_items(data, *turn_section)
                 rows = []
                 skipped = {"viaNodeMissing": 0, "fromWayMissing": 0, "toWayMissing": 0}
                 turn_count = 0
@@ -324,10 +371,10 @@ def build_csr_binary(input_path: Path, output_path: Path, *, expected_nodes=None
                             f"{turn_tokens - turn_count} records do not match the supported via-node schema"
                         )
                     raise ValueError(f"unparsed turn restriction records: {turn_tokens - turn_count}")
-                if turn_object_count != turn_count and strict_restrictions:
+                if turn_item_count != turn_count and strict_restrictions:
                     raise ValueError(
                         "strict restriction mode rejected unparsed turn restriction records: "
-                        f"{turn_object_count - turn_count} objects do not match the supported via-node schema"
+                        f"{turn_item_count - turn_count} top-level items do not match the supported via-node schema"
                     )
                 if expected_turn_relations is not None and turn_count != expected_turn_relations:
                     raise ValueError(f"turn relation count mismatch: {turn_count} != {expected_turn_relations}")
