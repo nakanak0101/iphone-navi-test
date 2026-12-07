@@ -9,17 +9,6 @@
   const FLAG_BRIDGE = 2;
   const FLAG_TUNNEL = 4;
 
-  function haversineE7(lonE7, latE7, a, b) {
-    const toRad = Math.PI / 180;
-    const lat1 = latE7[a] / 1e7 * toRad;
-    const lat2 = latE7[b] / 1e7 * toRad;
-    const dLat = lat2 - lat1;
-    const dLon = (lonE7[b] - lonE7[a]) / 1e7 * toRad;
-    const q = Math.sin(dLat / 2) ** 2 +
-      Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
-    return 6371.0088 * 2 * Math.asin(Math.min(1, Math.sqrt(q)));
-  }
-
   function create(raw) {
     if (!raw || !raw.nodes || !Array.isArray(raw.edges)) {
       throw new TypeError("Invalid source graph");
@@ -53,8 +42,6 @@
     const edgeFlags = new Uint16Array(edgeCount);
     const edgeWay = new Uint32Array(edgeCount);
     const degrees = new Uint32Array(nodeCount);
-    let maxSpeedKmh = 5;
-    let heuristicScale = 1;
 
     for (let i = 0; i < nodeCount; i++) {
       const point = raw.nodes[nodeIds[i]];
@@ -73,8 +60,6 @@
       if (from === undefined || to === undefined) throw new Error("Edge endpoint missing");
       const km = Number(edge.km);
       if (!Number.isFinite(km) || km <= 0) throw new Error("Invalid edge length");
-      const geodesicKm = haversineE7(lonE7, latE7, from, to);
-      if (geodesicKm > 0) heuristicScale = Math.min(heuristicScale, Math.fround(km) / geodesicKm);
       degrees[from]++;
     }
 
@@ -91,7 +76,6 @@
       edgeSpeedKmh[at] = Math.max(5, Math.min(255, Math.round(
         Number.isFinite(speed) && speed > 0 ? speed : 25
       )));
-      if (edgeSpeedKmh[at] > maxSpeedKmh) maxSpeedKmh = edgeSpeedKmh[at];
       edgeWay[at] = internWay(edge.way_id);
       let flags = 0;
       if (edge.toll) flags |= FLAG_TOLL;
@@ -159,8 +143,6 @@
       restrictionUTurn,
       nodeCount,
       edgeCount,
-      maxSpeedKmh,
-      heuristicScale: Math.max(0, Math.min(1, heuristicScale) * (1 - 1e-7)),
       restrictionCount,
       region: raw.region || null
     };
@@ -290,10 +272,6 @@
     return { path, edgePath, km, minutes, cost: g.get(goalKey), visited };
   }
 
-  function haversineKm(graph, a, b) {
-    return haversineE7(graph.lonE7, graph.latE7, a, b);
-  }
-
   function sourceNodeForEdge(graph, edgeIndex) {
     let lo = 0, hi = graph.nodeCount;
     while (lo < hi) {
@@ -374,7 +352,7 @@
     return actual;
   }
 
-  function findPathAStarTyped(graph, startId, goalId, mode = "fastest", options = {}) {
+  function findPathTypedDijkstra(graph, startId, goalId, mode = "fastest", options = {}) {
     if (mode !== "fastest" && mode !== "shortest") throw new TypeError("mode must be fastest or shortest");
     const start = graph.nodeIndex.get(String(startId));
     const goal = graph.nodeIndex.get(String(goalId));
@@ -387,19 +365,15 @@
     const parentState = new Int32Array(stateCount);
     parentState.fill(-1);
     const heap = new TypedMinHeap();
-    // Use a zero heuristic until the lower-bound proof survives the full
-    // differential corpus. This keeps the typed-state search optimal (Dijkstra
-    // ordering) while still measuring the typed-array state/heap representation.
-    const heuristic = () => 0;
-
+    // Zero heuristic: this is Dijkstra with compact edge-index states.
     gScore[startState] = 0;
-    heap.push(startState, heuristic(start));
+    heap.push(startState, 0);
     let visited = 0, goalState = -1;
 
     while (heap.size) {
       const state = heap.pop();
       const node = state === startState ? start : graph.edgeTarget[state];
-      const expectedPriority = gScore[state] + heuristic(node);
+      const expectedPriority = gScore[state];
       if (heap.lastPriority > expectedPriority + 1e-8) continue;
       if (node === goal) {
         goalState = state;
@@ -437,7 +411,7 @@
         if (candidate + 1e-10 < gScore[ei]) {
           gScore[ei] = candidate;
           parentState[ei] = state;
-          heap.push(ei, candidate + heuristic(nextNode));
+          heap.push(ei, candidate);
         }
       }
     }
@@ -474,5 +448,5 @@
     return lo < graph.restrictionNodeIds.length && graph.restrictionNodeIds[lo] === node ? lo : -1;
   }
 
-  return { create, findPath, findPathAStarTyped, testHeapInvariant, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL };
+  return { create, findPath, findPathTypedDijkstra, testHeapInvariant, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL };
 });
