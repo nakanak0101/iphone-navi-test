@@ -15,7 +15,8 @@ class CsrMemoryEstimateTests(unittest.TestCase):
         self.assertEqual(result["offsets"], 7_766_808)
         self.assertEqual(result["targets"], 16_667_164)
         self.assertEqual(result["edge_way"], 16_667_164)
-        self.assertEqual(result["total"], 85_812_851)
+        self.assertEqual(result["speed"], 16_667_164)
+        self.assertEqual(result["total"], 98_313_224)
         self.assertEqual(result["restricted_node_offsets"], 2_352)
 
     def test_zero_graph(self):
