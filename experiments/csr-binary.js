@@ -114,7 +114,7 @@
       }
     }
 
-    const wayCount = graph.wayIds?.length;
+    const wayCount = graph.wayCount ?? graph.wayIds?.length;
     if (!Number.isInteger(wayCount) || wayCount < 1) throw new Error("CSR graph has no way ID dictionary");
     for (let i = 0; i < e; i++) {
       if (graph.edgeWay[i] >= wayCount) throw new Error("Edge way index is outside the way dictionary");
@@ -345,9 +345,6 @@
     const restrictionUTurn = readArray(view, d.restrictionUTurn, Uint8Array, "getUint8", 1);
 
     const { nodeCount, edgeCount, restrictedNodeCount, restrictionCount, wayCount } = header.counts;
-    const nodeIds = Array.from({length:nodeCount},(_,i)=>String(i));
-    const wayIds = Array.from({length:wayCount},(_,i)=>String(i));
-    const nodeIndex = new Map(nodeIds.map((id,i)=>[id,i]));
     for (let i = 0; i < edgeCount; i++) {
       if (edgeTarget[i] >= nodeCount) throw new Error("Decoded edge target is outside node table");
       if (edgeWay[i] >= wayCount) throw new Error("Decoded edge way index is outside way table");
@@ -391,10 +388,10 @@
       restrictionKind,restrictionUTurn
     ].reduce((sum,array)=>sum+array.byteLength,0);
     return {
-      nodeIds,nodeIndex,wayIds,lonE7,latE7,offsets,edgeTarget,edgeLengthMm,
+      lonE7,latE7,offsets,edgeTarget,edgeLengthMm,
       edgeSpeedKmh,edgeFlags,edgeWay,restrictionNodeIds,restrictionOffsets,
       restrictionFromWay,restrictionToWay,restrictionKind,restrictionUTurn,
-      nodeCount,edgeCount,restrictionCount,byteLength
+      nodeCount,edgeCount,restrictionCount,wayCount,byteLength
     };
   }
 
