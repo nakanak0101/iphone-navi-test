@@ -371,8 +371,8 @@
 
   function findPathTypedDijkstra(graph, startId, goalId, mode = "fastest", options = {}) {
     if (mode !== "fastest" && mode !== "shortest") throw new TypeError("mode must be fastest or shortest");
-    const start = graph.nodeIndex.get(String(startId));
-    const goal = graph.nodeIndex.get(String(goalId));
+    const start = resolveNodeIndex(graph,startId);
+    const goal = resolveNodeIndex(graph,goalId);
     if (start === undefined || goal === undefined) return null;
 
     const startState = graph.edgeCount;
