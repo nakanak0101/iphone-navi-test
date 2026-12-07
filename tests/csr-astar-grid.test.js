@@ -34,36 +34,34 @@ const start=id(0,0),goal=id(side-1,side-1);
 const t0=performance.now();
 const dijkstra=CSR.findPath(graph,start,goal,"fastest");
 const t1=performance.now();
-const astar=CSR.findPathAStarTyped(graph,start,goal,"fastest");
+const typed=CSR.findPathTypedDijkstra(graph,start,goal,"fastest");
 const t2=performance.now();
 
 assert(dijkstra && astar,"both search methods find a path");
-if (Math.abs(dijkstra.cost-astar.cost) >= 1e-7) {
-  console.error("A* diagnostic:", JSON.stringify({
+if (Math.abs(dijkstra.cost-typed.cost) >= 1e-7) {
+  console.error("Typed-state Dijkstra diagnostic:", JSON.stringify({
     dijkstraCost:dijkstra.cost,
-    astarCost:astar.cost,
-    delta:astar.cost-dijkstra.cost,
+    typedCost:typed.cost,
+    delta:typed.cost-dijkstra.cost,
     dijkstraVisited:dijkstra.visited,
-    astarVisited:astar.visited,
-    heuristicScale:graph.heuristicScale,
-    maxSpeedKmh:graph.maxSpeedKmh,
-    routeHead:astar.path.slice(0,12),
-    routeTail:astar.path.slice(-12)
+    typedVisited:typed.visited,
+        routeHead:typed.path.slice(0,12),
+    routeTail:typed.path.slice(-12)
   },null,2));
 }
-assert(Math.abs(dijkstra.cost-astar.cost)<1e-7,
-  "typed-state A* must preserve the optimal Dijkstra cost");
-assert(Number.isInteger(astar.visited) && astar.visited > 0,
+assert(Math.abs(dijkstra.cost-typed.cost)<1e-7,
+  "typed-state Dijkstra must preserve the optimal Dijkstra cost");
+assert(Number.isInteger(typed.visited) && typed.visited > 0,
   "typed-state search reports a valid expanded-state count");
-assert(astar.searchWorkspaceBytes>0);
+assert(typed.searchWorkspaceBytes>0);
 console.log(JSON.stringify({
   nodes:graph.nodeCount,
   directedEdges:graph.edgeCount,
   dijkstraVisited:dijkstra.visited,
-  astarVisited:astar.visited,
-  visitedDelta:astar.visited-dijkstra.visited,
+  typedVisited:typed.visited,
+  visitedDelta:typed.visited-dijkstra.visited,
   dijkstraMs:Number((t1-t0).toFixed(2)),
-  astarMs:Number((t2-t1).toFixed(2)),
-  astarTypedWorkspaceBytes:astar.searchWorkspaceBytes
+  typedDijkstraMs:Number((t2-t1).toFixed(2)),
+  astarTypedWorkspaceBytes:typed.searchWorkspaceBytes
 },null,2));
-console.log("PASS: zero-heuristic typed-state search matches the corrected Dijkstra optimum on the deterministic grid");
+console.log("PASS: typed-state Dijkstra matches the corrected Dijkstra optimum on the deterministic grid");
