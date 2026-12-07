@@ -352,8 +352,15 @@
 
   function findPathTypedDijkstra(graph, startId, goalId, mode = "fastest", options = {}) {
     if (mode !== "fastest" && mode !== "shortest") throw new TypeError("mode must be fastest or shortest");
-    const start = graph.nodeIndex.get(String(startId));
-    const goal = graph.nodeIndex.get(String(goalId));
+    const resolveNode = value => {
+      if (graph.nodeIndex && typeof graph.nodeIndex.get === "function") {
+        return graph.nodeIndex.get(String(value));
+      }
+      const dense = typeof value === "number" ? value : Number(value);
+      return Number.isInteger(dense) && dense >= 0 && dense < graph.nodeCount ? dense : undefined;
+    };
+    const start = resolveNode(startId);
+    const goal = resolveNode(goalId);
     if (start === undefined || goal === undefined) return null;
 
     const startState = graph.edgeCount;
@@ -423,8 +430,11 @@
     }
     if (state !== startState) throw new Error("Typed-state Dijkstra parent chain is corrupt");
     edgePath.reverse();
-    const path = [startId];
-    for (const edge of edgePath) path.push(graph.nodeIds[graph.edgeTarget[edge]]);
+    const path = [graph.nodeIds ? graph.nodeIds[start] : start];
+    for (const edge of edgePath) {
+      const targetNode = graph.edgeTarget[edge];
+      path.push(graph.nodeIds ? graph.nodeIds[targetNode] : targetNode);
+    }
     const km = edgePath.reduce((sum, edge) => sum + graph.edgeLengthKm[edge], 0);
     const minutes = edgePath.reduce((sum, edge) =>
       sum + graph.edgeLengthKm[edge] / Math.max(5, graph.edgeSpeedKmh[edge]) * 60, 0);
@@ -433,6 +443,159 @@
       cost: gScore[goalState],
       visited,
       searchWorkspaceBytes: gScore.byteLength + parentState.byteLength + heap.byteLength
+    };
+  }
+
+  const BINARY_SECTION_SPECS = [
+    ["lonE7", Int32Array, count => count.nodeCount],
+    ["latE7", Int32Array, count => count.nodeCount],
+    ["offsets", Uint32Array, count => count.nodeCount + 1],
+    ["edgeTarget", Uint32Array, count => count.edgeCount],
+    ["edgeLengthKm", Float32Array, count => count.edgeCount],
+    ["edgeSpeedKmh", Uint8Array, count => count.edgeCount],
+    ["edgeFlags", Uint16Array, count => count.edgeCount],
+    ["edgeWay", Uint32Array, count => count.edgeCount],
+    ["restrictionNodeIds", Uint32Array, count => count.restrictedNodeCount],
+    ["restrictionOffsets", Uint32Array, count => count.restrictedNodeCount + 1],
+    ["restrictionFromWay", Uint32Array, count => count.restrictionCount],
+    ["restrictionToWay", Uint32Array, count => count.restrictionCount],
+    ["restrictionKind", Uint8Array, count => count.restrictionCount],
+    ["restrictionUTurn", Uint8Array, count => count.restrictionCount]
+  ];
+
+  function loadBinary(input) {
+    if (!(input instanceof ArrayBuffer) && !ArrayBuffer.isView(input)) {
+      throw new TypeError("CSR binary input must be an ArrayBuffer or typed-array view");
+    }
+    let bytes = input instanceof ArrayBuffer
+      ? new Uint8Array(input)
+      : new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+    if (bytes.byteOffset % 8 !== 0) bytes = Uint8Array.from(bytes);
+    if (bytes.byteLength < 296) throw new Error("CSR binary is shorter than the NAVICSR1 header");
+
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const magic = String.fromCharCode(...bytes.subarray(0, 8));
+    if (magic !== "NAVICSR1") throw new Error("Invalid CSR binary magic");
+    const major = view.getUint16(8, true);
+    const minor = view.getUint16(10, true);
+    if (major !== 1 || minor !== 0) throw new Error("Unsupported CSR binary version " + major + "." + minor);
+
+    const headerBytes = view.getUint32(12, true);
+    const flags = view.getUint32(16, true);
+    const counts = {
+      nodeCount: view.getUint32(20, true),
+      edgeCount: view.getUint32(24, true),
+      restrictedNodeCount: view.getUint32(28, true),
+      restrictionCount: view.getUint32(32, true),
+      wayCount: view.getUint32(36, true),
+      sectionCount: view.getUint32(40, true)
+    };
+    const totalBytes = Number(view.getBigUint64(44, true));
+    const coordinateScale = view.getUint32(52, true);
+    const lengthUnit = view.getUint32(56, true);
+    const checksumAlgorithm = view.getUint32(60, true);
+    const reserved = view.getUint32(64, true);
+    const expectedHeaderMin = 68 + BINARY_SECTION_SPECS.length * 16;
+
+    if (counts.sectionCount !== BINARY_SECTION_SPECS.length) throw new Error("Unexpected CSR section count");
+    if (headerBytes < expectedHeaderMin || headerBytes % 8 !== 0 || headerBytes > bytes.byteLength) {
+      throw new Error("Invalid CSR header size");
+    }
+    if (flags !== 0 || reserved !== 0) throw new Error("Unknown CSR header flags or reserved bits");
+    if (totalBytes !== bytes.byteLength) throw new Error("CSR declared file size does not match input size");
+    if (coordinateScale !== 10000000 || lengthUnit !== 1 || checksumAlgorithm !== 1) {
+      throw new Error("Unsupported CSR coordinate, length or checksum encoding");
+    }
+    if (!counts.nodeCount || !counts.edgeCount || !counts.wayCount) {
+      throw new Error("CSR graph counts must be nonzero");
+    }
+
+    const graph = {
+      ...counts,
+      majorVersion: major,
+      minorVersion: minor,
+      headerBytes,
+      totalBytes,
+      coordinateScale,
+      lengthUnit,
+      checksumAlgorithm
+    };
+    let previousEnd = headerBytes;
+    let arrayBytes = 0;
+    for (let i = 0; i < BINARY_SECTION_SPECS.length; i++) {
+      const descriptorOffset = 68 + i * 16;
+      const sectionOffsetBig = view.getBigUint64(descriptorOffset, true);
+      const sectionBytesBig = view.getBigUint64(descriptorOffset + 8, true);
+      if (sectionOffsetBig > BigInt(Number.MAX_SAFE_INTEGER) ||
+          sectionBytesBig > BigInt(Number.MAX_SAFE_INTEGER)) {
+        throw new Error("CSR section exceeds JavaScript safe integer range");
+      }
+      const sectionOffset = Number(sectionOffsetBig);
+      const sectionBytes = Number(sectionBytesBig);
+      const [name, Constructor, countFor] = BINARY_SECTION_SPECS[i];
+      const elementCount = countFor(counts);
+      const expectedBytes = elementCount * Constructor.BYTES_PER_ELEMENT;
+      if (sectionOffset % 8 !== 0 || sectionOffset < previousEnd ||
+          sectionBytes !== expectedBytes || sectionOffset + sectionBytes > totalBytes) {
+        throw new Error("Invalid CSR section bounds or byte length: " + name);
+      }
+      graph[name] = new Constructor(bytes.buffer, bytes.byteOffset + sectionOffset, elementCount);
+      previousEnd = sectionOffset + sectionBytes;
+      arrayBytes += sectionBytes;
+    }
+    graph.byteLength = arrayBytes;
+    return graph;
+  }
+
+  function validateBinaryGraph(graph) {
+    if (!graph || !graph.offsets || !graph.edgeTarget) throw new TypeError("Invalid loaded CSR graph");
+    if (graph.offsets.length !== graph.nodeCount + 1 || graph.offsets[0] !== 0 ||
+        graph.offsets[graph.nodeCount] !== graph.edgeCount) {
+      throw new Error("CSR node edge offsets have invalid endpoints");
+    }
+    for (let i = 1; i < graph.offsets.length; i++) {
+      if (graph.offsets[i] < graph.offsets[i - 1]) throw new Error("CSR node offsets are not monotonic");
+    }
+    for (let i = 0; i < graph.edgeCount; i++) {
+      if (graph.edgeTarget[i] >= graph.nodeCount) throw new Error("CSR edge target is outside node range");
+      if (!Number.isFinite(graph.edgeLengthKm[i]) || graph.edgeLengthKm[i] <= 0) {
+        throw new Error("CSR edge length is not finite and positive");
+      }
+      if (graph.edgeSpeedKmh[i] < 5 || graph.edgeSpeedKmh[i] > 255) {
+        throw new Error("CSR edge speed is outside supported range");
+      }
+      if (graph.edgeWay[i] >= graph.wayCount) throw new Error("CSR edge way index is outside way range");
+    }
+    if (graph.restrictionOffsets.length !== graph.restrictedNodeCount + 1 ||
+        graph.restrictionOffsets[0] !== 0 ||
+        graph.restrictionOffsets[graph.restrictedNodeCount] !== graph.restrictionCount) {
+      throw new Error("CSR restriction offsets have invalid endpoints");
+    }
+    for (let i = 1; i < graph.restrictionOffsets.length; i++) {
+      if (graph.restrictionOffsets[i] < graph.restrictionOffsets[i - 1]) {
+        throw new Error("CSR restriction offsets are not monotonic");
+      }
+    }
+    for (let i = 0; i < graph.restrictedNodeCount; i++) {
+      if (graph.restrictionNodeIds[i] >= graph.nodeCount ||
+          (i && graph.restrictionNodeIds[i] <= graph.restrictionNodeIds[i - 1])) {
+        throw new Error("CSR restricted node IDs are invalid or unsorted");
+      }
+    }
+    for (let i = 0; i < graph.restrictionCount; i++) {
+      if (graph.restrictionFromWay[i] >= graph.wayCount ||
+          graph.restrictionToWay[i] >= graph.wayCount ||
+          graph.restrictionKind[i] > 1 || graph.restrictionUTurn[i] > 1) {
+        throw new Error("CSR turn restriction row is invalid");
+      }
+    }
+    return {
+      nodeCount: graph.nodeCount,
+      edgeCount: graph.edgeCount,
+      restrictedNodeCount: graph.restrictedNodeCount,
+      restrictionCount: graph.restrictionCount,
+      wayCount: graph.wayCount,
+      byteLength: graph.byteLength
     };
   }
 
@@ -446,5 +609,5 @@
     return lo < graph.restrictionNodeIds.length && graph.restrictionNodeIds[lo] === node ? lo : -1;
   }
 
-  return { create, findPath, findPathTypedDijkstra, testHeapInvariant, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL };
+  return { create, findPath, findPathTypedDijkstra, loadBinary, validateBinaryGraph, testHeapInvariant, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL };
 });
