@@ -28,33 +28,42 @@ for(let y=0;y<side;y++) {
     if(y+1<side){addEdge(x,y,x,y+1);addEdge(x,y+1,x,y);}
   }
 }
-const graph=CSR.create({region:"csr-grid-benchmark",nodes,edges,turnRestrictions:[]});
+const graph=CSR.create({region:"csr-grid-astar-benchmark",nodes,edges,turnRestrictions:[]});
 const start=id(0,0),goal=id(side-1,side-1);
 
 function assertEquivalent(startNode,goalNode,mode) {
   const reference=CSR.findPath(graph,startNode,goalNode,mode);
   const compact=CSR.findPathTypedDijkstra(graph,startNode,goalNode,mode);
-  assert(reference && compact,"both searches find a path for "+startNode+" -> "+goalNode);
+  const astar=CSR.findPathTypedAStar(graph,startNode,goalNode,mode);
+  assert(reference && compact && astar,"all three searches find a path for "+startNode+" -> "+goalNode);
   assert(Math.abs(reference.cost-compact.cost)<1e-7,
     "typed-state Dijkstra must match the reference optimum for "+startNode+" -> "+goalNode+" ("+mode+")");
-  return {reference,compact};
+  assert(Math.abs(reference.cost-astar.cost)<1e-7,
+    "typed-state A* must match the reference optimum for "+startNode+" -> "+goalNode+" ("+mode+")");
+  assert(CSR.testTypedHeuristicConsistency(graph,goalNode,mode),
+    "A* heuristic must be consistent for "+goalNode+" ("+mode+")");
+  return {reference,compact,astar};
 }
 
-// Warm up both implementations before collecting timing samples.
+// Warm up all implementations before collecting timing samples.
 for(let i=0;i<3;i++) assertEquivalent(start,goal,"fastest");
 
-let referenceResult=null,typedResult=null;
-const referenceTimes=[],typedTimes=[];
+let referenceResult=null,typedResult=null,astarResult=null;
+const referenceTimes=[],typedTimes=[],astarTimes=[];
 for(let i=0;i<11;i++) {
   let t0=performance.now();
   referenceResult=CSR.findPath(graph,start,goal,"fastest");
   let t1=performance.now();
   typedResult=CSR.findPathTypedDijkstra(graph,start,goal,"fastest");
   let t2=performance.now();
-  assert(referenceResult && typedResult);
+  astarResult=CSR.findPathTypedAStar(graph,start,goal,"fastest");
+  let t3=performance.now();
+  assert(referenceResult && typedResult && astarResult);
   assert(Math.abs(referenceResult.cost-typedResult.cost)<1e-7);
+  assert(Math.abs(referenceResult.cost-astarResult.cost)<1e-7);
   referenceTimes.push(t1-t0);
   typedTimes.push(t2-t1);
+  astarTimes.push(t3-t2);
 }
 
 // Check additional deterministic origin/destination pairs in both cost modes.
@@ -79,17 +88,22 @@ function median(values) {
 
 assert.equal(referenceResult.visited,typedResult.visited,
   "zero-heuristic typed-state Dijkstra should expand the same grid states");
-assert(typedResult.searchWorkspaceBytes>0);
+assert(astarResult.visited < typedResult.visited,
+  "admissible A* should expand fewer states than zero-heuristic Dijkstra on this grid");
+assert(typedResult.searchWorkspaceBytes>0 && astarResult.searchWorkspaceBytes>0);
 console.log(JSON.stringify({
   nodes:graph.nodeCount,
   directedEdges:graph.edgeCount,
   differentialPairs:pairChecks,
   referenceVisited:referenceResult.visited,
-  typedVisited:typedResult.visited,
-  visitedDelta:typedResult.visited-referenceResult.visited,
+  typedDijkstraVisited:typedResult.visited,
+  astarVisited:astarResult.visited,
+  astarExpansionReductionPercent:Number(((1-astarResult.visited/typedResult.visited)*100).toFixed(2)),
   referenceMedianMs:Number(median(referenceTimes).toFixed(3)),
-  typedMedianMs:Number(median(typedTimes).toFixed(3)),
-  typedWorkspaceBytes:typedResult.searchWorkspaceBytes,
+  typedDijkstraMedianMs:Number(median(typedTimes).toFixed(3)),
+  astarMedianMs:Number(median(astarTimes).toFixed(3)),
+  typedDijkstraWorkspaceBytes:typedResult.searchWorkspaceBytes,
+  astarWorkspaceBytes:astarResult.searchWorkspaceBytes,
   timingSamples:referenceTimes.length
 },null,2));
-console.log("PASS: typed-state Dijkstra matches corrected reference costs across deterministic grid pairs and both cost modes");
+console.log("PASS: typed-state A* matches reference costs, passes consistency checks and expands fewer grid states than Dijkstra");
