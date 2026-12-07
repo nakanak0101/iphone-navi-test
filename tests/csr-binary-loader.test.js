@@ -82,4 +82,33 @@ const badTarget = Buffer.from(buffer);
 badTarget.writeUInt32LE(99, descriptors[3].offset);
 assert.throws(() => CSR.validateBinaryGraph(CSR.loadBinary(badTarget)), /target/i);
 
+// Header and descriptor hardening: reject unknown header extensions, unclaimed
+// trailing bytes, wrong array values and corrupt restriction ranges.
+const extendedHeader = Buffer.from(buffer);
+extendedHeader.writeUInt32LE(304, 12);
+assert.throws(() => CSR.loadBinary(extendedHeader), /header size/i);
+
+const trailingBytes = Buffer.concat([Buffer.from(buffer), Buffer.from([0])]);
+trailingBytes.writeBigUInt64LE(BigInt(trailingBytes.byteLength), 44);
+assert.throws(() => CSR.loadBinary(trailingBytes), /sections do not cover/i);
+
+const badCoordinate = Buffer.from(buffer);
+badCoordinate.writeInt32LE(2000000000, descriptors[0].offset);
+assert.throws(() => CSR.loadBinary(badCoordinate), /coordinate/i);
+
+const badRestrictionOffset = Buffer.from(buffer);
+badRestrictionOffset.writeUInt32LE(99, descriptors[9].offset + 4);
+assert.throws(() => CSR.loadBinary(badRestrictionOffset), /restriction offsets/i);
+
+const missingWayReference = Buffer.from(buffer);
+missingWayReference.writeUInt32LE(0, descriptors[10].offset);
+assert.throws(() => CSR.loadBinary(missingWayReference), /restriction row/i);
+
+// The loader must honor a view's byteOffset and byteLength, not the backing
+// ArrayBuffer's larger extent.
+const padded = Buffer.concat([Buffer.from([9, 8, 7, 6]), Buffer.from(buffer), Buffer.from([5, 4])]);
+const view = new Uint8Array(padded.buffer, padded.byteOffset + 4, buffer.byteLength);
+const viewGraph = CSR.loadBinary(view);
+assert.equal(CSR.validateBinaryGraph(viewGraph).nodeCount, 3);
+
 console.log("PASS: NAVICSR1 header/section validation, dense-index routing, turn restrictions, Float32 speed and corruption checks");
