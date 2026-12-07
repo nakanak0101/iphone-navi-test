@@ -161,7 +161,7 @@
       else hi = mid;
     }
     if (lo >= graph.restrictionNodeIds.length || graph.restrictionNodeIds[lo] !== viaNode) return true;
-    let hasOnly = false, allowedOnly = false;
+    let hasOnly = false, allowedOnly = true;
     for (let i = graph.restrictionOffsets[lo]; i < graph.restrictionOffsets[lo + 1]; i++) {
       if (graph.restrictionFromWay[i] !== incomingWay) continue;
       const toWay = graph.restrictionToWay[i];
@@ -171,7 +171,9 @@
         if (sameWayUTurn ? isUTurn : outgoingWay === toWay) return false;
       } else {
         hasOnly = true;
-        if (sameWayUTurn ? isUTurn : outgoingWay === toWay) allowedOnly = true;
+        // Every concurrently applicable only_* relation constrains the exit.
+        // Their allowed-exit sets therefore combine by intersection, not union.
+        allowedOnly = allowedOnly && (sameWayUTurn ? isUTurn : outgoingWay === toWay);
       }
     }
     return !hasOnly || allowedOnly;
