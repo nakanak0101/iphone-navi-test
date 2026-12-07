@@ -383,20 +383,23 @@
     let visited = 0, goalState = -1;
 
     while (heap.size) {
+      const state = heap.pop();
+      const node = state === startState ? start : graph.edgeTarget[state];
+      const expectedPriority = gScore[state];
+      // Ignore stale heap entries and accept an already-optimal goal before
+      // enforcing the expansion budget. The budget counts expanded states,
+      // not heap pops.
+      if (heap.lastPriority > expectedPriority + 1e-8) continue;
+      if (node === goal) {
+        goalState = state;
+        break;
+      }
       if (visited >= maxVisitedStates) {
         return {
           path: null, edgePath: null, km: null, minutes: null, cost: null,
           visited, searchBudgetExceeded: true,
           searchWorkspaceBytes: gScore.byteLength + parentState.byteLength + heap.byteLength
         };
-      }
-      const state = heap.pop();
-      const node = state === startState ? start : graph.edgeTarget[state];
-      const expectedPriority = gScore[state];
-      if (heap.lastPriority > expectedPriority + 1e-8) continue;
-      if (node === goal) {
-        goalState = state;
-        break;
       }
       visited++;
 
