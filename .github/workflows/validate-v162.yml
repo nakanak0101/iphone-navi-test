@@ -166,6 +166,13 @@ jobs:
           set -euo pipefail
           python tests/test_v163_routing_contracts.py
 
+      - name: Test NAVICSR1 binary builder and loader
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_csr_binary_builder.py
+          node tests/csr-binary-loader.test.js
+
       - name: Run Python and shell static checks
         shell: bash
         run: |
@@ -184,6 +191,36 @@ jobs:
           python tools/create_offline_asset_manifest.py
           python tools/validate_release.py
           python "$GITHUB_WORKSPACE/tools/measure_mobile_payload.py" --region-dir "$APP_DIR/data/regions/chiba" --output "$APP_DIR/data/regions/chiba/mobile-payload-report.json"
+
+      - name: Build standalone Chiba CSR experiment (kept outside the PWA package)
+        id: build_csr_experiment
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          INPUT="$APP_DIR/data/regions/chiba/chiba-routing.json.gz"
+          OUTPUT="$RUNNER_TEMP/chiba-csr-experiment/chiba-routing.csr"
+          test -s "$INPUT"
+          mkdir -p "$RUNNER_TEMP/chiba-csr-experiment"
+          python "$GITHUB_WORKSPACE/tools/build_csr_binary.py" "$INPUT" "$OUTPUT"
+          node - "$GITHUB_WORKSPACE/experiments/csr-graph.js" "$OUTPUT" <<'NODE'
+          const fs = require("node:fs");
+          const CSR = require(process.argv[2]);
+          const graph = CSR.loadBinary(fs.readFileSync(process.argv[3]));
+          const summary = CSR.validateBinaryGraph(graph);
+          const goal = graph.edgeTarget[0];
+          const route = CSR.findPathTypedDijkstra(graph, 0, goal, "shortest");
+          if (!route || route.edgePath.length === 0) throw new Error("CSR binary sample route failed");
+          console.log(JSON.stringify({ ...summary, sampleRouteEdges: route.edgePath.length, sampleRouteKm: route.km }));
+          NODE
+
+      - name: Upload standalone Chiba CSR experiment
+        if: steps.build_csr_experiment.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: chiba-routing-csr-experimental
+          path: "$RUNNER_TEMP/chiba-csr-experiment/"
+          retention-days: 14
 
       - name: Prepare complete offline package artifact
         shell: bash
