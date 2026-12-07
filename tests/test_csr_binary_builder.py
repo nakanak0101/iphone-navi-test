@@ -69,6 +69,11 @@ class CsrBinaryBuilderTests(unittest.TestCase):
                 "viaNodeMissing": 1, "fromWayMissing": 1, "toWayMissing": 1
             })
             self.assertEqual(report["restrictedViaNodes"], 1)
+            self.assertEqual(report["sha256"], BUILDER.sha256_file(output))
+            self.assertEqual(report["fileBytes"], output.stat().st_size)
+            manifest = json.loads(output.with_suffix(".csr.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["sha256"], report["sha256"])
+            self.assertEqual(manifest["sourceSha256"], BUILDER.sha256_file(source))
             data = output.read_bytes()
             header = BUILDER.HEADER_BASE.unpack(data[:BUILDER.HEADER_BASE.size])
             self.assertEqual(header[0], b"NAVICSR1")
