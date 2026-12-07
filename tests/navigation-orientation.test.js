@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import {createOrientationController,normalizeBearing,smoothBearing} from "../experiments/navigation-orientation.js";
+assert.equal(normalizeBearing(360),0);assert.equal(normalizeBearing(-1),359);assert.equal(smoothBearing(359,1,.5),0);
+const now=10000,c=createOrientationController({mode:"north-up",follow:true});
+assert.equal(c.resolve({heading:{degrees:90,timestampMs:now,accuracyDeg:1},nowMs:now}).bearingDeg,0);
+c.setMode("heading-up");assert.equal(c.resolve({heading:{degrees:90,timestampMs:now-100,accuracyDeg:2},nowMs:now}).bearingDeg,90);
+assert.equal(c.resolve({heading:{degrees:180,timestampMs:now-9000,accuracyDeg:2},nowMs:now}).bearingDeg,90);
+c.manualRotate();assert.equal(c.resolve({heading:{degrees:100,timestampMs:now,accuracyDeg:1},nowMs:now}).cameraRotate,false);
+c.recenter();assert.equal(c.snapshot().mode,"heading-up");assert.equal(c.resolve({heading:{degrees:100,timestampMs:now,accuracyDeg:1},nowMs:now}).cameraRotate,true);
+c.setMode("course-up");
+assert.equal(c.resolve({course:{degrees:200,timestampMs:now,accuracyDeg:1},speedMps:.5,gpsAccuracyM:5,nowMs:now}).bearingDeg,100);
+assert.equal(c.resolve({course:{degrees:200,timestampMs:now,accuracyDeg:1},speedMps:5,gpsAccuracyM:50,nowMs:now}).bearingDeg,100);
+assert.equal(c.resolve({course:{degrees:200,timestampMs:now,accuracyDeg:1},speedMps:5,gpsAccuracyM:5,nowMs:now}).bearingDeg,200);
+console.log("navigation-orientation: PASS");

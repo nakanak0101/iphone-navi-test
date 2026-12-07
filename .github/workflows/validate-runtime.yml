@@ -201,6 +201,8 @@ jobs:
           set -euo pipefail
           node tests/navigation-ux-contracts.test.js
           node tests/navigation-lifecycle-contracts.test.js
+          node tests/navigation-storage.test.js
+          node tests/navigation-orientation.test.js
 
       - name: Run V1.6.3 routing contract simulations (spec-only)
         shell: bash

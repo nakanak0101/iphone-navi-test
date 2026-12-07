@@ -89,3 +89,12 @@ The experimental module `experiments/navigation-lifecycle.js` is intentionally n
 - stage timing marks and duration calculations; any `performance.memory` reading is explicitly labeled JavaScript heap only, not total iOS WebKit process memory.
 
 Contract coverage is run in CI through `tests/navigation-lifecycle-contracts.test.js`. These are deterministic unit tests only. They do not prove iOS event delivery, background GPS continuity, persistent storage or real map-controller behavior. The feature remains disabled in the production PWA pending source integration and actual iPhone testing.
+
+
+## 9. IndexedDB and orientation prototypes (2026-12-07)
+
+Two independent prototypes are added under `experiments/`:
+- `navigation-storage.js`: IndexedDB schema v1 with `tracks`, `trackPoints`, and `settings` stores. Point rows use compound key [trackId, segmentId, sequence]. Batch append updates points and metadata in a single readwrite transaction; invalid data and transaction failure must not advance the point count. The module has no network/upload path and is not loaded by the PWA.
+- `navigation-orientation.js`: independent north-up / heading-up / course-up state. Recenter is separate from orientation selection; manual rotation suppresses automatic camera rotation until explicit resume. It rejects stale/inaccurate samples and does not use course while stationary.
+
+A dependency-free fake IndexedDB contract harness exercises the repository's API transaction boundaries in CI. This does not establish iOS Safari quota, eviction or crash durability. Production activation remains blocked on migration review and real iPhone Safari checks.
