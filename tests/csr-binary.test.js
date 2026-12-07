@@ -54,7 +54,10 @@ assert.equal(decoded.lonE7.buffer,encoded.buffer,
   "aligned little-endian sections should be zero-copy views over the original binary buffer");
 assert.equal(decoded.latE7.buffer,encoded.buffer);
 assert.equal(decoded.edgeTarget.buffer,encoded.buffer);
+assert.equal(decoded.edgeLengthMm.buffer,encoded.buffer);
 assert.equal(decoded.edgeSpeedKmh.buffer,encoded.buffer);
+assert.equal(decoded.edgeLengthKm,undefined,
+  "binary-backed graph should not allocate a duplicate Float32 edge-length array");
 assert.equal(decoded.lonE7.byteOffset,inspected.descriptors.find(x=>x.name==="longitudeE7").offset);
 assert.equal(decoded.nodeCount,original.nodeCount);
 assert.equal(decoded.edgeCount,original.edgeCount);
@@ -85,6 +88,12 @@ const avoidBefore=CSR.findPathTypedDijkstra(original,"A","E","fastest",{avoidTol
 const avoidAfter=CSR.findPathTypedDijkstra(decoded,toDenseId("A"),toDenseId("E"),"fastest",{avoidTolls:true});
 assert(avoidBefore && avoidAfter);
 assert.deepEqual(restoreOriginalPath(avoidAfter.path),avoidBefore.path);
+
+// A decoded graph can be re-encoded directly from the same mm array without creating km copies.
+const reencoded=Binary.encode(decoded);
+const redecode=Binary.decode(reencoded);
+assert.deepEqual(redecode.edgeLengthMm,decoded.edgeLengthMm);
+assert.equal(redecode.edgeLengthMm.buffer,reencoded.buffer);
 
 // A Uint8Array view with a non-zero byteOffset is valid input.
 const prefixed=new Uint8Array(encoded.byteLength+13);
