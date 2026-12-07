@@ -1,6 +1,10 @@
 const assert = require("node:assert/strict");
 const CSR = require("../experiments/csr-graph.js");
 
+const heapOrder = CSR.testHeapInvariant();
+assert.deepEqual(heapOrder,[109,103,105,104,101,107,108,102,106,100],
+  "typed binary heap must pop states in ascending priority, including after growth");
+
 function objectRoute(raw, start, goal, options = {}) {
   const index = raw.nodes;
   const adjacency = Object.create(null);
