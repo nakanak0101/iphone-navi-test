@@ -151,6 +151,13 @@ jobs:
           python tools/estimate_csr_bytes.py --nodes 1941701 --edges 4166791 --restricted-nodes 353 --restrictions 575
           python tools/estimate_csr_bytes.py --nodes 1941701 --edges 4166791 --restricted-nodes 353 --restrictions 575 --heap-entry-capacity 1048576 --other-resident-bytes 67108864
 
+      - name: Verify CSR builder strict restriction mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_csr_binary_builder.py
+          python -m py_compile tools/build_csr_binary.py tests/test_csr_binary_builder.py
+
       - name: Test NAVICSR1 binary builder and loader
         shell: bash
         run: |
