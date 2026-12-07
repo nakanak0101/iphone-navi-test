@@ -88,6 +88,10 @@ const extendedHeader = Buffer.from(buffer);
 extendedHeader.writeUInt32LE(304, 12);
 assert.throws(() => CSR.loadBinary(extendedHeader), /header size/i);
 
+const unpaddedHeader = Buffer.from(buffer);
+unpaddedHeader.writeUInt32LE(292, 12);
+assert.throws(() => CSR.loadBinary(unpaddedHeader), /header size/i);
+
 const trailingBytes = Buffer.concat([Buffer.from(buffer), Buffer.from([0])]);
 trailingBytes.writeBigUInt64LE(BigInt(trailingBytes.byteLength), 44);
 assert.throws(() => CSR.loadBinary(trailingBytes), /sections do not cover/i);
