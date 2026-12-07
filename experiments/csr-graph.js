@@ -213,6 +213,12 @@
     get size() { return this.values.length; }
   }
 
+  function edgeLengthKmAt(graph, edgeIndex) {
+    if (graph.edgeLengthKm) return graph.edgeLengthKm[edgeIndex];
+    if (graph.edgeLengthMm) return graph.edgeLengthMm[edgeIndex] / 1000000;
+    throw new Error("CSR graph has no edge length array");
+  }
+
   function findPath(graph, startId, goalId, mode = "fastest", options = {}) {
     const start = graph.nodeIndex.get(String(startId));
     const goal = graph.nodeIndex.get(String(goalId));
@@ -241,7 +247,7 @@
         if (options.avoidTolls && (flags & FLAG_TOLL)) continue;
         const to = graph.edgeTarget[ei], way = graph.edgeWay[ei];
         if (!transitionAllowed(graph, node, currentState.incomingWay, way, to, currentState.incomingFrom)) continue;
-        const km = graph.edgeLengthKm[ei], speed = graph.edgeSpeedKmh[ei];
+        const km = edgeLengthKmAt(graph,ei), speed = graph.edgeSpeedKmh[ei];
         const cost = mode === "shortest" ? km : km / Math.max(5, speed) * 60;
         const nextKey = keyOf(to, way, node);
         const candidate = g.get(current.key) + cost;
@@ -264,9 +270,9 @@
       path.unshift(graph.nodeIds[previous.node]);
       key = step.previous;
     }
-    const km = edgePath.reduce((sum, edge) => sum + graph.edgeLengthKm[edge], 0);
+    const km = edgePath.reduce((sum, edge) => sum + edgeLengthKmAt(graph,edge), 0);
     const minutes = edgePath.reduce((sum, edge) =>
-      sum + graph.edgeLengthKm[edge] / Math.max(5, graph.edgeSpeedKmh[edge]) * 60, 0);
+      sum + edgeLengthKmAt(graph,edge) / Math.max(5, graph.edgeSpeedKmh[edge]) * 60, 0);
     return { path, edgePath, km, minutes, cost: g.get(goalKey), visited };
   }
 
@@ -402,7 +408,7 @@
         const nextNode = graph.edgeTarget[ei];
         const nextWay = graph.edgeWay[ei];
         if (!transitionAllowed(graph, node, incomingWay, nextWay, nextNode, incomingFrom)) continue;
-        const km = graph.edgeLengthKm[ei];
+        const km = edgeLengthKmAt(graph,ei);
         const speed = graph.edgeSpeedKmh[ei];
         const edgeCost = mode === "shortest" ? km : km / Math.max(5, speed) * 60;
         const candidate = gScore[state] + edgeCost;
@@ -425,9 +431,9 @@
     edgePath.reverse();
     const path = [startId];
     for (const edge of edgePath) path.push(graph.nodeIds[graph.edgeTarget[edge]]);
-    const km = edgePath.reduce((sum, edge) => sum + graph.edgeLengthKm[edge], 0);
+    const km = edgePath.reduce((sum, edge) => sum + edgeLengthKmAt(graph,edge), 0);
     const minutes = edgePath.reduce((sum, edge) =>
-      sum + graph.edgeLengthKm[edge] / Math.max(5, graph.edgeSpeedKmh[edge]) * 60, 0);
+      sum + edgeLengthKmAt(graph,edge) / Math.max(5, graph.edgeSpeedKmh[edge]) * 60, 0);
     return {
       path, edgePath, km, minutes,
       cost: gScore[goalState],
