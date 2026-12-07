@@ -97,3 +97,14 @@ Last updated: 2026-12-07
 - Runtime workflow Run #89 (commit 42dd20f72f30f83aa8d5d2ce71e02342934cce45) was observed pending at check time; CI outcome is not yet known. The prior Chiba build Run #85 was in progress at check time; no success claim made.
 - The real-data CSR builder currently decompresses gzip to a temporary JSON file, memory-maps it, builds a node-ID dense-index dictionary plus typed binary sections, then writes the final artifact. It is not a fully streaming gzip-to-typed-array pipeline and its build peak RSS still needs profiling. This must remain a separate build-time limitation.
 - Production graph, app startup and route engine are unchanged. CSR remains experimental. PR #2 remains Draft and unmerged; no Pages publication or deployment.
+
+
+## 2026-12-07 CSR strict restriction and stream-builder review
+- Inspected the complete experimental CSR build path. For .gz input it currently writes the full decompressed JSON to a temporary file, mmaps it, constructs a full OSM node-ID -> dense-index Python dict, and holds the output arrays plus degree/cursor arrays. It avoids a Python JSON object tree but is not direct gzip-to-binary streaming, and peak builder RSS has not yet been measured.
+- Added opt-in `--strict-restrictions` to tools/build_csr_binary.py. When enabled, any turn-restriction row that cannot resolve its via node/from-way/to-way aborts before writing the binary. Experimental default remains unchanged for backwards compatibility.
+- Added strict-mode success/failure regression fixtures to tests/test_csr_binary_builder.py and a CI step to run these tests and Python syntax checks.
+- Existing Chiba snapshot contained 587 supported-format restrictions and 12 unresolved way references; strict mode should reject that snapshot rather than silently claim completeness. This is a safety gate, not a claim that all OSM restriction forms are now supported.
+- Latest Run #92 (runtime) and Run #87 (Chiba build) were pending when recorded. Several earlier runs were cancelled by subsequent commits; no CI success is claimed for the newest edits.
+- Next optimization design: replace gzip -> full temporary JSON with incremental record parsing and disk-backed/external node-ID indexing; stream sorted/partitioned intermediate data to bounded binary staging sections; report process peak RSS, temp disk high-water, elapsed time and exact source/output counts. This is not yet implemented.
+- Next correctness gates: compare source schema-v3 records to CSR directed endpoints, E7 coordinate rounding, length/speed encoding/fallbacks, flags, way dictionary IDs and turn restrictions; route differential tests on Chiba subgraphs; preserve names/geometry/spatial index and unsupported restrictions before production eligibility.
+- Production app/runtime remains JSON-based and unchanged. CSR remains experimental. PR #2 stays Draft/unmerged; no Pages publication/deploy. Real iPhone Safari testing is still required.
