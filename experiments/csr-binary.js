@@ -291,7 +291,17 @@
   }
 
   function readArray(view, descriptor, Type, getter, width) {
+    if (descriptor.byteLength % width !== 0) {
+      throw new Error("CSR section length is not a whole number of elements: " + descriptor.name);
+    }
     const length = descriptor.byteLength / width;
+    const absoluteOffset = view.bytes.byteOffset + descriptor.offset;
+    // Real offline package reads use a full ArrayBuffer and 8-byte-aligned sections.
+    // Reuse those bytes directly on little-endian devices instead of duplicating the arrays.
+    if (HOST_LITTLE_ENDIAN && absoluteOffset % width === 0) {
+      return new Type(view.bytes.buffer, absoluteOffset, length);
+    }
+    // Unaligned/subview inputs or big-endian hosts take the defensive copy path.
     const output = new Type(length);
     const dataView = new DataView(view.bytes.buffer, view.bytes.byteOffset, view.bytes.byteLength);
     for (let i = 0; i < length; i++) {
