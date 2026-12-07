@@ -6,39 +6,72 @@ Last updated: 2026-12-07
 - Repository: nakanak0101/iphone-navi-test
 - Source archive: iphone_navi_v1_6.zip (V1.6.1 baseline)
 - Integration branch: integrate/v1.6.2-source-20261205
-- PR #2 targets improve/routing-barriers-v162 and must remain Draft until explicitly approved.
+- PR #2 targets improve/routing-barriers-v162 and remains Draft.
 - Do not merge, publish GitHub Pages, or deploy from this integration work.
-- The production PWA continues to use the verified JSON routing graph. NAVICSR1 remains experimental and is not wired into production.
+- Production PWA continues to use the JSON routing graph. NAVICSR1 remains a separate experiment and is not wired into production.
 
-## Verified on current branch
-- Runtime workflow Run #72, commit f888d6a354202e5b62e506278139f8a1059564cd: SUCCESS.
-- Runtime Run #72 passed V1.6.1 JavaScript regression, vehicle-barrier patch/Collector integration, Japanese search patch, Service Worker cache isolation, graph memory/spatial-index patch, download preflight, storage persistence, CSR memory estimate, NAVICSR1 builder/loader, typed-array CSR graph, deterministic-grid Dijkstra benchmark, randomized differential routing comparison, V1.6.3 spec-only routing simulations, Python compilation and static checks.
-- NAVICSR1 header validation accepts the defined 296-byte v1 header (292-byte descriptor table padded to an 8-byte boundary); rejects 292-byte unpadded and 304-byte extended headers.
-- CSR memory estimate for the observed Chiba graph counts (1,941,701 nodes, 4,166,791 directed edges, 353 restricted via nodes, 575 restriction rows): fixed CSR arrays 98,311,232 bytes; Dijkstra g-score + parent arrays 50,001,504 bytes, excluding heap, object/runtime overhead, map/POI/address datasets and any input copy.
-- Builder manifest SHA-256 and file size are asserted against the produced binary/source in builder tests. The NAVICSR1 binary itself does NOT currently embed or validate a payload checksum in the iPhone loader; header field 60 identifies SHA-256 encoding but is not a payload digest.
+## Latest CI verification (commit 5c94ad6)
+- Runtime validation Run #86: SUCCESS.
+  - URL: https://github.com/nakanak0101/iphone-navi-test/actions/runs/47751019919
+  - Covered V1.6.1 JS regression suite; barrier patch/Collector; Japanese search; Service Worker cache isolation; graph memory/spatial index; download preflight; storage persistence; CSR binary builder/loader and typed-array routing simulations; in-memory track storage model; GPX 1.1 fixture contracts; isolated orientation/GPS contracts; V1.6.3 routing spec simulations; Python/syntax/static checks.
+- Chiba build Run #83: SUCCESS.
+  - URL: https://github.com/nakanak0101/iphone-navi-test/actions/runs/47751019940
+  - All 25 workflow steps passed, including real Chiba artifact generation, release validation, CSR experiment build, and uploads.
+- The GPX and track-storage suites are simulation/fixture tests, not production GPX parser or IndexedDB repository integration.
+- Orientation/GPS contracts are isolated deterministic tests, not connected to the production map controller.
+- CI success is not physical iPhone Safari validation.
 
-## Chiba package build status
-- Latest observed Chiba workflow Run #72: IN_PROGRESS at 2026-12-07 04:17 UTC; dependency setup and vehicle barrier patch/Collector tests passed; legacy JavaScript test step was in progress at last check.
-- The workflow had not yet reached Chiba map/routing/POI/address generation at that observation.
-- No completion, package artifact, or full Chiba offline package success has been confirmed. Do not mark it successful until the final workflow conclusion and artifacts are inspected.
-- Older Chiba attempts associated with replaced commits were cancelled and do not count as failures or successes for current HEAD.
+## Chiba build artifact audit
+- Full PWA artifact ID: 16031748457; compressed ZIP size 187,955,987 bytes; 1,113 entries; ZIP CRC test passed.
+- CSR experiment artifact ID: 16032815211; ZIP size 39,739,901 bytes; contains a 98,337,367-byte NAVICSR1 binary and metadata; ZIP CRC test passed.
+- Diagnostics artifact ID: 16032535926; ZIP size 2,052 bytes; ZIP CRC test passed.
+- Chiba graph: 1,942,216 nodes; 4,167,881 directed edges; 90,552 POIs.
+- Payload files:
+  - chiba-routing.json.gz: 77,200,937 bytes; SHA-256 d27320dd63f13a3d0804654006785ad28a859016e194cdc67bde4e732e3f1cfc.
+  - chiba-poi.json.gz: 4,802,398 bytes; SHA-256 a9621cf58913f85cfdcb75e46bb3efea9c8c1c70cca0b41478e9e0dfd1e5ac83.
+  - chiba-addresses.json.gz: 502,175 bytes; SHA-256 89cf37e49abacb36d0fa4ea546627c8aa04a17fa8cfe7f80f9a74d0bab7c7c7d.
+  - chiba.pmtiles: 98,893,167 bytes; PMTiles v3 header. Full-file SHA-256 c64aff7d75923d12f81a7fbe7853bab7cd5ec8c1d4e6faefac97e3e63ab1840e. Header section ranges (root/metadata/leaf/tile) are within file bounds.
+- Artifact SHA-256 values for routing, POI and address compressed files match build-report.json exactly; byte sizes match.
+- The PMTiles v3 root, metadata, leaf and tile-data ranges are in bounds. The app’s PMTiles reader also validates the header during regional package download.
+- Offline map asset manifest lists 1,044 local assets; all 1,044 are present in the artifact. The four required MapLibre/PMTiles runtime files are present. The Service Worker cache key is iphone-navi-shell-v163-offline; region data requests are network-only/no-store and are not placed in the shell cache.
+- Chiba build script wall time: 44 minutes 43 seconds. Peak RSS on the Ubuntu build runner: 6,742,028 KiB. This is build-runner memory, NOT iPhone Safari memory.
+- Streaming payload report:
+  - routing compressed 77,200,937 bytes; decompressed 936,405,941 bytes (12.129x).
+  - POI compressed 4,802,398 bytes; decompressed 29,377,125 bytes.
+  - addresses compressed 502,175 bytes; decompressed 2,863,652 bytes.
+  - PMTiles 98,893,167 bytes (random-access archive; expansion ratio not applicable).
+- Full routing JSON was not materialized into a single in-memory host object during this audit because it exceeds the host inspection memory budget. CI build/release validators and streaming gzip size/integrity checks succeeded. Do not infer an additional full semantic JSON walk from this audit.
+- CSR metadata SHA-256 fcaedd256c2e3e43ea589d18ab18b8fd3d2e37374a646186d7117b00edfcdd0d matches the exact binary bytes and file size; NAVICSR1 header is 296 bytes, 1,942,216 nodes, 4,167,881 directed edges, 575 compiled restriction rows and 353 restricted via nodes.
+- CSR experiment limitations: not consumed by PWA runtime; lacks road names, route geometry and GPS spatial index; does not encode via-way/conditional restrictions or vehicle dimensions/weight. Production JSON remains authoritative.
 
-## Known experimental / production limitations
-- Typed-state Dijkstra uses a zero heuristic: it is Dijkstra, not A*.
-- CSR binary omits road names, route geometry and GPS spatial index; current schema does not encode via-way or conditional turn restrictions, or vehicle dimensions/weight.
-- CSR binary builder skips turn-restriction relations whose via-node/from-way/to-way cannot be resolved, and reports skipped counters. Production JSON remains authoritative.
-- Runtime validation is CI simulation, not iPhone Safari device proof. GPS, route, package download, offline relaunch, IndexedDB persistence/eviction, thermal and memory behavior still require physical iPhone tests.
-- No GitHub Pages deployment or public release is authorized by this integration work.
+## Important iPhone memory gate
+- Inspected the packaged app loading path: on startup, a saved Chiba region is automatically restored. The route blob is decompressed via DecompressionStream("gzip"), materialized as text, passed to JSON.parse, then converted by NaviOSMGraph.toGraph(raw, {consume:true}).
+- consume:true releases raw node/edge references incrementally during conversion, but the route JSON expands to approximately 936.4 MB of text before parsing; graph conversion also constructs per-node/per-edge objects plus spatial and segment indexes.
+- Exact Safari peak heap/RSS is not established. This is a high-priority real-device test and likely optimization target, especially on older/smaller-memory iPhones. Do not claim acceptable iPhone memory behavior until measured on supported devices.
+- Potential follow-up design should compare streaming/typed-array loading versus the current JSON.parse/object-graph path, while preserving route correctness and restrictions. Do not switch production to CSR without differential, memory and device validation.
+
+## Known routing limitations and safety posture
+- OSM build report: 6,903 turn-restriction relations found; 587 compiled; 1,787 unsupported; 4,510 outside graph.
+- via-way and conditional turn restrictions remain uncompiled. Same-way non-U-turn restrictions remain unsupported. Vehicle-specific dimensions/weight limits are not modeled. Conditional access/oneway is conservatively skipped. Unknown/unhandled restriction forms must not silently become unrestricted.
+- The Chiba build report lists 21,274 unsupported-access ways skipped and 126 unsupported-oneway ways skipped.
+- These limitations must remain visible in release notes and route-safety messaging.
+
+## GPS track / orientation status
+- Design and deterministic simulation groundwork exists in docs/NAVIGATION_UX_FEATURE_DESIGN.md, docs/NAVIGATION_UX_SIMULATION_CONTRACTS.md and tests/navigation-ux-contracts.test.js.
+- No production app integration for track recording, GPX import/export or new orientation modes is claimed.
+- Track persistence test uses an in-memory model, not IndexedDB.
+- GPX test is a fixture-based parser/exporter simulation, not the production app parser.
+- Real iPhone tests still needed for GPS, compass permission, orientation, track interruption/gaps, IndexedDB persistence, GPX round-trip, app switching, lock/force quit/resume, airplane mode and storage eviction.
 
 ## Next acceptance gates
-1. Finish Chiba offline package generation and inspect node/edge/POI/address counts, map tiles, archive byte size, validator output and artifacts.
-2. Measure actual CSR builder wall time and peak RSS; run memory scenarios, but label estimates separately from measured device/browser memory.
-3. Prepare an iPhone Safari test checklist covering online first download, airplane-mode reload, map display, address/POI search, route calculation, GPS foreground behavior, storage persistence/eviction and recovery.
-4. Extend routing restrictions only when OSM semantics, parser/compiler output, and reference-vs-experimental route behavior have regression evidence. Unknown/unhandled restriction forms must not silently become unrestricted.
-5. A payload checksum for NAVICSR1 requires a versioned format change (digest placement/covered byte range/verification behavior) and dedicated corruption tests before adoption.
+1. Perform real iPhone Safari cold-start tests with Chiba already installed; record load time, peak memory/termination behavior, route response and battery/thermal behavior. Prioritize the 936 MB decompressed route JSON/object-graph conversion.
+2. If memory is too high, prototype streaming/typed-array ingestion on a separate test branch or artifact and compare against the production JSON graph on deterministic route suites. Do not enable it without equivalence and real-device evidence.
+3. Validate offline relaunch, map rendering, address/POI search, route calculation and GPS in airplane mode on actual iPhone models, including iPhone XR as a legacy-class test device.
+4. Implement track recording/GPX only after inspecting and integrating with production location lifecycle and IndexedDB boundaries.
+5. Extend routing restrictions only with OSM semantics, parser/compiler output and reference-vs-experimental route evidence.
 
 ## Development discipline
-- Inspect source and CI logs before making claims.
-- Keep changes small, additive, and regression-tested.
-- Do not change the production routing engine or enable CSR without full differential, memory, browser and iPhone validation.
-- Do not publish, deploy, or merge PR #2.
+- Inspect source, CI logs and artifacts before claims.
+- Keep changes small, additive and regression-tested.
+- Keep CSR experimental until full differential, browser, memory and iPhone validation.
+- Do not publish, deploy or merge PR #2.
