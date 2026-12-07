@@ -19,24 +19,24 @@ The spatial chunks are independent from the route graph. The CSR graph is region
 
 ## 3. Container header
 
-All integer/floating fields are little-endian. The header is fixed-size and aligned to 8 bytes. The first format revision should use a 320-byte header: 64 bytes of fixed fields, fourteen 16-byte section descriptors (224 bytes total), and 32 reserved bytes for forward-compatible extension. Each section descriptor contains a uint64 offset and uint64 byte length. The fixed fields are:
+All integer/floating fields are little-endian. The implemented experimental v1 header is 296 bytes: a 68-byte fixed header, fourteen 16-byte section descriptors (224 bytes), and four zero padding bytes for 8-byte alignment. Each descriptor contains a uint64 offset and uint64 byte length. The fixed fields are:
 - 8-byte magic NAVICSR1
 - uint16 major version, uint16 minor version
 - uint32 header size
-- uint32 flags
+- uint32 flags (zero in v1)
 - uint32 node count
 - uint32 directed edge count
 - uint32 restricted via-node count
-- uint32 turn-restriction row count
-- uint32 road-name count
-- uint32 road-class count
+- uint32 compiled turn-restriction row count
+- uint32 way-index count (includes reserved index 0)
+- uint32 section count (14)
 - uint64 total file bytes
 - uint32 coordinate scale (10,000,000 for E7)
-- uint32 length unit (millimetres in v1)
-- uint32 checksum algorithm identifier
-- 32 reserved bytes set to zero
+- uint32 length encoding (1 = Float32 kilometres)
+- uint32 checksum algorithm (1 = SHA-256 in the sidecar manifest)
+- uint32 reserved (zero)
 
-The loader must reject unknown major versions, out-of-file section ranges, overlapping sections, unaligned offsets, invalid counts and nonzero reserved fields.
+The fourteen descriptors are in the exact order listed in section 4. The loader rejects unknown major versions, unexpected section counts, out-of-file or overlapping ranges, unaligned offsets, incorrect section lengths, unsupported encodings, invalid graph arrays and nonzero reserved fields.
 
 ## 4. Region-wide CSR sections
 
@@ -46,8 +46,8 @@ The loader must reject unknown major versions, out-of-file section ranges, overl
 | Node latitude | Int32 | N | E7 latitude |
 | Node edge offsets | Uint32 | N+1 | CSR adjacency ranges |
 | Edge target | Uint32 | E | Dense target node index |
-| Edge length | Uint32 | E | Millimetres |
-| Edge speed | Float32 | E | km/h; preserves fractional speed values |
+| Edge length | Float32 | E | Kilometres |
+| Edge speed | Float32 | E | km/h; fractional source speeds preserved |
 | Edge flags | Uint16 | E | Toll, bridge, tunnel, access/profile flags |
 | Edge way index | Uint32 | E | Compact way identity used by turn restrictions |
 | Restricted node IDs | Uint32 | R | Sorted dense via-node IDs only |
@@ -63,11 +63,13 @@ The format stores one directed edge for each legal travel direction. A reverse e
 
 ## 5. Chiba base array estimate
 
-Using the verified Run #31 build counts (N=1,941,701; E=4,166,791; R=587; T=587), the currently proposed fixed-width sections require 98,313,224 bytes (~93.76 MiB), before names, spatial chunks, header/alignment, typed-state Dijkstra workspace growth, browser runtime overhead and any extra vehicle profile arrays.
+A real NAVICSR1 binary was generated from the verified Chiba offline package routing graph (N=1,941,701; E=4,166,791; W=391,661; R=353; T=575). The fixed-width section payload is 98,311,232 bytes (~93.71 MiB); the complete file is 98,311,567 bytes (~93.71 MiB), including the 296-byte header and alignment padding. SHA-256: 752835d3cd27fdbeff87833b1d7f0e245aa1adf0e2f8b6c917df6253299fb611.
 
-This is a byte arithmetic estimate, not a measured binary build or an iPhone heap measurement. The separate Python estimator and tests are in tools/estimate_csr_bytes.py and tests/test_csr_memory_estimate.py.
+The sidecar compiler report records 587 turn-restriction records seen, 575 compiled rows and 12 skipped rows: four had a from-way absent from the emitted edge graph and eight had a to-way absent. No via-node was missing. This matches the current prototype's behavior of skipping restrictions whose via node or way indexes cannot be resolved; the 12 cases still need source-level audit before any production switch.
 
-Using millimetre lengths instead of Float32 km changes the edge-length array to the same 16,667,164 bytes (Uint32 per edge), while making units explicit and deterministic. Speeds use Float32 km/h to preserve fractional source values. A scan of the first 100,000 real Chiba directed edges found 236 fractional speed values, including 48.2802 km/h. Float32 still has finite precision; differential route-cost tests must validate its impact against the production Number-based reference.
+This is a measured binary file size, not an iPhone heap measurement. It excludes road names, route geometry, GPS spatial chunks, search indexes, route scratch arrays, browser overhead and vehicle-profile expansions. The separate estimator and tests are in tools/estimate_csr_bytes.py and tests/test_csr_memory_estimate.py.
+
+Float32 kilometres and Float32 km/h preserve the current CSR prototype's fractional source values more faithfully than integer rounding. Float32 is still less precise than the original JSON Number values; route-cost differential tests against the production reference remain an acceptance gate.
 
 ## 6. Search workspace
 
