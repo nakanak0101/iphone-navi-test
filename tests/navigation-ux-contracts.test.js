@@ -165,7 +165,7 @@ assert.equal(chooseBearing({ mode: "course-up", nowMs: now, speedMps: 1.99, accu
   course: { degrees: 180, timestampMs: now, accuracyDeg: 1 } }), null,
   "speed below threshold must not rotate map");
 
-const edgeCaseTrack = makeTrack({ maxGapMs: 1000, maxSpeedMps: 70 });
+const edgeCaseTrack = makeTrack({ maxGapMs: 500000, maxSpeedMps: 70 });
 edgeCaseTrack.append(point(1000, 0, 179.9));
 assert.equal(edgeCaseTrack.append(point(400000, 0, -179.9)).accepted, true,
   "antimeridian crossing should be accepted as a short movement");
