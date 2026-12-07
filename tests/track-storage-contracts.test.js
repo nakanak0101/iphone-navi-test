@@ -43,6 +43,7 @@ assert.equal(db.read("t1").points.length, 3, "aborted batch must not persist par
 await assert.rejects(db.appendBatch("t1", [{ timestampMs: 500, lat: 95, lon: 140 }]), /invalid point/);
 assert.equal(db.read("t1").pointCount, 3);
 await db.appendBatch("t2", [{ timestampMs: 100, lat: 0, lon: 0 }]);
+
 assert.deepEqual(db.ids().sort(), ["t1", "t2"]);
 assert.equal(db.remove("t1"), true);
 assert.equal(db.read("t1"), null);
