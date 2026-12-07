@@ -182,7 +182,8 @@ def write_binary(output: Path, arrays, counts, region: str, schema_version: int,
 
 
 def build_csr_binary(input_path: Path, output_path: Path, *, expected_nodes=None,
-                     expected_edges=None, expected_turn_relations=None):
+                     expected_edges=None, expected_turn_relations=None,
+                     strict_restrictions: bool = False):
     started = time.perf_counter()
     temporary_json = None
     json_path = input_path
@@ -315,6 +316,12 @@ def build_csr_binary(input_path: Path, output_path: Path, *, expected_nodes=None
                 if expected_turn_relations is not None and turn_count != expected_turn_relations:
                     raise ValueError(f"turn relation count mismatch: {turn_count} != {expected_turn_relations}")
 
+                if strict_restrictions and turn_count != len(rows):
+                    raise ValueError(
+                        "strict restriction mode rejected unresolved turn restrictions: "
+                        f"{turn_count - len(rows)} rows skipped ({skipped})"
+                    )
+
                 rows.sort(key=lambda row: row[0])
                 restricted = []
                 for row in rows:
@@ -359,10 +366,15 @@ def main():
     parser.add_argument("--expected-nodes", type=int)
     parser.add_argument("--expected-edges", type=int)
     parser.add_argument("--expected-turn-relations", type=int)
+    parser.add_argument(
+        "--strict-restrictions", action="store_true",
+        help="fail if any turn restriction cannot be represented in NAVICSR1",
+    )
     args = parser.parse_args()
     report = build_csr_binary(
         args.input, args.output, expected_nodes=args.expected_nodes,
-        expected_edges=args.expected_edges, expected_turn_relations=args.expected_turn_relations
+        expected_edges=args.expected_edges, expected_turn_relations=args.expected_turn_relations,
+        strict_restrictions=args.strict_restrictions
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
