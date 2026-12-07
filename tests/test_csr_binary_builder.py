@@ -138,6 +138,45 @@ class CsrBinaryBuilderTests(unittest.TestCase):
             self.assertEqual(report["turnRelationsSkipped"], 0)
             self.assertTrue(output.is_file())
 
+    def test_strict_mode_rejects_restriction_missing_from_way(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "missing-from.json"
+            output = root / "missing-from.csr"
+            payload = fixture()
+            del payload["turnRestrictions"][0]["fromWay"]
+            source.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "strict restriction mode rejected unparsed"):
+                BUILDER.build_csr_binary(source, output, strict_restrictions=True)
+            self.assertFalse(output.exists())
+            self.assertFalse(output.with_suffix(".csr.json").exists())
+
+    def test_strict_mode_rejects_unsupported_restriction_kind(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "unsupported-kind.json"
+            output = root / "unsupported-kind.csr"
+            payload = fixture()
+            payload["turnRestrictions"] = payload["turnRestrictions"][:2]
+            payload["turnRestrictions"][0]["kind"] = "conditional"
+            source.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "strict restriction mode rejected unparsed"):
+                BUILDER.build_csr_binary(source, output, strict_restrictions=True)
+            self.assertFalse(output.exists())
+
+    def test_strict_mode_rejects_unknown_restriction_field(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "unknown-field.json"
+            output = root / "unknown-field.csr"
+            payload = fixture()
+            payload["turnRestrictions"] = payload["turnRestrictions"][:2]
+            payload["turnRestrictions"][0]["futureRulePayload"] = "opaque"
+            source.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "strict restriction mode rejected unparsed"):
+                BUILDER.build_csr_binary(source, output, strict_restrictions=True)
+            self.assertFalse(output.exists())
+
     def test_rejects_expected_count_mismatch(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
