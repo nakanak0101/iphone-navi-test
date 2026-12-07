@@ -31,37 +31,65 @@ for(let y=0;y<side;y++) {
 const graph=CSR.create({region:"csr-grid-benchmark",nodes,edges,turnRestrictions:[]});
 const start=id(0,0),goal=id(side-1,side-1);
 
-const t0=performance.now();
-const dijkstra=CSR.findPath(graph,start,goal,"fastest");
-const t1=performance.now();
-const typed=CSR.findPathTypedDijkstra(graph,start,goal,"fastest");
-const t2=performance.now();
-
-assert(dijkstra && typed,"both search methods find a path");
-if (Math.abs(dijkstra.cost-typed.cost) >= 1e-7) {
-  console.error("Typed-state Dijkstra diagnostic:", JSON.stringify({
-    dijkstraCost:dijkstra.cost,
-    typedCost:typed.cost,
-    delta:typed.cost-dijkstra.cost,
-    dijkstraVisited:dijkstra.visited,
-    typedVisited:typed.visited,
-        routeHead:typed.path.slice(0,12),
-    routeTail:typed.path.slice(-12)
-  },null,2));
+function assertEquivalent(startNode,goalNode,mode) {
+  const reference=CSR.findPath(graph,startNode,goalNode,mode);
+  const compact=CSR.findPathTypedDijkstra(graph,startNode,goalNode,mode);
+  assert(reference && compact,"both searches find a path for "+startNode+" -> "+goalNode);
+  assert(Math.abs(reference.cost-compact.cost)<1e-7,
+    "typed-state Dijkstra must match the reference optimum for "+startNode+" -> "+goalNode+" ("+mode+")");
+  return {reference,compact};
 }
-assert(Math.abs(dijkstra.cost-typed.cost)<1e-7,
-  "typed-state Dijkstra must preserve the optimal Dijkstra cost");
-assert(Number.isInteger(typed.visited) && typed.visited > 0,
-  "typed-state search reports a valid expanded-state count");
-assert(typed.searchWorkspaceBytes>0);
+
+// Warm up both implementations before collecting timing samples.
+for(let i=0;i<3;i++) assertEquivalent(start,goal,"fastest");
+
+let referenceResult=null,typedResult=null;
+const referenceTimes=[],typedTimes=[];
+for(let i=0;i<11;i++) {
+  let t0=performance.now();
+  referenceResult=CSR.findPath(graph,start,goal,"fastest");
+  let t1=performance.now();
+  typedResult=CSR.findPathTypedDijkstra(graph,start,goal,"fastest");
+  let t2=performance.now();
+  assert(referenceResult && typedResult);
+  assert(Math.abs(referenceResult.cost-typedResult.cost)<1e-7);
+  referenceTimes.push(t1-t0);
+  typedTimes.push(t2-t1);
+}
+
+// Check additional deterministic origin/destination pairs in both cost modes.
+const pairs=[
+  [[0,0],[44,44]], [[44,0],[0,44]], [[22,0],[22,44]],
+  [[0,22],[44,22]], [[7,13],[39,31]], [[41,8],[3,36]],
+  [[12,40],[33,4]], [[44,44],[0,0]], [[18,27],[42,2]],
+  [[2,43],[37,11]], [[31,17],[5,39]]
+];
+let pairChecks=0;
+for(const [[sx,sy],[gx,gy]] of pairs) {
+  for(const mode of ["fastest","shortest"]) {
+    assertEquivalent(id(sx,sy),id(gx,gy),mode);
+    pairChecks++;
+  }
+}
+
+function median(values) {
+  const sorted=[...values].sort((a,b)=>a-b);
+  return sorted[(sorted.length-1)>>1];
+}
+
+assert.equal(referenceResult.visited,typedResult.visited,
+  "zero-heuristic typed-state Dijkstra should expand the same grid states");
+assert(typedResult.searchWorkspaceBytes>0);
 console.log(JSON.stringify({
   nodes:graph.nodeCount,
   directedEdges:graph.edgeCount,
-  dijkstraVisited:dijkstra.visited,
-  typedVisited:typed.visited,
-  visitedDelta:typed.visited-dijkstra.visited,
-  dijkstraMs:Number((t1-t0).toFixed(2)),
-  typedDijkstraMs:Number((t2-t1).toFixed(2)),
-  typedTypedWorkspaceBytes:typed.searchWorkspaceBytes
+  differentialPairs:pairChecks,
+  referenceVisited:referenceResult.visited,
+  typedVisited:typedResult.visited,
+  visitedDelta:typedResult.visited-referenceResult.visited,
+  referenceMedianMs:Number(median(referenceTimes).toFixed(3)),
+  typedMedianMs:Number(median(typedTimes).toFixed(3)),
+  typedWorkspaceBytes:typedResult.searchWorkspaceBytes,
+  timingSamples:referenceTimes.length
 },null,2));
-console.log("PASS: typed-state Dijkstra matches the corrected Dijkstra optimum on the deterministic grid");
+console.log("PASS: typed-state Dijkstra matches corrected reference costs across deterministic grid pairs and both cost modes");
