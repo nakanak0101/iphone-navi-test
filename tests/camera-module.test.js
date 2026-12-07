@@ -1,0 +1,27 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { resolve } from "node:path";
+const appDir = resolve(process.argv[2] || ".");
+const sandbox = { window: {} };
+vm.runInNewContext(readFileSync(resolve(appDir, "js/camera.js"), "utf8"), sandbox,
+  { filename: "camera.js" });
+const camera = sandbox.window.NaviCamera;
+assert.ok(camera, "production camera module should export NaviCamera");
+assert.equal(camera.normalizeBearing(360), 0);
+assert.equal(camera.normalizeBearing(-1), 359);
+assert.equal(camera.normalizeBearing(721), 1);
+assert.equal(camera.normalizeBearing(NaN), 0);
+assert.equal(camera.shortestBearingDelta(359, 1), 2);
+assert.equal(camera.shortestBearingDelta(1, 359), -2);
+assert.equal(camera.smoothBearing(359, 1, 0.5), 0);
+assert.equal(camera.smoothBearing(1, 359, 0.5), 0);
+assert.equal(camera.isReliableHeading(0, 1.5), true);
+assert.equal(camera.isReliableHeading(359.9, 2), true);
+assert.equal(camera.isReliableHeading(-1, 5), false);
+assert.equal(camera.isReliableHeading(360, 5), false);
+assert.equal(camera.isReliableHeading(90, 1.49), false);
+assert.equal(camera.isReliableHeading(90, null), false);
+assert.equal(camera.pitchForMode("2d"), 0);
+assert.equal(camera.pitchForMode("3d"), 56);
+console.log("camera-module: PASS (production js/camera.js)");

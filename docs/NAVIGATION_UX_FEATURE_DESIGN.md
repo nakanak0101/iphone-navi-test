@@ -89,3 +89,18 @@ The experimental module `experiments/navigation-lifecycle.js` is intentionally n
 - stage timing marks and duration calculations; any `performance.memory` reading is explicitly labeled JavaScript heap only, not total iOS WebKit process memory.
 
 Contract coverage is run in CI through `tests/navigation-lifecycle-contracts.test.js`. These are deterministic unit tests only. They do not prove iOS event delivery, background GPS continuity, persistent storage or real map-controller behavior. The feature remains disabled in the production PWA pending source integration and actual iPhone testing.
+
+
+## 9. Existing app camera/GPS characterization (2026-12-07)
+
+Inspection of the packaged V1.6.1 app source found that North-up and GPS-course-up already exist:
+
+- North-up is the default when `followHeading` is false. The `進行方向` control toggles GPS-course-up.
+- Course-up uses Geolocation `coords.heading` only when finite and in [0,360), with GPS speed at least 1.5 m/s.
+- `NaviCamera.isReliableHeading()` receives only heading and speed. It has no independent compass accuracy or heading-age input; the GPS filter rejects stale position fixes and poor horizontal accuracy, but does not produce a separate heading-confidence score.
+- The current source does not subscribe to `DeviceOrientationEvent`; no independent compass-heading mode is present.
+- GPS updates recenter the map. The heading toggle controls camera rotation, not a separate follow-location switch. Manual map rotation is not currently characterized as an override that pauses automatic rotation.
+- 2D/3D pitch is independent of North-up/course-up.
+- GPS track recording is not integrated in the PWA. Track/GPX/IndexedDB contracts remain isolated test specifications.
+
+The added camera/GPS regressions load the real `js/camera.js` and `js/gps.js` modules instead of duplicating their algorithms in test code. Physical iPhone Safari validation remains required for stationary course jitter, GPS accuracy, map gestures, permission changes, app suspension and battery use.

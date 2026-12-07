@@ -202,6 +202,17 @@ jobs:
           node tests/navigation-ux-contracts.test.js
           node tests/navigation-lifecycle-contracts.test.js
 
+      - name: Instrument offline startup and test production camera/GPS modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_startup_timing_patch.py --app-dir "$APP_DIR"
+          python tools/apply_startup_timing_patch.py --app-dir "$APP_DIR"
+          python tests/test_startup_timing_patch.py
+          node --check "$APP_DIR/js/app.js"
+          node tests/camera-module.test.js "$APP_DIR"
+          node tests/gps-module.test.js "$APP_DIR"
+
       - name: Run V1.6.3 routing contract simulations (spec-only)
         shell: bash
         run: |
