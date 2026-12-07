@@ -68,3 +68,15 @@ Status: design and validation plan only. No app behavior is changed by this docu
 
 ## 6. Terminology
 Interpreted 'nose-up' as 'North-up' (map north fixed at the top). If the intended feature is vehicle heading-up or a different arrow/HUD behavior, revise this design before implementation.
+
+## 7. Implementation boundary and safe parallel preparation (2026-12-07)
+
+The orientation/GPS/GPX/track-storage suites currently in this repository are deterministic contract simulations. They are not production modules and are not imported by the PWA. The design remains deliberately additive until the packaged V1.6.1 JavaScript source archive can be inspected locally and the real map, geolocation and IndexedDB integration points are characterized.
+
+Safe work that can proceed independently of a fresh Chiba PBF:
+- Keep the pure bearing normalization, sample validity and gap-aware track processing tests isolated from the live camera/GPS controller.
+- Expand regression coverage for lifecycle transitions (permission loss, pause/resume, pagehide/pageshow, visibility change) with explicit gap markers; these tests must not imply continuous background GPS availability.
+- Prepare performance timing points for region restore, decompression, JSON parse, graph conversion and POI/address load. Record timings and payload byte counts separately; any memory API field must be labelled JS heap only, never total iOS WebKit process memory.
+- Retain the V1.6.1 production JSON router as authoritative. NAVICSR1 and chunked-graph experiments remain separate until complete routing semantics and device evidence exist.
+
+Production map/UI integration, real IndexedDB schema migration, GPX browser parsing and iOS permission handling are blocked on source inspection and real-browser validation. Do not modify app startup, router, map camera or geolocation lifecycle merely from simulation contracts.
