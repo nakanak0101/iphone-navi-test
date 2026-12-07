@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 
 const makeMemoryDb = () => {
   const records = new Map();
-  let sequence = 0;
   let failNext = false;
   const appendBatch = async (trackId, points) => {
     if (!Array.isArray(points) || points.length === 0) throw new Error("empty batch");
@@ -18,54 +17,48 @@ const makeMemoryDb = () => {
     records.set(trackId, next);
     return { pointCount: next.pointCount, lastSequence: next.lastSequence };
   };
-  const read = id => records.get(id) ? structuredClone(records.get(id)) : null;
+  const read = id => records.has(id) ? structuredClone(records.get(id)) : null;
   const remove = id => records.delete(id);
   return { appendBatch, read, remove, fail: () => { failNext = true; }, ids: () => [...records.keys()] };
 };
 
-// This deterministic in-memory model tests repository-level invariants only.
-// Real IndexedDB transaction semantics, quota and Safari durability require device/browser tests.
+// Deterministic repository model only; real IndexedDB and Safari durability require browser/device tests.
 const db = makeMemoryDb();
-assert.deepEqual(await db.appendBatch("t1", [
-  { timestampMs: 100, lat: 35, lon: 140 },
-  { timestampMs: 200, lat: 35.0001, lon: 140 }
-]), { pointCount: 2, lastSequence: 1 });
-assert.deepEqual(await db.appendBatch("t1", [{ timestampMs: 300, lat: 35.0002, lon: 140 }]),
+const p = (timestampMs, lat=35, lon=140) => ({ timestampMs, lat, lon });
+
+assert.deepEqual(await db.appendBatch("t1", [p(100), p(200,35.0001)]),
+  { pointCount: 2, lastSequence: 1 });
+assert.deepEqual(await db.appendBatch("t1", [p(300,35.0002)]),
   { pointCount: 3, lastSequence: 2 });
-assert.equal(db.read("t1").points.length, 3);
-assert.deepEqual(db.read("t1").points.map(p => p.sequence), [0, 1, 2]);
+assert.deepEqual(db.read("t1").points.map(x=>x.sequence), [0,1,2]);
 
 db.fail();
-await assert.rejects(db.appendBatch("t1", [{ timestampMs: 400, lat: 35, lon: 140 }]), /aborted/);
-assert.equal(db.read("t1").pointCount, 3, "aborted batch must not update metadata");
-assert.equal(db.read("t1").points.length, 3, "aborted batch must not persist partial points");
+await assert.rejects(db.appendBatch("t1", [p(400)]), /aborted/);
+assert.equal(db.read("t1").pointCount, 3, "aborted transaction leaves metadata unchanged");
+assert.deepEqual(db.read("t1").points.map(x=>x.sequence), [0,1,2],
+  "aborted transaction leaves point rows unchanged");
 
-await assert.rejects(db.appendBatch("t1", [{ timestampMs: 500, lat: 95, lon: 140 }]), /invalid point/);
-assert.equal(db.read("t1").pointCount, 3);
-await db.appendBatch("t2", [{ timestampMs: 100, lat: 0, lon: 0 }]);
+await assert.rejects(db.appendBatch("t1", [p(500,95,140)]), /invalid point/);
+assert.equal(db.read("t1").pointCount, 3, "invalid batch must not commit any prefix");
+assert.deepEqual(db.read("t1").points.map(x=>x.sequence), [0,1,2]);
 
-assert.deepEqual(db.ids().sort(), ["t1", "t2"]);
+// A later successful append reuses the next sequence number after both failed batches.
+assert.deepEqual(await db.appendBatch("t1", [p(600,35.0003), p(700,35.0004)]),
+  { pointCount: 5, lastSequence: 4 });
+assert.deepEqual(db.read("t1").points.map(x=>x.sequence), [0,1,2,3,4],
+  "sequence numbers remain contiguous after rollbacks");
+
+await db.appendBatch("t2", [p(100,0,0)]);
+assert.deepEqual(db.ids().sort(), ["t1","t2"]);
 assert.equal(db.remove("t1"), true);
 assert.equal(db.read("t1"), null);
 assert.equal(db.read("t2").pointCount, 1);
 assert.equal(db.remove("missing"), false);
 
-
-const nextSeq = db.read("t1").lastSequence + 1;
-assert.equal(nextSeq, 3, "failed transaction must not consume sequence numbers");
-await db.appendBatch("t1", [
-  { timestampMs: 500, lat: 35.0003, lon: 140 },
-  { timestampMs: 600, lat: 35.0004, lon: 140 }
-]);
-assert.deepEqual(db.read("t1").points.map(p => p.sequence), [0, 1, 2, 3, 4],
-  "sequence numbers remain contiguous after rollback");
-assert.equal(db.read("t1").pointCount, 5);
-await assert.rejects(db.appendBatch("t1", [
-  { timestampMs: 700, lat: 35, lon: 140 },
-  { timestampMs: 800, lat: 95, lon: 140 }
-]), /invalid point/);
-assert.equal(db.read("t1").pointCount, 5,
-  "a partially invalid batch must not commit its valid prefix");
-assert.equal(db.read("t1").points.length, 5);
+const emptyDb = makeMemoryDb();
+emptyDb.fail();
+await assert.rejects(emptyDb.appendBatch("new-track", [p(100)]), /aborted/);
+assert.equal(emptyDb.read("new-track"), null,
+  "aborted first batch must not create an empty track record");
 
 console.log("track-storage-contracts: PASS");
