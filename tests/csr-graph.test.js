@@ -211,6 +211,25 @@ assert.throws(() => CSR.findPathTypedDijkstra(budgetGraph,"S","G","shortest",{ma
 assert.throws(() => CSR.findPathTypedDijkstra(budgetGraph,"S","G","shortest",{maxVisitedStates:1.5}),/maxVisitedStates/i);
 assert.throws(() => CSR.findPathTypedDijkstra(budgetGraph,"S","G","shortest",{maxVisitedStates:Infinity}),/maxVisitedStates/i);
 
+const directGoal=CSR.create({
+  nodes:{S:{lon:139,lat:35},G:{lon:139.001,lat:35}},
+  edges:[{from:"S",to:"G",km:1,speed:30,way_id:"direct"}],
+  turnRestrictions:[]
+});
+const directAtLimit=CSR.findPathTypedDijkstra(directGoal,"S","G","shortest",{maxVisitedStates:1});
+assert(directAtLimit,"Goal state must be accepted at the exact expansion budget");
+assert.deepEqual(directAtLimit.path,["S","G"]);
+assert.equal(directAtLimit.searchBudgetExceeded,false);
+
+const disconnected=CSR.create({
+  nodes:{S:{lon:139,lat:35},A:{lon:139.001,lat:35},Z:{lon:139.002,lat:35}},
+  edges:[{from:"S",to:"A",km:1,speed:30,way_id:"sa"}],
+  turnRestrictions:[]
+});
+assert.equal(CSR.findPathTypedDijkstra(disconnected,"S","Z","shortest",{maxVisitedStates:2}),null,
+  "An exhausted frontier is unreachable, not a budget error");
+
+
 // Preserve fractional speed values found in the real Chiba edge sample.
 const fractionalGraph=CSR.create({
   nodes:{S:{lon:139,lat:35},T:{lon:139.001,lat:35}},
