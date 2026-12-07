@@ -200,4 +200,33 @@ assert(Math.abs(fractionalPath.cost-(60/Math.fround(48.2802)))<1e-7,
 assert(Math.abs(fractionalAStar.cost-fractionalPath.cost)<1e-7,
   "fractional maxspeed must remain part of the fastest-route cost");
 
+// Very short sub-centimetre/centimetre-scale edges expose E7 coordinate quantization.
+// The conservative distance uncertainty must keep both shortest and fastest heuristics consistent.
+const tinyRaw = {
+  nodes: {
+    T0:{lon:139.00000004,lat:35.00000004},
+    T1:{lon:139.00000014,lat:35.00000004},
+    T2:{lon:139.00000024,lat:35.00000014},
+    T3:{lon:139.00000034,lat:35.00000014}
+  },
+  edges: [
+    {from:"T0",to:"T1",km:0.000011,speed:80.5,way_id:"tiny"},
+    {from:"T1",to:"T2",km:0.000016,speed:80.5,way_id:"tiny"},
+    {from:"T2",to:"T3",km:0.000011,speed:80.5,way_id:"tiny"}
+  ],
+  turnRestrictions:[]
+};
+const tinyGraph=CSR.create(tinyRaw);
+assert(CSR.testTypedHeuristicConsistency(tinyGraph,"T3","fastest"),
+  "fastest heuristic remains consistent after E7 rounding on tiny edges");
+assert(CSR.testTypedHeuristicConsistency(tinyGraph,"T3","shortest"),
+  "shortest heuristic remains consistent after E7 rounding on tiny edges");
+const tinyDijkstra=CSR.findPathTypedDijkstra(tinyGraph,"T0","T3","fastest");
+const tinyAStar=CSR.findPathTypedAStar(tinyGraph,"T0","T3","fastest");
+assert(tinyDijkstra && tinyAStar);
+assert(Math.abs(tinyDijkstra.cost-tinyAStar.cost)<1e-10,
+  "tiny-edge E7 route cost remains optimal under A*");
+
+
+
 console.log("PASS: CSR typed-array Dijkstra matches reference costs and preserves directed connectivity, via-node restrictions and toll avoidance");
