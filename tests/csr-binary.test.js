@@ -23,7 +23,8 @@ const raw = {
     {from:"C",to:"E",km:0.1005678,speed:35.25,way_id:"ce"}
   ],
   turnRestrictions: [
-    {viaNode:"B",fromWay:"ab",toWay:"bc",kind:"no",restriction:"no_straight_on"}
+    {viaNode:"B",fromWay:"ab",toWay:"bc",kind:"no",restriction:"no_straight_on"},
+    {viaNode:"C",fromWay:"bc",toWay:"ce",kind:"no",restriction:"no_straight_on"}
   ]
 };
 
@@ -37,8 +38,8 @@ assert.equal(inspected.minor,0);
 assert.equal(inspected.headerSize,320);
 assert.equal(inspected.counts.nodeCount,5);
 assert.equal(inspected.counts.edgeCount,5);
-assert.equal(inspected.counts.restrictedNodeCount,1);
-assert.equal(inspected.counts.restrictionCount,1);
+assert.equal(inspected.counts.restrictedNodeCount,2);
+assert.equal(inspected.counts.restrictionCount,2);
 assert.equal(inspected.counts.wayCount,6); // empty way sentinel + five named ways
 assert.equal(inspected.counts.roadNameCount,0);
 assert.equal(inspected.counts.totalBytes,encoded.byteLength);
@@ -69,6 +70,7 @@ assert.equal(decoded.wayIds,undefined,
 assert.equal(decoded.wayCount,original.wayCount);
 assert.equal(decoded.edgeCount,original.edgeCount);
 assert.equal(decoded.restrictionCount,original.restrictionCount);
+assert.equal(decoded.restrictionNodeIds.length,2);
 assert.equal(decoded.edgeSpeedKmh[0],original.edgeSpeedKmh[0]);
 assert.equal(decoded.edgeWay[0],original.edgeWay[0]);
 assert.equal(decoded.restrictionKind[0],original.restrictionKind[0]);
@@ -156,5 +158,38 @@ const badTarget=encoded.slice();
 const targetDescriptor=inspected.descriptors.find(x=>x.name==="edgeTarget");
 new DataView(badTarget.buffer).setUint32(targetDescriptor.offset,0xffffffff,true);
 throws(()=>Binary.decode(badTarget),/edge target/i,"out-of-range decoded node index must be rejected");
+
+
+
+// Reject invalid edge speeds and out-of-range geographic coordinates.
+const badSpeed=encoded.slice();
+const speedDescriptor=inspected.descriptors.find(x=>x.name==="edgeSpeedKmh");
+new DataView(badSpeed.buffer).setFloat32(speedDescriptor.offset,NaN,true);
+throws(()=>Binary.decode(badSpeed),/speed is invalid/i,"NaN edge speed must be rejected");
+
+const badCoordinate=encoded.slice();
+const latitudeDescriptor=inspected.descriptors.find(x=>x.name==="latitudeE7");
+new DataView(badCoordinate.buffer).setInt32(latitudeDescriptor.offset,1000000000,true);
+throws(()=>Binary.decode(badCoordinate),/coordinate is outside valid E7 range/i,
+  "latitude outside +/-90 degrees must be rejected");
+
+// Reject broken adjacency and empty sparse restriction groups.
+const badOffsets=encoded.slice();
+const offsetsDescriptor=inspected.descriptors.find(x=>x.name==="nodeEdgeOffsets");
+new DataView(badOffsets.buffer).setUint32(offsetsDescriptor.offset+4,encoded.byteLength,true);
+throws(()=>Binary.decode(badOffsets),/adjacency offsets are not monotonic|CSR section/i,
+  "out-of-range adjacency offsets must be rejected");
+
+const emptyRestrictionGroup=encoded.slice();
+const restrictionOffsetDescriptor=inspected.descriptors.find(x=>x.name==="restrictionOffsets");
+new DataView(emptyRestrictionGroup.buffer).setUint32(restrictionOffsetDescriptor.offset+4,0,true);
+throws(()=>Binary.decode(emptyRestrictionGroup),/restriction interval is empty/i,
+  "restricted via node with zero rows must be rejected");
+
+// Encoder must not serialize invalid source graph speeds or coordinates.
+const invalidSource=CSR.create(raw);
+invalidSource.edgeSpeedKmh[0]=0;
+throws(()=>Binary.encode(invalidSource),/edge speed is invalid/i,
+  "encoder must reject invalid edge speed");
 
 console.log("PASS: NAVICSR1 header/section alignment/length checks, endian-safe decode path, route round-trip and corruption rejection");
