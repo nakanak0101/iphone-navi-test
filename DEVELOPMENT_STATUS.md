@@ -76,3 +76,14 @@ Last updated: 2026-12-07
 - Keep changes small, additive and regression-tested.
 - Keep CSR experimental until full differential, browser, memory and iPhone validation.
 - Do not publish, deploy or merge PR #2.
+
+
+## 2026-12-07 follow-up: memory strategy clarification
+- Rechecked the current PR/branch and Issue #5. PR #2 remains open, Draft, unmerged; head is 4314c05bd23786204a27a5df53e9740532f3e9a8.
+- Re-read docs/V1_6_4_IOS_MEMORY_ARCHITECTURE.md, docs/V1_6_4_CSR_BINARY_FORMAT_PROPOSAL.md and the existing memory/CSR tests.
+- Important distinction: streaming tokenization of the Chiba gzip payload has already been demonstrated on the host (18.32 s; terminal Node heap ~15.4 MB; RSS ~151 MB) while recovering 1,941,701 nodes, 4,166,791 directed edges and 587 restriction records. This was parser-only; it did not build a route graph and is not an iPhone benchmark.
+- A separate host-side object-builder experiment reached ~1.04 GB RSS after building all node objects/adjacency/spatial structures, before edge ingestion; at 500,000 edges RSS was ~1.17 GB and the run was stopped. Therefore, removing the giant JSON string/JSON.parse peak is necessary but not sufficient if the existing object-per-node graph remains.
+- Existing synthetic 100k-node benchmark reports ~19.73% lower retained heap at one checkpoint when using consume:true, but it is a synthetic host measurement and does not establish Chiba-scale or WebKit behavior.
+- Existing CSR format/loader prototypes store dense coordinates, CSR offsets/targets, costs/speeds/flags/way indexes and supported via-node restrictions. The binary is compact but not a full production replacement: names, route geometry, GPS spatial index, via-way/conditional restrictions and vehicle-profile dimensions/weights are not yet fully represented.
+- Recommended next experiment sequence (no production changes): (1) rerun parser-only baseline; (2) stream records into compact typed arrays without constructing legacy graph objects; (3) measure typed-array persistent bytes plus Dijkstra workspace/heap separately; (4) compare deterministic directed-edge/cost/turn-restriction and GPS snapping fixtures to the JSON reference; (5) only then evaluate browser worker/IndexedDB chunk loading and real-device Safari. Keep any unsupported rule state explicitly unknown/conservative.
+- Device validation remains a hard gate. Safari JS heap metrics may not expose total WebKit process memory, so record timings, termination symptoms and repeatable workload outcomes in addition to available browser metrics. No iPhone measurement is claimed in this update.
