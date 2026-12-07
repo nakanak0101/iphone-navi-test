@@ -65,6 +65,9 @@ for(let i=0;i<side*2;i++) {
 
 const graph=CSR.create({region:"csr-large-varied-network",nodes,edges,turnRestrictions:[]});
 const start=id(0,0),goal=id(side-1,side-1);
+const boundsStart=performance.now();
+CSR.prepareTypedHeuristicBounds(graph);
+const heuristicBoundsBuildMs=Number((performance.now()-boundsStart).toFixed(2));
 assert(CSR.testTypedHeuristicConsistency(graph,goal,"fastest"));
 assert(CSR.testTypedHeuristicConsistency(graph,goal,"shortest"));
 
@@ -103,6 +106,9 @@ function compare(options) {
 console.log(JSON.stringify({
   nodes:graph.nodeCount,
   directedEdges:graph.edgeCount,
+  heuristicBoundsBuildMs,
+  aStarHeuristicCacheBytes:graph.nodeCount*4,
+  estimatedChibaAStarHeuristicCacheBytes:1941701*4,
   fastest:compare({avoidTolls:false}),
   fastestAvoidTolls:compare({avoidTolls:true})
 },null,2));
