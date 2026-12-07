@@ -134,3 +134,11 @@ Last updated: 2026-12-07
 - Added a real-device acceptance checklist for iPhone XR and a newer iPhone covering offline relaunch, PMTiles, Japanese search, routing, GPS/course-up, storage pressure, lifecycle and evidence capture.
 - These are test preparations and host-side tests only. No physical iPhone Safari pass is claimed. GPS track recording, GPX import/export, compass-based heading, via-way/conditional restrictions and production CSR remain unimplemented.
 - Changes are staged on work/startup-gps-regression-20261207 to avoid cancelling the current Chiba Build #91. They will be brought into the PR branch after that build run is complete.
+
+
+## 2026-12-07 CSR strict-mode scanner hardening (staged)
+
+- Replaced the strict-mode raw brace-start count with a JSON-aware top-level array-value counter. It tracks string quoting, escaped characters and nested object/array delimiters, so braces inside strings or nested future payloads cannot inflate the relation count.
+- Strict mode now compares successfully parsed via-node rules against every top-level array value, including non-object or unknown future records; malformed nesting and unterminated strings fail closed.
+- Added direct regressions for escaped braces/quotes, nested unknown objects/arrays, primitive top-level items and malformed bracket nesting.
+- This is still only the NAVICSR1 experiment's input validation. It does not add via-way/conditional support or connect CSR to production routing.
