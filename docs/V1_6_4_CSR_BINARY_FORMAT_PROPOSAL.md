@@ -132,3 +132,19 @@ For this experimental v1 layout:
 The reader checks magic/version/header size, flags, declared total file size, coordinate/length/checksum identifiers, reserved bytes, exact section sizes, 8-byte alignment, section bounds and overlaps, endpoint/index ranges, CSR offset monotonicity, sorted restricted-node IDs, restriction value ranges and way index ranges.
 
 The encoder is experimental and currently materializes a complete Uint8Array output buffer. It is not a streaming writer, not a Chiba binary build, and not an iPhone implementation. The round-trip test compares shortest/fastest route reachability, selected path, toll avoidance and route-cost tolerance on a small graph. The mm conversion is a quantization choice that still needs differential testing over a representative Chiba route corpus before format freeze.
+
+## 12. Latest zero-copy decoder test (Run 47723283217)
+
+The decoder now uses the original input ArrayBuffer as the backing store for each aligned fixed-width section when the host is little-endian and the absolute section offset satisfies the typed array's element alignment. The binary layout aligns all section starts to 8 bytes, so a normal full ArrayBuffer can expose Int32/Uint32/Float32/Uint16/Uint8 views directly without duplicating their section bytes.
+
+The decoder also retains edge lengths in the Uint32 millimetre section. It no longer allocates a second Float32 kilometre array. The experimental CSR router's edgeLengthKmAt() helper reads either an in-memory edgeLengthKm array or converts one edgeLengthMm element to km on demand. The encoder can re-use a binary-backed graph's Uint32 mm array when writing a new file.
+
+Run 47723283217 completed successfully with checks for:
+- aligned section views sharing the original binary ArrayBuffer (coordinates, edge targets, edge lengths, speeds);
+- no duplicated edgeLengthKm array in a decoded binary graph;
+- unaligned Uint8Array subviews taking a safe-copy path;
+- re-encoding a decoded graph from the existing mm array;
+- round-trip route reachability/path/cost for fastest/shortest and toll avoidance;
+- malformed magic/version/total length/section ranges/sizes/overlaps/reserved bytes and out-of-range edge targets being rejected.
+
+This removes fixed-section copies from the normal aligned decode path. It does not make the whole loader production-ready: the compatibility decoder still builds a JS node-ID string array and Map plus a way-ID string array; those should be removed by making the production router and GPS matcher operate on dense numeric IDs. The encoder still materializes an output Uint8Array, and manifest SHA-256 verification must be wired to the package download/activation workflow. No real Chiba CSR archive has been generated from PBF yet, and no iPhone Safari test has been performed.
