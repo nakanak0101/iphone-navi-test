@@ -49,4 +49,22 @@ assert.equal(db.read("t1"), null);
 assert.equal(db.read("t2").pointCount, 1);
 assert.equal(db.remove("missing"), false);
 
+
+const nextSeq = db.read("t1").lastSequence + 1;
+assert.equal(nextSeq, 3, "failed transaction must not consume sequence numbers");
+await db.appendBatch("t1", [
+  { timestampMs: 500, lat: 35.0003, lon: 140 },
+  { timestampMs: 600, lat: 35.0004, lon: 140 }
+]);
+assert.deepEqual(db.read("t1").points.map(p => p.sequence), [0, 1, 2, 3, 4],
+  "sequence numbers remain contiguous after rollback");
+assert.equal(db.read("t1").pointCount, 5);
+await assert.rejects(db.appendBatch("t1", [
+  { timestampMs: 700, lat: 35, lon: 140 },
+  { timestampMs: 800, lat: 95, lon: 140 }
+]), /invalid point/);
+assert.equal(db.read("t1").pointCount, 5,
+  "a partially invalid batch must not commit its valid prefix");
+assert.equal(db.read("t1").points.length, 5);
+
 console.log("track-storage-contracts: PASS");
