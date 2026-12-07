@@ -38,7 +38,7 @@
     const offsets = new Uint32Array(nodeCount + 1);
     const edgeTarget = new Uint32Array(edgeCount);
     const edgeLengthKm = new Float32Array(edgeCount);
-    const edgeSpeedKmh = new Uint8Array(edgeCount);
+    const edgeSpeedKmh = new Float32Array(edgeCount);
     const edgeFlags = new Uint16Array(edgeCount);
     const edgeWay = new Uint32Array(edgeCount);
     const degrees = new Uint32Array(nodeCount);
@@ -73,9 +73,7 @@
       const speed = Number(edge.speed);
       edgeTarget[at] = to;
       edgeLengthKm[at] = km;
-      edgeSpeedKmh[at] = Math.max(5, Math.min(255, Math.round(
-        Number.isFinite(speed) && speed > 0 ? speed : 25
-      )));
+      edgeSpeedKmh[at] = Number.isFinite(speed) && speed > 0 ? speed : 25;
       edgeWay[at] = internWay(edge.way_id);
       let flags = 0;
       if (edge.toll) flags |= FLAG_TOLL;
