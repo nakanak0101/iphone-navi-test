@@ -76,3 +76,6 @@ IndexedDB tests should use an isolated fake implementation only for deterministi
 - Battery and write frequency under long drive/walk sessions.
 
 No automatic upload of track files or point coordinates. No Pages deployment or merge.
+
+## 7. Known scope of the fixture parser
+The current CI GPX fixture uses the Python standard-library XML parser in an isolated test harness and rejects DOCTYPE/entity declarations before parsing. It does not provide browser-side production parsing, does not implement GPX extension preservation, and is not a substitute for a reviewed namespace-aware parser integrated into the PWA. Production implementation must use a supported XML parser, test namespace prefixes, alternate valid attribute ordering, whitespace, multiple tracks, malformed entities, and payload limits.
