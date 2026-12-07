@@ -65,7 +65,7 @@ const raw = {
 
 const graph=CSR.create(raw);
 const csrPath=CSR.findPath(graph,"A","E","fastest");
-const astarPath=CSR.findPathAStarTyped(graph,"A","E","fastest");
+const typedPath=CSR.findPathTypedDijkstra(graph,"A","E","fastest");
 assert(csrPath && astarPath);
 assert.deepEqual(csrPath.path,["A","D","C","E"]);
 assert.deepEqual(astarPath.path,csrPath.path);
@@ -73,7 +73,7 @@ assert.deepEqual(csrPath.path,objectRoute(raw,"A","E"));
 assert(Math.abs(astarPath.cost-csrPath.cost)<1e-6);
 assert(astarPath.searchWorkspaceBytes>0);
 const noToll=CSR.findPath(graph,"A","E","fastest",{avoidTolls:true});
-const astarNoToll=CSR.findPathAStarTyped(graph,"A","E","fastest",{avoidTolls:true});
+const typedNoToll=CSR.findPathTypedDijkstra(graph,"A","E","fastest",{avoidTolls:true});
 assert(noToll && astarNoToll);
 assert.deepEqual(noToll.path,["A","D","C","E"]);
 assert.deepEqual(astarNoToll.path,noToll.path);
@@ -99,8 +99,8 @@ assert.equal(onlyGraph.restrictionOffsets.length, 2,
 assert.equal(onlyGraph.restrictionCount, 2);
 assert(CSR.findPath(onlyGraph,"A","B","fastest"));
 assert(CSR.findPath(onlyGraph,"A","C","fastest"));
-assert(CSR.findPathAStarTyped(onlyGraph,"A","B","fastest"));
-assert(CSR.findPathAStarTyped(onlyGraph,"A","C","fastest"));
+assert(CSR.findPathTypedDijkstra(onlyGraph,"A","B","fastest"));
+assert(CSR.findPathTypedDijkstra(onlyGraph,"A","C","fastest"));
 
 // Directionality is preserved: no reverse edge is invented.
 assert.equal(CSR.findPath(graph,"E","A","fastest"),null);
@@ -113,9 +113,9 @@ assert(graph.edgeLengthKm instanceof Float32Array);
 assert(graph.byteLength>0);
 
 const shortestDijkstra=CSR.findPath(graph,"A","E","shortest");
-const shortestAStar=CSR.findPathAStarTyped(graph,"A","E","shortest");
+const shortestTyped=CSR.findPathTypedDijkstra(graph,"A","E","shortest");
 assert(shortestDijkstra && shortestAStar);
 assert(Math.abs(shortestAStar.cost-shortestDijkstra.cost)<1e-6,
-  "typed-state A* matches Dijkstra shortest-distance cost");
+  "typed-state Dijkstra matches reference shortest-distance cost");
 
-console.log("PASS: CSR typed-array A* matches Dijkstra costs and preserves directed connectivity, via-node restrictions and toll avoidance");
+console.log("PASS: CSR typed-array Dijkstra matches reference costs and preserves directed connectivity, via-node restrictions and toll avoidance");
