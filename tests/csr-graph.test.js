@@ -22,7 +22,7 @@ function objectRoute(raw, start, goal, options = {}) {
       const sameWayUTurn = r.fromWay === r.toWay && /u_turn$/.test(r.restriction || "");
       if (sameWayUTurn ? outWay === r.toWay && outTo === inFrom : outWay === r.toWay) return false;
     }
-    return !only.length || only.some(r => {
+    return !only.length || only.every(r => {
       const sameWayUTurn = r.fromWay === r.toWay && /u_turn$/.test(r.restriction || "");
       return sameWayUTurn ? outWay === r.toWay && outTo === inFrom : outWay === r.toWay;
     });
@@ -79,7 +79,7 @@ assert.deepEqual(noToll.path,["A","D","C","E"]);
 assert.deepEqual(typedNoToll.path,noToll.path);
 assert.equal(CSR.findPath(graph,"A","Z","fastest"),null);
 
-// Concurrent only_* relations from one incoming way preserve union-of-allowed-exits semantics.
+// Concurrent only_* relations from one incoming way intersect their allowed exits.
 const onlyRaw={
   nodes:{A:{lon:139,lat:35},V:{lon:139.001,lat:35},B:{lon:139.002,lat:35},C:{lon:139.001,lat:35.001}},
   edges:[
@@ -97,10 +97,33 @@ assert.equal(onlyGraph.restrictionNodeIds.length, 1);
 assert.equal(onlyGraph.restrictionOffsets.length, 2,
   "restriction index allocates offsets only for nodes with restrictions");
 assert.equal(onlyGraph.restrictionCount, 2);
-assert(CSR.findPath(onlyGraph,"A","B","fastest"));
-assert(CSR.findPath(onlyGraph,"A","C","fastest"));
-assert(CSR.findPathTypedDijkstra(onlyGraph,"A","B","fastest"));
-assert(CSR.findPathTypedDijkstra(onlyGraph,"A","C","fastest"));
+// The allowed sets {left} and {straight} have an empty intersection.
+assert.equal(CSR.findPath(onlyGraph,"A","B","fastest"),null);
+assert.equal(CSR.findPath(onlyGraph,"A","C","fastest"),null);
+assert.equal(CSR.findPathTypedDijkstra(onlyGraph,"A","B","fastest"),null);
+assert.equal(CSR.findPathTypedDijkstra(onlyGraph,"A","C","fastest"),null);
+assert.equal(objectRoute(onlyRaw,"A","B"),null);
+assert.equal(objectRoute(onlyRaw,"A","C"),null);
+
+// Identical only_* constraints retain their common allowed exit.
+const sharedOnlyRaw={
+  ...onlyRaw,
+  nodes:{...onlyRaw.nodes,D:{lon:139.002,lat:35.001}},
+  edges:onlyRaw.edges.concat([
+    {from:"V",to:"D",km:1,speed:30,way_id:"shared"}
+  ]),
+  turnRestrictions:[
+    {viaNode:"V",fromWay:"in",toWay:"shared",kind:"only",restriction:"only_straight_on"},
+    {viaNode:"V",fromWay:"in",toWay:"shared",kind:"only",restriction:"only_right_turn"}
+  ]
+};
+const sharedOnlyGraph=CSR.create(sharedOnlyRaw);
+assert(CSR.findPath(sharedOnlyGraph,"A","D","fastest"));
+assert(CSR.findPathTypedDijkstra(sharedOnlyGraph,"A","D","fastest"));
+assert.deepEqual(CSR.findPath(sharedOnlyGraph,"A","D","fastest").path,
+  objectRoute(sharedOnlyRaw,"A","D"));
+assert.equal(CSR.findPath(sharedOnlyGraph,"A","B","fastest"),null);
+assert.equal(CSR.findPath(sharedOnlyGraph,"A","C","fastest"),null);
 
 // Directionality is preserved: no reverse edge is invented.
 assert.equal(CSR.findPath(graph,"E","A","fastest"),null);
