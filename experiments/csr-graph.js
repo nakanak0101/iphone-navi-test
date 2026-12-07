@@ -436,6 +436,140 @@
     };
   }
 
+  function distanceKmE7(graph, from, to) {
+    const toRad = Math.PI / 180;
+    const lat1 = graph.latE7[from] / 1e7 * toRad;
+    const lat2 = graph.latE7[to] / 1e7 * toRad;
+    const dLat = lat2 - lat1;
+    const dLon = (graph.lonE7[to] - graph.lonE7[from]) / 1e7 * toRad;
+    const q = Math.sin(dLat / 2) ** 2 +
+      Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+    return 2 * 6371.0088 * Math.asin(Math.sqrt(Math.min(1, q)));
+  }
+
+  // Same lower-bound construction as the existing production router:
+  // road length / geodesic length minimum for shortest mode, and maximum
+  // geodesic speed for fastest mode. Both are admissible and consistent.
+  function getTypedHeuristicBounds(graph) {
+    if (graph.typedHeuristicBounds) return graph.typedHeuristicBounds;
+    let minLengthRatio = Infinity;
+    let maxEffectiveSpeedKmh = 0;
+    for (let from = 0; from < graph.nodeCount; from++) {
+      for (let edge = graph.offsets[from]; edge < graph.offsets[from + 1]; edge++) {
+        const to = graph.edgeTarget[edge];
+        const geoKm = distanceKmE7(graph, from, to);
+        const roadKm = graph.edgeLengthKm[edge];
+        if (!(geoKm > 0) || !(roadKm > 0)) continue;
+        minLengthRatio = Math.min(minLengthRatio, roadKm / geoKm);
+        const speed = Math.max(5, Number(graph.edgeSpeedKmh[edge]) || 25);
+        maxEffectiveSpeedKmh = Math.max(maxEffectiveSpeedKmh, geoKm * speed / roadKm);
+      }
+    }
+    const bounds = {
+      minLengthRatio: Number.isFinite(minLengthRatio) ? Math.max(0, minLengthRatio) : 0,
+      maxEffectiveSpeedKmh: maxEffectiveSpeedKmh > 0 ? maxEffectiveSpeedKmh : Infinity
+    };
+    graph.typedHeuristicBounds = bounds;
+    return bounds;
+  }
+
+  function typedHeuristic(graph, from, goal, mode, bounds) {
+    const geoKm = distanceKmE7(graph, from, goal);
+    if (!Number.isFinite(geoKm)) return 0;
+    if (mode === "shortest") return geoKm * bounds.minLengthRatio;
+    return Number.isFinite(bounds.maxEffectiveSpeedKmh)
+      ? geoKm / bounds.maxEffectiveSpeedKmh * 60
+      : 0;
+  }
+
+  function findPathTypedAStar(graph, startId, goalId, mode = "fastest", options = {}) {
+    if (mode !== "fastest" && mode !== "shortest") throw new TypeError("mode must be fastest or shortest");
+    const start = graph.nodeIndex.get(String(startId));
+    const goal = graph.nodeIndex.get(String(goalId));
+    if (start === undefined || goal === undefined) return null;
+
+    const bounds = getTypedHeuristicBounds(graph);
+    const startState = graph.edgeCount;
+    const stateCount = graph.edgeCount + 1;
+    const gScore = new Float64Array(stateCount);
+    gScore.fill(Infinity);
+    const parentState = new Int32Array(stateCount);
+    parentState.fill(-1);
+    const heap = new TypedMinHeap();
+    gScore[startState] = 0;
+    heap.push(startState, typedHeuristic(graph, start, goal, mode, bounds));
+    let visited = 0, goalState = -1;
+
+    while (heap.size) {
+      const state = heap.pop();
+      const node = state === startState ? start : graph.edgeTarget[state];
+      const expectedPriority = gScore[state] + typedHeuristic(graph, node, goal, mode, bounds);
+      if (heap.lastPriority > expectedPriority + 1e-8) continue;
+      if (node === goal) {
+        goalState = state;
+        break;
+      }
+      visited++;
+
+      const incomingWay = state === startState ? 0 : graph.edgeWay[state];
+      let incomingFrom = -1;
+      if (state !== startState && incomingWay) {
+        const restrictedIndex = findRestrictedNodeIndex(graph, node);
+        if (restrictedIndex >= 0) {
+          const begin = graph.restrictionOffsets[restrictedIndex];
+          const end = graph.restrictionOffsets[restrictedIndex + 1];
+          for (let ri = begin; ri < end; ri++) {
+            if (graph.restrictionFromWay[ri] === incomingWay &&
+                graph.restrictionToWay[ri] === incomingWay &&
+                graph.restrictionUTurn[ri]) {
+              incomingFrom = sourceNodeForEdge(graph, state);
+              break;
+            }
+          }
+        }
+      }
+
+      for (let edge = graph.offsets[node]; edge < graph.offsets[node + 1]; edge++) {
+        if (options.avoidTolls && (graph.edgeFlags[edge] & FLAG_TOLL)) continue;
+        const nextNode = graph.edgeTarget[edge];
+        const nextWay = graph.edgeWay[edge];
+        if (!transitionAllowed(graph, node, incomingWay, nextWay, nextNode, incomingFrom)) continue;
+        const km = graph.edgeLengthKm[edge];
+        const speed = graph.edgeSpeedKmh[edge];
+        const edgeCost = mode === "shortest" ? km : km / Math.max(5, speed) * 60;
+        const candidate = gScore[state] + edgeCost;
+        if (candidate + 1e-10 < gScore[edge]) {
+          gScore[edge] = candidate;
+          parentState[edge] = state;
+          const estimate = typedHeuristic(graph, nextNode, goal, mode, bounds);
+          heap.push(edge, candidate + estimate);
+        }
+      }
+    }
+
+    if (goalState < 0) return null;
+    const edgePath = [];
+    let state = goalState;
+    while (state !== startState && state >= 0) {
+      edgePath.push(state);
+      state = parentState[state];
+    }
+    if (state !== startState) throw new Error("Typed-state A* parent chain is corrupt");
+    edgePath.reverse();
+    const path = [startId];
+    for (const edge of edgePath) path.push(graph.nodeIds[graph.edgeTarget[edge]]);
+    const km = edgePath.reduce((sum, edge) => sum + graph.edgeLengthKm[edge], 0);
+    const minutes = edgePath.reduce((sum, edge) =>
+      sum + graph.edgeLengthKm[edge] / Math.max(5, graph.edgeSpeedKmh[edge]) * 60, 0);
+    return {
+      path, edgePath, km, minutes,
+      cost: gScore[goalState],
+      visited,
+      searchWorkspaceBytes: gScore.byteLength + parentState.byteLength + heap.byteLength,
+      heuristicBounds: bounds
+    };
+  }
+
   function findRestrictedNodeIndex(graph, node) {
     let lo = 0, hi = graph.restrictionNodeIds.length;
     while (lo < hi) {
@@ -446,5 +580,5 @@
     return lo < graph.restrictionNodeIds.length && graph.restrictionNodeIds[lo] === node ? lo : -1;
   }
 
-  return { create, findPath, findPathTypedDijkstra, testHeapInvariant, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL };
+  return { create, findPath, findPathTypedDijkstra, findPathTypedAStar, testHeapInvariant, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL };
 });
