@@ -115,14 +115,48 @@
     }
 
     const wayCount = graph.wayCount ?? graph.wayIds?.length;
-    if (!Number.isInteger(wayCount) || wayCount < 1) throw new Error("CSR graph has no way ID dictionary");
+    if (!Number.isInteger(wayCount) || wayCount < 1 || wayCount > 0xffffffff) {
+      throw new Error("CSR graph has an invalid way ID dictionary count");
+    }
+    if (graph.offsets[0] !== 0 || graph.offsets[n] !== e) {
+      throw new Error("CSR adjacency offsets have invalid endpoints");
+    }
+    for (let i = 0; i < n; i++) {
+      if (graph.lonE7[i] < -1800000000 || graph.lonE7[i] > 1800000000 ||
+          graph.latE7[i] < -900000000 || graph.latE7[i] > 900000000) {
+        throw new Error("Node coordinate is outside the valid E7 range at index " + i);
+      }
+      if (graph.offsets[i] > graph.offsets[i+1] || graph.offsets[i+1] > e) {
+        throw new Error("CSR adjacency offsets are invalid at node " + i);
+      }
+    }
     for (let i = 0; i < e; i++) {
       if (graph.edgeWay[i] >= wayCount) throw new Error("Edge way index is outside the way dictionary");
       if (graph.edgeTarget[i] >= n) throw new Error("Edge target is outside the node table");
+      const speed = Number(graph.edgeSpeedKmh[i]);
+      if (!Number.isFinite(speed) || speed <= 0) throw new Error("Edge speed is invalid at index " + i);
+    }
+    if (graph.restrictionOffsets[0] !== 0 ||
+        graph.restrictionOffsets[restrictedNodes] !== restrictions) {
+      throw new Error("Sparse restriction offsets have invalid endpoints");
+    }
+    if (restrictedNodes > restrictions) throw new Error("Restricted node count exceeds restriction row count");
+    for (let i = 0; i < restrictedNodes; i++) {
+      const via = graph.restrictionNodeIds[i];
+      if (via >= n || (i > 0 && via <= graph.restrictionNodeIds[i-1])) {
+        throw new Error("Restricted node IDs are invalid or not strictly increasing");
+      }
+      if (graph.restrictionOffsets[i] >= graph.restrictionOffsets[i+1] ||
+          graph.restrictionOffsets[i+1] > restrictions) {
+        throw new Error("Sparse restriction interval is empty or out of range");
+      }
     }
     for (let i = 0; i < restrictions; i++) {
       if (graph.restrictionFromWay[i] >= wayCount || graph.restrictionToWay[i] >= wayCount) {
         throw new Error("Restriction way index is outside the way dictionary");
+      }
+      if (graph.restrictionKind[i] > 1 || graph.restrictionUTurn[i] > 1) {
+        throw new Error("Restriction kind or U-turn flag is invalid");
       }
     }
 
@@ -267,6 +301,7 @@
     if (counts.checksumAlgorithm !== CHECKSUM_SHA256_IN_MANIFEST) throw new Error("Unsupported checksum algorithm identifier");
     if (counts.restrictedNodeCount > counts.nodeCount) throw new Error("Restricted node count exceeds node count");
     if (counts.restrictionCount > 0 && counts.restrictedNodeCount === 0) throw new Error("Restriction rows exist without restricted nodes");
+    if (counts.restrictedNodeCount > counts.restrictionCount) throw new Error("Restricted node count exceeds restriction row count");
     if (counts.nodeCount === 0 && counts.edgeCount !== 0) throw new Error("Edges exist without nodes");
     if (counts.wayCount === 0 && counts.edgeCount !== 0) throw new Error("Edges exist without a way dictionary");
 
@@ -285,7 +320,9 @@
         throw new Error("CSR section byte length mismatch for " + SECTION_NAMES[i]);
       }
       if (offset < HEADER_SIZE || offset % 8 !== 0) throw new Error("CSR section offset is invalid for " + SECTION_NAMES[i]);
-      if (offset + byteLength > counts.totalBytes) throw new Error("CSR section exceeds file length: " + SECTION_NAMES[i]);
+      if (byteLength > counts.totalBytes || offset > counts.totalBytes - byteLength) {
+        throw new Error("CSR section exceeds file length: " + SECTION_NAMES[i]);
+      }
       descriptors.push({ name: SECTION_NAMES[i], offset, byteLength });
       intervals.push({ start: offset, end: offset + byteLength, name: SECTION_NAMES[i] });
     }
@@ -345,19 +382,37 @@
     const restrictionUTurn = readArray(view, d.restrictionUTurn, Uint8Array, "getUint8", 1);
 
     const { nodeCount, edgeCount, restrictedNodeCount, restrictionCount, wayCount } = header.counts;
+    for (let i = 0; i < nodeCount; i++) {
+      if (lonE7[i] < -1800000000 || lonE7[i] > 1800000000 ||
+          latE7[i] < -900000000 || latE7[i] > 900000000) {
+        throw new Error("Decoded node coordinate is outside valid E7 range");
+      }
+    }
     for (let i = 0; i < edgeCount; i++) {
       if (edgeTarget[i] >= nodeCount) throw new Error("Decoded edge target is outside node table");
       if (edgeWay[i] >= wayCount) throw new Error("Decoded edge way index is outside way table");
       if (!(edgeLengthMm[i] > 0)) throw new Error("Decoded edge length is zero");
+      if (!Number.isFinite(edgeSpeedKmh[i]) || edgeSpeedKmh[i] <= 0) {
+        throw new Error("Decoded edge speed is invalid");
+      }
     }
     for (let i = 0; i < restrictedNodeCount; i++) {
-      if (restrictionNodeIds[i] >= nodeCount) throw new Error("Restricted node index is outside node table");
+      if (restrictionNodeIds[i] >= nodeCount ||
+          (i > 0 && restrictionNodeIds[i] <= restrictionNodeIds[i-1])) {
+        throw new Error("Restricted node IDs are invalid or not strictly increasing");
+      }
+      if (restrictionOffsets[i] >= restrictionOffsets[i+1] ||
+          restrictionOffsets[i+1] > restrictionCount) {
+        throw new Error("Sparse restriction interval is empty or out of range");
+      }
     }
     for (let i = 0; i < restrictionCount; i++) {
       if (restrictionFromWay[i] >= wayCount || restrictionToWay[i] >= wayCount) {
         throw new Error("Restriction way index is outside way table");
       }
-      if (restrictionKind[i] > 1 || restrictionUTurn[i] > 1) throw new Error("Invalid restriction kind/flags");
+      if (restrictionKind[i] > 1 || restrictionUTurn[i] > 1) {
+        throw new Error("Invalid restriction kind/flags");
+      }
     }
 
     if (offsets[0] !== 0 || offsets[nodeCount] !== edgeCount) {
@@ -371,15 +426,8 @@
     if (restrictionOffsets[0] !== 0 || restrictionOffsets[restrictedNodeCount] !== restrictionCount) {
       throw new Error("Sparse restriction offsets have invalid endpoints");
     }
-    for (let i = 1; i < restrictionOffsets.length; i++) {
-      if (restrictionOffsets[i] < restrictionOffsets[i-1] || restrictionOffsets[i] > restrictionCount) {
-        throw new Error("Sparse restriction offsets are not monotonic");
-      }
-    }
-    for (let i = 1; i < restrictionNodeIds.length; i++) {
-      if (restrictionNodeIds[i] <= restrictionNodeIds[i-1]) {
-        throw new Error("Restricted node IDs are not strictly increasing");
-      }
+    if (restrictedNodeCount > restrictionCount) {
+      throw new Error("Restricted node count exceeds restriction row count");
     }
 
     const byteLength = [
