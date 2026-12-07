@@ -218,13 +218,13 @@
       if (a.length) {
         let i = 0;
         while (true) {
-          const l = i * 2 + 1, r = l + 1;
-          let m = i;
-          if (l < a.length && a[l].priority < a[m].priority) m = l;
-          if (r < a.length && a[r].priority < a[m].priority) m = r;
-          if (m === i) break;
-          [a[i], a[m]] = [a[m], a[i]];
-          i = m;
+          const left = i * 2 + 1, right = left + 1;
+          if (left >= a.length) break;
+          let child = left;
+          if (right < a.length && a[right].priority < a[left].priority) child = right;
+          if (a[child].priority >= last.priority) break;
+          a[i] = a[child];
+          i = child;
         }
         a[i] = last;
       }
