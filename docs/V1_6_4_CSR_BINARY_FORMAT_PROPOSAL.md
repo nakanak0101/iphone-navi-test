@@ -28,8 +28,8 @@ All integer/floating fields are little-endian. The header is fixed-size and alig
 - uint32 directed edge count
 - uint32 restricted via-node count
 - uint32 turn-restriction row count
+- uint32 way-ID dictionary count
 - uint32 road-name count
-- uint32 road-class count
 - uint64 total file bytes
 - uint32 coordinate scale (10,000,000 for E7)
 - uint32 length unit (millimetres in v1)
@@ -115,3 +115,20 @@ Before the production app may read the binary instead of JSON:
 8. Test iPhone Safari force-quit/relaunch, reboot, airplane-mode startup, low-storage/quota behavior, route calculation and rerouting.
 
 The JSON route implementation remains the fallback until every acceptance gate passes. No PR merge, Pages deployment or production switch is authorized by this specification.
+
+## 10. Experimental encoder/decoder
+
+The isolated branch adds `experiments/csr-binary.js` and `tests/csr-binary.test.js`. The prototype writes the 320-byte NAVICSR1 header and all 14 fixed-width sections, aligning each section start to 8 bytes. Its fixed fields include way-ID dictionary count so every edge/restriction way index can be range-checked during load.
+
+For this experimental v1 layout:
+- Node coordinates: two Int32 E7 arrays.
+- Adjacency: Uint32 offsets and targets.
+- Edge length: Uint32 millimetres (rounded to nearest mm from the experimental Float32 km input).
+- Edge speed: Float32 km/h, preserving fractional source speeds.
+- Edge flags and way indices: Uint16 / Uint32.
+- Via-node restrictions: sorted restricted-node list, sparse offsets, Uint32 from/to way IDs, Uint8 kind and U-turn flag.
+- Road names remain in a separate file; header road-name count is zero in this prototype.
+
+The reader checks magic/version/header size, flags, declared total file size, coordinate/length/checksum identifiers, reserved bytes, exact section sizes, 8-byte alignment, section bounds and overlaps, endpoint/index ranges, CSR offset monotonicity, sorted restricted-node IDs, restriction value ranges and way index ranges.
+
+The encoder is experimental and currently materializes a complete Uint8Array output buffer. It is not a streaming writer, not a Chiba binary build, and not an iPhone implementation. The round-trip test compares shortest/fastest route reachability, selected path, toll avoidance and route-cost tolerance on a small graph. The mm conversion is a quantization choice that still needs differential testing over a representative Chiba route corpus before format freeze.
