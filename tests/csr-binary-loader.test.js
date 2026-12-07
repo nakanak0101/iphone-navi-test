@@ -110,7 +110,15 @@ const padded = Buffer.concat([Buffer.from([9, 8, 7, 6]), Buffer.from(buffer), Bu
 const view = new Uint8Array(padded.buffer, padded.byteOffset + 4, buffer.byteLength);
 const viewGraph = CSR.loadBinary(view);
 assert.equal(CSR.validateBinaryGraph(viewGraph).nodeCount, 3);
-const misalignedView = new Uint8Array(padded.buffer, padded.byteOffset + 5, buffer.byteLength);
+
+// Use a separate buffer with a real one-byte prefix so the view's byteOffset
+// is deliberately unaligned while its byteLength still covers exactly the CSR.
+const misalignedBacking = Buffer.concat([Buffer.from([9]), Buffer.from(buffer), Buffer.from([5, 4])]);
+const misalignedView = new Uint8Array(
+  misalignedBacking.buffer,
+  misalignedBacking.byteOffset + 1,
+  buffer.byteLength
+);
 assert.equal(CSR.validateBinaryGraph(CSR.loadBinary(misalignedView)).edgeCount, 4);
 
 console.log("PASS: NAVICSR1 header/section validation, dense-index routing, turn restrictions, Float32 speed and corruption checks");
