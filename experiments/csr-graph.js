@@ -482,6 +482,26 @@
       : 0;
   }
 
+  function testTypedHeuristicConsistency(graph, goalId, mode) {
+    if (mode !== "fastest" && mode !== "shortest") throw new TypeError("mode must be fastest or shortest");
+    const goal = graph.nodeIndex.get(String(goalId));
+    if (goal === undefined) return false;
+    const bounds = getTypedHeuristicBounds(graph);
+    for (let from = 0; from < graph.nodeCount; from++) {
+      const fromH = typedHeuristic(graph, from, goal, mode, bounds);
+      for (let edge = graph.offsets[from]; edge < graph.offsets[from + 1]; edge++) {
+        const to = graph.edgeTarget[edge];
+        const toH = typedHeuristic(graph, to, goal, mode, bounds);
+        const km = graph.edgeLengthKm[edge];
+        const edgeCost = mode === "shortest"
+          ? km
+          : km / Math.max(5, graph.edgeSpeedKmh[edge]) * 60;
+        if (fromH > edgeCost + toH + 1e-8) return false;
+      }
+    }
+    return true;
+  }
+
   function findPathTypedAStar(graph, startId, goalId, mode = "fastest", options = {}) {
     if (mode !== "fastest" && mode !== "shortest") throw new TypeError("mode must be fastest or shortest");
     const start = graph.nodeIndex.get(String(startId));
@@ -580,5 +600,5 @@
     return lo < graph.restrictionNodeIds.length && graph.restrictionNodeIds[lo] === node ? lo : -1;
   }
 
-  return { create, findPath, findPathTypedDijkstra, findPathTypedAStar, testHeapInvariant, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL };
+  return { create, findPath, findPathTypedDijkstra, findPathTypedAStar, testTypedHeuristicConsistency, testHeapInvariant, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL };
 });
