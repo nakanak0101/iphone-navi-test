@@ -487,11 +487,19 @@
     const goal = graph.nodeIndex.get(String(goalId));
     if (goal === undefined) return false;
     const bounds = getTypedHeuristicBounds(graph);
+    const cache = new Float32Array(graph.nodeCount);
+    cache.fill(NaN);
+    const heuristicForNode = node => {
+      if (Number.isNaN(cache[node])) {
+        cache[node] = Math.fround(Math.max(0, typedHeuristic(graph, node, goal, mode, bounds) * (1 - 1e-6)));
+      }
+      return cache[node];
+    };
     for (let from = 0; from < graph.nodeCount; from++) {
-      const fromH = typedHeuristic(graph, from, goal, mode, bounds);
+      const fromH = heuristicForNode(from);
       for (let edge = graph.offsets[from]; edge < graph.offsets[from + 1]; edge++) {
         const to = graph.edgeTarget[edge];
-        const toH = typedHeuristic(graph, to, goal, mode, bounds);
+        const toH = heuristicForNode(to);
         const km = graph.edgeLengthKm[edge];
         const edgeCost = mode === "shortest"
           ? km
@@ -516,14 +524,25 @@
     const parentState = new Int32Array(stateCount);
     parentState.fill(-1);
     const heap = new TypedMinHeap();
+    const heuristicCache = new Float32Array(graph.nodeCount);
+    heuristicCache.fill(NaN);
+    const heuristicForNode = node => {
+      if (Number.isNaN(heuristicCache[node])) {
+        // Round down with a small safety margin so Float32 storage cannot
+        // turn a mathematical lower bound into a small overestimate.
+        heuristicCache[node] = Math.fround(Math.max(0,
+          typedHeuristic(graph, node, goal, mode, bounds) * (1 - 1e-6)));
+      }
+      return heuristicCache[node];
+    };
     gScore[startState] = 0;
-    heap.push(startState, typedHeuristic(graph, start, goal, mode, bounds));
+    heap.push(startState, heuristicForNode(start));
     let visited = 0, goalState = -1;
 
     while (heap.size) {
       const state = heap.pop();
       const node = state === startState ? start : graph.edgeTarget[state];
-      const expectedPriority = gScore[state] + typedHeuristic(graph, node, goal, mode, bounds);
+      const expectedPriority = gScore[state] + heuristicForNode(node);
       if (heap.lastPriority > expectedPriority + 1e-8) continue;
       if (node === goal) {
         goalState = state;
@@ -561,7 +580,7 @@
         if (candidate + 1e-10 < gScore[edge]) {
           gScore[edge] = candidate;
           parentState[edge] = state;
-          const estimate = typedHeuristic(graph, nextNode, goal, mode, bounds);
+          const estimate = heuristicForNode(nextNode);
           heap.push(edge, candidate + estimate);
         }
       }
@@ -585,7 +604,8 @@
       path, edgePath, km, minutes,
       cost: gScore[goalState],
       visited,
-      searchWorkspaceBytes: gScore.byteLength + parentState.byteLength + heap.byteLength,
+      searchWorkspaceBytes: gScore.byteLength + parentState.byteLength + heap.byteLength + heuristicCache.byteLength,
+      heuristicCacheBytes: heuristicCache.byteLength,
       heuristicBounds: bounds
     };
   }
