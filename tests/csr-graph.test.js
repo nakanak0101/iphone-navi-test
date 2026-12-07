@@ -164,4 +164,18 @@ assert(sameNode);
 assert.deepEqual(sameNode.path,["A"]);
 assert.equal(sameNode.cost,0);
 
+// Preserve fractional speed values found in the real Chiba edge sample.
+const fractionalGraph=CSR.create({
+  nodes:{S:{lon:139,lat:35},T:{lon:139.001,lat:35}},
+  edges:[{from:"S",to:"T",km:1,speed:48.2802,way_id:"fractional-speed"}],
+  turnRestrictions:[]
+});
+assert(fractionalGraph.edgeSpeedKmh instanceof Float32Array);
+assert.equal(fractionalGraph.edgeSpeedKmh[0],Math.fround(48.2802));
+assert.notEqual(fractionalGraph.edgeSpeedKmh[0],48);
+const fractionalPath=CSR.findPathTypedDijkstra(fractionalGraph,"S","T","fastest");
+assert(fractionalPath);
+assert(Math.abs(fractionalPath.cost-(60/Math.fround(48.2802)))<1e-7,
+  "fractional maxspeed must remain part of the fastest-route cost");
+
 console.log("PASS: CSR typed-array Dijkstra matches reference costs and preserves directed connectivity, via-node restrictions and toll avoidance");
