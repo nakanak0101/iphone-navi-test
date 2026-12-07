@@ -111,6 +111,33 @@ class CsrBinaryBuilderTests(unittest.TestCase):
                 BUILDER.build_csr_binary(source, output)
             self.assertFalse(output.exists())
 
+    def test_strict_restriction_mode_fails_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "fixture.json.gz"
+            output = root / "strict.csr"
+            payload = json.dumps(fixture(), separators=(",", ":")).encode("utf-8")
+            with gzip.open(source, "wb") as stream:
+                stream.write(payload)
+            with self.assertRaisesRegex(ValueError, "strict restriction mode rejected"):
+                BUILDER.build_csr_binary(source, output, strict_restrictions=True)
+            self.assertFalse(output.exists())
+            self.assertFalse(output.with_suffix(".csr.json").exists())
+
+    def test_strict_restriction_mode_accepts_fully_resolved_rules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "resolved.json"
+            output = root / "resolved.csr"
+            payload = fixture()
+            payload["turnRestrictions"] = payload["turnRestrictions"][:2]
+            source.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+            report = BUILDER.build_csr_binary(source, output, strict_restrictions=True)
+            self.assertEqual(report["turnRelationsSeen"], 2)
+            self.assertEqual(report["turnRowsCompiled"], 2)
+            self.assertEqual(report["turnRelationsSkipped"], 0)
+            self.assertTrue(output.is_file())
+
     def test_rejects_expected_count_mismatch(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
