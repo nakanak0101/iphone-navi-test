@@ -72,12 +72,12 @@ Using millimetre lengths instead of Float32 km changes the edge-length array to 
 
 ## 6. Search workspace
 
-The experimental findPathAStarTyped() uses:
+The current prototype uses findPathTypedDijkstra(), a zero-heuristic Dijkstra search with:
 - Float64 g-score per incoming-edge state: 8×E bytes
 - Int32 parent state per incoming-edge state: 4×E bytes
 - Uint32/Float64 binary heap arrays, dynamically grown with frontier size
 
-At Chiba scale, the fixed g-score + parent arrays alone are approximately 50,001,492 bytes (~47.68 MiB). Heap capacity and frontier peak are additional and must be measured from representative routes. This is why route-state memory is tracked separately from persistent graph bytes.
+At Chiba scale, the fixed g-score + parent arrays alone are approximately 50,001,492 bytes (~47.68 MiB). Heap capacity and frontier peak are additional and must be measured from representative routes. This is why route-state memory is tracked separately from persistent graph bytes. A geometric A* heuristic was tested but disabled after a grid differential mismatch; a future A* variant requires a fresh admissibility proof and randomized differential corpus.
 
 The current experiment still resolves start/goal IDs through a JavaScript Map; production should accept dense node/edge IDs from the local spatial matcher and avoid retaining OSM string IDs in the runtime.
 
