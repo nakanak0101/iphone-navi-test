@@ -208,8 +208,11 @@ jobs:
           const CSR = require(process.argv[2]);
           const graph = CSR.loadBinary(fs.readFileSync(process.argv[3]));
           const summary = CSR.validateBinaryGraph(graph);
-          const goal = graph.edgeTarget[0];
-          const route = CSR.findPathTypedDijkstra(graph, 0, goal, "shortest");
+          let start = 0;
+          while (start < graph.nodeCount && graph.offsets[start] === graph.offsets[start + 1]) start++;
+          if (start >= graph.nodeCount) throw new Error("CSR binary has no traversable edge");
+          const goal = graph.edgeTarget[graph.offsets[start]];
+          const route = CSR.findPathTypedDijkstra(graph, start, goal, "shortest");
           if (!route || route.edgePath.length === 0) throw new Error("CSR binary sample route failed");
           console.log(JSON.stringify({ ...summary, sampleRouteEdges: route.edgePath.length, sampleRouteKm: route.km }));
           NODE
@@ -219,7 +222,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: chiba-routing-csr-experimental
-          path: "$RUNNER_TEMP/chiba-csr-experiment/"
+          path: ${{ runner.temp }}/chiba-csr-experiment/
           retention-days: 14
 
       - name: Prepare complete offline package artifact
