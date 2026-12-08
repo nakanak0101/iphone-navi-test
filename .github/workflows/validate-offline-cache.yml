@@ -11,6 +11,7 @@ on:
       - "tests/test_catalog_integrity_patcher.py"
       - "docs/OFFLINE_CACHE_RECOVERY_CONTRACT.md"
       - "docs/INDEXEDDB_PACKAGE_STORE_EXPERIMENT.md"
+      - "docs/CHIBA_CATALOG_INTEGRITY_PATCH.md"
       - ".github/workflows/validate-offline-cache.yml"
       - ".github/workflows/deploy-chiba.yml"
 
