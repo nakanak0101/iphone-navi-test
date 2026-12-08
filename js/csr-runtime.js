@@ -685,6 +685,60 @@
     };
   }
 
+  function detectPayloadFormat(input) {
+    let bytes;
+    if (input instanceof ArrayBuffer) {
+      bytes = new Uint8Array(input, 0, Math.min(input.byteLength, 8));
+    } else if (ArrayBuffer.isView(input)) {
+      bytes = new Uint8Array(input.buffer, input.byteOffset, Math.min(input.byteLength, 8));
+    } else if (typeof input === "string") {
+      const trimmed = input.trimStart();
+      if (trimmed.startsWith("{") || trimmed.startsWith("[")) return "json";
+      return "unknown";
+    } else {
+      return "unknown";
+    }
+    if (bytes.length >= 8 && String.fromCharCode(...bytes.subarray(0, 8)) === "NAVICSR1") {
+      return "navicsr1";
+    }
+    if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+      return "gzip-json";
+    }
+    let index = 0;
+    while (index < bytes.length && (bytes[index] === 0x20 || bytes[index] === 0x09 ||
+      bytes[index] === 0x0a || bytes[index] === 0x0d)) index++;
+    return bytes[index] === 0x7b || bytes[index] === 0x5b ? "json" : "unknown";
+  }
+
+  async function loadBlobPayload(blob) {
+    if (!blob || typeof blob.slice !== "function" || typeof blob.arrayBuffer !== "function") {
+      throw new TypeError("A Blob-like offline graph asset is required");
+    }
+    const header = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
+    const format = detectPayloadFormat(header);
+    if (format === "navicsr1") {
+      const graph = loadBinary(await blob.arrayBuffer());
+      return { format, graph, schemaVersion: 3 };
+    }
+    let text;
+    if (format === "gzip-json") {
+      if (typeof DecompressionStream !== "function" || typeof Response !== "function") {
+        throw new Error("Gzip JSON decompression is not supported in this runtime");
+      }
+      const stream = blob.stream().pipeThrough(new DecompressionStream("gzip"));
+      text = await new Response(stream).text();
+    } else if (format === "json") {
+      text = await blob.text();
+    } else {
+      throw new Error("Unsupported offline graph payload magic");
+    }
+    const payload = JSON.parse(text);
+    if (!payload || payload.schemaVersion !== 3 || !payload.nodes || !Array.isArray(payload.edges)) {
+      throw new Error("Unsupported JSON routing schema; schemaVersion 3 is required");
+    }
+    return { format: format === "gzip-json" ? "json-v3-gzip" : "json-v3", payload, schemaVersion: 3 };
+  }
+
   const BINARY_SECTION_SPECS_V1 = [
     ["lonE7", Int32Array, count => count.nodeCount],
     ["latE7", Int32Array, count => count.nodeCount],
@@ -1043,6 +1097,7 @@
 
   return {
     create, findPath, findPathTypedDijkstra, findPathTypedAStar, loadBinary, validateBinaryGraph,
+    detectPayloadFormat, loadBlobPayload,
     getString, getWayMetadata, findSpatialCell, getSpatialEdges,
     testHeapInvariant, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL
   };
