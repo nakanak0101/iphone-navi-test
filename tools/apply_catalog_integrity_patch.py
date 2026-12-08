@@ -14,7 +14,7 @@ def apply(app_dir: Path) -> None:
     if not builder.is_file():
         raise SystemExit(f"Regional builder not found: {builder}")
     source = builder.read_text(encoding="utf-8")
-    if OLD not in source and source.count(NEW) == 1 and "def build_region" in source:
+    if OLD not in source and NEW in source:
         print("Catalog integrity patch already present")
         return
     count = source.count(OLD)
