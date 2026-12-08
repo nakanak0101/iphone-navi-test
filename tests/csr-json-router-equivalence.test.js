@@ -162,6 +162,21 @@ const oldGraph = OSM.toGraph(onlyUnion);
 assert(Router.findPath(oldGraph, "a", "b", "shortest", {}));
 assert(Router.findPath(oldGraph, "a", "c", "shortest", {}));
 
+// Graph-derived route-state indexes are immutable and must be reused rather
+// than rebuilding a full edge-to-state map on every route request.
+const cachedGraph = CSR.create(onlyUnion);
+const firstCachedRoute = CSR.findPathTypedAStar(cachedGraph, "a", "b", "shortest", {});
+assert(firstCachedRoute);
+const cachedIndex = cachedGraph._searchStateIndex;
+assert(cachedIndex, "first route should build the graph-derived search index");
+const secondCachedRoute = CSR.findPathTypedAStar(cachedGraph, "a", "c", "shortest", {});
+assert(secondCachedRoute);
+assert.equal(cachedGraph._searchStateIndex, cachedIndex,
+  "subsequent route calculations must reuse the same search-state index");
+assert(firstCachedRoute.searchIndexBytes > 0);
+assert(secondCachedRoute.searchIndexBytes > 0);
+
+
 console.log(JSON.stringify({
   result: "PASS",
   reference: "V1.6.1 JSON router",
