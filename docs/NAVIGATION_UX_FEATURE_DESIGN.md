@@ -98,3 +98,18 @@ Two independent prototypes are added under `experiments/`:
 - `navigation-orientation.js`: independent north-up / heading-up / course-up state. Recenter is separate from orientation selection; manual rotation suppresses automatic camera rotation until explicit resume. It rejects stale/inaccurate samples and does not use course while stationary.
 
 A dependency-free fake IndexedDB contract harness exercises the repository's API transaction boundaries in CI. This does not establish iOS Safari quota, eviction or crash durability. Production activation remains blocked on migration review and real iPhone Safari checks.
+
+
+## 10. iOS Safari compass reference (2026-12-08)
+
+Apple's `webkitCompassHeading` is measured clockwise from magnetic north, not geographic true north. The Safari adapter prototype `safariCompassEventToTrueHeading()` therefore requires a signed local magnetic declination and returns a true-north sample. Declination is east-positive and west-negative, so:
+
+`trueBearing = normalize(magneticBearing + declination)`
+
+The adapter rejects missing declination, negative/invalid compass headings, uncalibrated (`webkitCompassAccuracy < 0`) or over-threshold accuracy, and does not fall back to `alpha`; Apple's documentation states that alpha/beta/gamma are offsets from an arbitrary reference and do not reveal real-world direction.
+
+The declination must be calculated for the current GPS location and date from an offline-capable model such as NOAA WMM2025 (valid through 2029-12-31), not hard-coded for Chiba or any single region. The Chiba example `7.8° magnetic + (−7.8° west declination) = 0° true` is a synthetic sign-convention test, not a production calibration value.
+
+On supporting iOS Safari versions, absolute orientation permission is requested with `DeviceOrientationEvent.requestPermission(true)` from a direct user gesture (for example, a compass-enable button) on a secure HTTPS origin. Feature-detect the method and handle denial/unavailability. No listener, permission prompt or map-camera integration is enabled in the PWA by this experiment.
+
+Actual device magnetometer behavior, local magnetic interference, WMM implementation accuracy, location/date updates, and iPhone Safari permission flows remain unverified on hardware. Until those gates pass, heading-up stays experimental; North-up does not depend on compass access.
