@@ -106,6 +106,24 @@ jobs:
           echo "1.6.2" > "$APP_DIR/VERSION.txt"
           echo "Applied and verified idempotent routing barrier patch; source version: $(cat "$APP_DIR/VERSION.txt")"
 
+      - name: Include SHA-256 for every regional payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_DIR="$RUNNER_TEMP/navi-source/iphone_navi_v1_6"
+          PATCHER="$GITHUB_WORKSPACE/tools/apply_catalog_integrity_patch.py"
+          python "$PATCHER" --app-dir "$APP_DIR"
+          BEFORE="$(sha256sum "$APP_DIR/tools/build_region.py" | awk '{print $1}')"
+          python "$PATCHER" --app-dir "$APP_DIR"
+          AFTER="$(sha256sum "$APP_DIR/tools/build_region.py" | awk '{print $1}')"
+          test "$BEFORE" = "$AFTER"
+          grep -Fq 'entry["sha256"]=sha256(p)' "$APP_DIR/tools/build_region.py"
+          if grep -Fq 'if p.suffix!=".pmtiles"' "$APP_DIR/tools/build_region.py"; then
+            echo "PMTiles SHA-256 exclusion remains"
+            exit 1
+          fi
+          python "$GITHUB_WORKSPACE/tests/test_catalog_integrity_patcher.py" "$PATCHER"
+
       - name: Capture regional build source for review
         shell: bash
         run: |
