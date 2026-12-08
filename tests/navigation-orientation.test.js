@@ -1,6 +1,30 @@
 import assert from "node:assert/strict";
-import {createOrientationController,normalizeBearing,smoothBearing} from "../experiments/navigation-orientation.js";
+import {createOrientationController,normalizeBearing,smoothBearing,magneticToTrueBearing,safariCompassEventToTrueHeading} from "../experiments/navigation-orientation.js";
 assert.equal(normalizeBearing(360),0);assert.equal(normalizeBearing(-1),359);assert.equal(smoothBearing(359,1,.5),0);
+assert.equal(magneticToTrueBearing(7.8,-7.8),0);
+assert.equal(magneticToTrueBearing(0,-7.8),352.2);
+assert.equal(magneticToTrueBearing(350,15),5);
+assert.equal(safariCompassEventToTrueHeading(
+  {webkitCompassHeading:7.8,webkitCompassAccuracy:3,alpha:90},
+  {declinationDeg:-7.8,timestampMs:now,maxAccuracyDeg:10}
+).degrees,0);
+assert.equal(safariCompassEventToTrueHeading(
+  {webkitCompassHeading:-1,webkitCompassAccuracy:3,alpha:90},
+  {declinationDeg:-7.8,timestampMs:now}
+),null);
+assert.equal(safariCompassEventToTrueHeading(
+  {webkitCompassHeading:30,webkitCompassAccuracy:-1},
+  {declinationDeg:0,timestampMs:now}
+),null);
+assert.equal(safariCompassEventToTrueHeading(
+  {webkitCompassHeading:30,webkitCompassAccuracy:50},
+  {declinationDeg:0,timestampMs:now,maxAccuracyDeg:45}
+),null);
+assert.equal(safariCompassEventToTrueHeading(
+  {webkitCompassHeading:30,webkitCompassAccuracy:2,alpha:90},
+  {declinationDeg:NaN,timestampMs:now}
+),null);
+
 const now=10000;
 const filtered=createOrientationController({mode:"heading-up",follow:true,smoothingAlpha:.5});
 assert.equal(filtered.resolve({heading:{degrees:359,timestampMs:now,accuracyDeg:1},nowMs:now}).bearingDeg,359);
