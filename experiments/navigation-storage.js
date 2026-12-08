@@ -92,17 +92,22 @@ export function createTrackRepository(db) {
         outcome = { pointCount: updated.pointCount, lastSequence: seq, distanceM: updated.distanceM };
       } catch (error) { try { tx.abort(); } catch {} }
     };
-    try { await transactionPromise(tx); } catch {
+    try { await transactionPromise(tx); } catch (error) {
       if (!outcome) {
         // Recover the validation reason where possible after the transaction is safely aborted.
         const existing = await getTrack(trackId);
-        if (!existing) throw new Error("Track not found");
+        if (!existing) throw new Error("Track not found", { cause: error });
         const lastTime = existing._lastTimestampMs ?? -Infinity;
-        if (segmentId < existing.lastSegmentId) throw new Error("segmentId cannot move backwards");
+        if (segmentId < existing.lastSegmentId) throw new Error("segmentId cannot move backwards", { cause: error });
         if (segmentId === existing.lastSegmentId && points.some(p => p.timestampMs <= lastTime))
-          throw new Error("Point timestamps must increase within a segment");
+          throw new Error("Point timestamps must increase within a segment", { cause: error });
       }
-      throw new Error("Track batch transaction aborted; committed data is unchanged");
+      const failure = new Error(
+        "Track batch transaction aborted; committed data is unchanged",
+        { cause: error }
+      );
+      if (typeof error?.name === "string" && error.name) failure.name = error.name;
+      throw failure;
     }
     if (!outcome) throw new Error("Track batch transaction aborted; committed data is unchanged");
     return outcome;
