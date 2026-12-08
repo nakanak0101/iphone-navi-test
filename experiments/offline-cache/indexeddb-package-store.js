@@ -18,7 +18,7 @@
 
   function requestResult(request){
     return new Promise((resolve,reject)=>{
-      request.onsuccess=()=>resolve(request.result);
+      request.onsuccess=()=>{const database=request.result;database.onversionchange=()=>database.close();resolve(database);};
       request.onerror=()=>reject(request.error||new Error("IndexedDB request failed"));
     });
   }
