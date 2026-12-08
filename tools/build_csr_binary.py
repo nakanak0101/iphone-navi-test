@@ -154,7 +154,9 @@ def build_heuristic_bounds(longitude, latitude, offsets, targets, lengths, speed
             length = float(lengths[edge])  # Float32-quantized payload value
             speed = float(speeds[edge])    # Float32-quantized payload value
             minimum_ratio = min(minimum_ratio, length / geo)
-            maximum_effective_speed = max(maximum_effective_speed, geo * speed / length)
+            # The production router divides by max(5 km/h, source speed).
+            effective_speed = max(5.0, speed)
+            maximum_effective_speed = max(maximum_effective_speed, geo * effective_speed / length)
     if not math.isfinite(minimum_ratio):
         minimum_ratio = 0.0
     # Make the shortest lower bound smaller and the fastest upper speed larger.
