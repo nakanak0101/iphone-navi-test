@@ -164,6 +164,7 @@ function harness(options={}){
     indexedDB:fake.indexedDB,IDBKeyRange:fakeKeyRange,crypto:webcrypto,dbName:"offline-recovery-test",
     ownerId:options.ownerId || "tab-1",
     now:()=>clock,
+    fault:options.fault,
     leaseMs:5000
   });
   return {fake,repo,setClock:value=>{clock=value;}};
@@ -395,11 +396,11 @@ test("cleanup skips a staging generation protected by a live lease",async()=>{
 });
 
 test("a completed staged file is reused after interruption instead of downloaded again",async()=>{
-  const {repo}=harness();
+  const {repo}=harness({fault:(phase,info)=>{if(phase==="after-write"&&info.key==="map")throw new Error("simulated close after durable file write");}});
   const manifest=manifestFor("chiba","v1",[["map","already-downloaded"]]);
   await assert.rejects(repo.stageAndCommit(manifest,"reuse-gen",async file=>{
     return bytes("already-downloaded");
-  },{fault:(phase,info)=>{if(phase==="after-write"&&info.key==="map")throw new Error("simulated close after durable file write");}}));
+  }));
   let downloaderCalls=0;
   await repo.stageAndCommit(manifest,"reuse-gen",async()=>{downloaderCalls++;return bytes("already-downloaded");});
   assert.equal(downloaderCalls,0);
