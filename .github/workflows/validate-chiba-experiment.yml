@@ -8,6 +8,7 @@ on:
       - ".github/workflows/validate-chiba-experiment.yml"
       - "tools/apply_routing_barrier_patch.py"
       - "tools/apply_catalog_integrity_patch.py"
+      - "tools/apply_routing_barrier_patch.py"
       - "tests/test_barrier_patcher.py"
       - "tests/test_barrier_compiler.py"
       - "tests/test_catalog_integrity_patcher.py"
@@ -153,6 +154,8 @@ jobs:
               raise SystemExit(f"Catalog payload set mismatch: {sorted(catalog_files)}")
           if set(report_files) != set(expected):
               raise SystemExit(f"Build report payload set mismatch: {sorted(report_files)}")
+          if report.get("region") != "chiba":
+              raise SystemExit("Build report region identity mismatch")
 
           rows = []
           for name in expected:
@@ -168,6 +171,8 @@ jobs:
                       raise SystemExit(f"{label} size mismatch for {name}: {source.get('bytes')} != {size}")
                   if source.get("sha256") != digest:
                       raise SystemExit(f"{label} SHA-256 mismatch for {name}")
+              if c.get("sha256") != r.get("sha256"):
+                  raise SystemExit(f"Catalog/build-report SHA-256 disagreement for {name}")
               rows.append({"name": name, "bytes": size, "sha256": digest})
 
           if sum(row["bytes"] for row in rows) <= 0:
