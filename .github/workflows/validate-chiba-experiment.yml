@@ -79,6 +79,13 @@ jobs:
           python "$GITHUB_WORKSPACE/tests/test_barrier_compiler.py" "$APP_DIR"
           echo "1.6.2" > "$APP_DIR/VERSION.txt"
 
+      - name: Install Python dependencies required by routing checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install shapely pyosmium
+
       - name: Apply complete payload SHA-256 patch
         shell: bash
         run: |
