@@ -464,6 +464,209 @@
     };
   }
 
+  function denseDistanceKm(graph, from, to) {
+    const p1 = (graph.latE7[from] / 1e7) * Math.PI / 180;
+    const p2 = (graph.latE7[to] / 1e7) * Math.PI / 180;
+    const dp = ((graph.latE7[to] - graph.latE7[from]) / 1e7) * Math.PI / 180;
+    const dl = ((graph.lonE7[to] - graph.lonE7[from]) / 1e7) * Math.PI / 180;
+    const x = Math.sin(dp / 2) ** 2 +
+      Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+    return 2 * 6371.0088 * Math.asin(Math.sqrt(Math.max(0, Math.min(1, x))));
+  }
+
+  function getAdmissibleHeuristicBounds(graph) {
+    if (graph.heuristicBounds instanceof Float64Array && graph.heuristicBounds.length === 2) {
+      return graph.heuristicBounds;
+    }
+    if (graph._computedHeuristicBounds) return graph._computedHeuristicBounds;
+    let minLengthRatio = Infinity, maxEffectiveSpeedKmh = 0;
+    for (let from = 0; from < graph.nodeCount; from++) {
+      for (let edge = graph.offsets[from]; edge < graph.offsets[from + 1]; edge++) {
+        const to = graph.edgeTarget[edge];
+        const geoKm = denseDistanceKm(graph, from, to);
+        if (!(geoKm > 0)) continue;
+        // These values are read back from the Float32 payload arrays, not from
+        // the unquantized source JSON, so the bounds cover the actual costs.
+        const lengthKm = graph.edgeLengthKm[edge];
+        const speedKmh = graph.edgeSpeedKmh[edge];
+        minLengthRatio = Math.min(minLengthRatio, lengthKm / geoKm);
+        maxEffectiveSpeedKmh = Math.max(maxEffectiveSpeedKmh, geoKm * speedKmh / lengthKm);
+      }
+    }
+    if (!Number.isFinite(minLengthRatio)) minLengthRatio = 0;
+    const bounds = new Float64Array([
+      Math.max(0, minLengthRatio * (1 - 1e-6)),
+      maxEffectiveSpeedKmh > 0 ? maxEffectiveSpeedKmh * (1 + 1e-6) : 0
+    ]);
+    graph._computedHeuristicBounds = bounds;
+    return bounds;
+  }
+
+  function legacyJsonTransitionAllowed(graph, viaNode, incomingWay, outgoingWay, outgoingTo, incomingFrom) {
+    if (!incomingWay) return true;
+    const index = findRestrictedNodeIndex(graph, viaNode);
+    if (index < 0) return true;
+    const onlyRules = [];
+    for (let row = graph.restrictionOffsets[index]; row < graph.restrictionOffsets[index + 1]; row++) {
+      if (graph.restrictionFromWay[row] !== incomingWay) continue;
+      const toWay = graph.restrictionToWay[row];
+      const sameWayUTurn = !!graph.restrictionUTurn[row] && incomingWay === toWay;
+      const isUTurn = outgoingWay === toWay && outgoingTo === incomingFrom;
+      if (graph.restrictionKind[row] === 0) {
+        if (sameWayUTurn ? isUTurn : outgoingWay === toWay) return false;
+      } else {
+        // Compatibility mode mirrors the existing V1.6.1 JSON router exactly:
+        // simultaneous only_* targets use the legacy union/any-match behavior.
+        onlyRules.push(sameWayUTurn ? isUTurn : outgoingWay === toWay);
+      }
+    }
+    return onlyRules.length === 0 || onlyRules.some(Boolean);
+  }
+
+  function findPathTypedAStar(graph, startId, goalId, mode = "fastest", options = {}) {
+    if (mode !== "fastest" && mode !== "shortest") {
+      throw new TypeError("mode must be fastest or shortest");
+    }
+    const resolveNode = value => {
+      if (graph.nodeIndex && typeof graph.nodeIndex.get === "function") {
+        return graph.nodeIndex.get(String(value));
+      }
+      const dense = typeof value === "number" ? value : Number(value);
+      return Number.isInteger(dense) && dense >= 0 && dense < graph.nodeCount ? dense : undefined;
+    };
+    const start = resolveNode(startId), goal = resolveNode(goalId);
+    if (start === undefined || goal === undefined) return null;
+
+    const isRestricted = new Uint8Array(graph.nodeCount);
+    for (const node of graph.restrictionNodeIds) isRestricted[node] = 1;
+
+    // Unrestricted nodes have exactly one state (the node itself). Only edges
+    // arriving at a via-node with turn restrictions receive an augmented state
+    // carrying incoming way + source-node identity.
+    const arrivals = [];
+    for (let edge = 0; edge < graph.edgeCount; edge++) {
+      if (isRestricted[graph.edgeTarget[edge]]) arrivals.push(edge);
+    }
+    const arrivalEdges = new Uint32Array(arrivals);
+    const stateCount = graph.nodeCount + arrivalEdges.length;
+    if (!Number.isSafeInteger(stateCount) || stateCount < 1 || stateCount > 0x7fffffff) {
+      throw new RangeError("CSR augmented state count exceeds supported typed-array limits");
+    }
+    const edgeToArrivalState = new Map();
+    for (let i = 0; i < arrivalEdges.length; i++) {
+      edgeToArrivalState.set(arrivalEdges[i], graph.nodeCount + i);
+    }
+
+    const requestedBudget = options.maxVisitedStates ?? stateCount;
+    if (!Number.isSafeInteger(requestedBudget) || requestedBudget < 1) {
+      throw new RangeError("maxVisitedStates must be a positive safe integer");
+    }
+    const maxVisitedStates = Math.min(requestedBudget, stateCount);
+    const gScore = new Float64Array(stateCount);
+    gScore.fill(Infinity);
+    const parentState = new Int32Array(stateCount);
+    const parentEdge = new Int32Array(stateCount);
+    parentState.fill(-1);
+    parentEdge.fill(-1);
+    const closed = new Uint8Array(stateCount);
+    const heap = new TypedMinHeap();
+    const bounds = getAdmissibleHeuristicBounds(graph);
+
+    const nodeOfState = state => state < graph.nodeCount
+      ? state : graph.edgeTarget[arrivalEdges[state - graph.nodeCount]];
+    const incomingEdgeOfState = state => state < graph.nodeCount
+      ? -1 : arrivalEdges[state - graph.nodeCount];
+    const heuristic = node => {
+      const straightLineKm = denseDistanceKm(graph, node, goal);
+      if (mode === "shortest") return straightLineKm * bounds[0];
+      return bounds[1] > 0 ? straightLineKm / bounds[1] * 60 : 0;
+    };
+
+    const startState = start;
+    gScore[startState] = 0;
+    heap.push(startState, heuristic(start));
+    let visited = 0, goalState = -1;
+
+    while (heap.size) {
+      const state = heap.pop();
+      const node = nodeOfState(state);
+      const expected = gScore[state] + heuristic(node);
+      if (heap.lastPriority > expected + 1e-9) continue;
+      if (closed[state]) continue;
+      if (node === goal) {
+        goalState = state;
+        break;
+      }
+      if (visited >= maxVisitedStates) {
+        return {
+          path: null, edgePath: null, km: null, minutes: null, cost: null,
+          visited, searchBudgetExceeded: true,
+          stateCount, restrictedArrivalStateCount: arrivalEdges.length,
+          searchWorkspaceBytes: gScore.byteLength + parentState.byteLength +
+            parentEdge.byteLength + closed.byteLength + heap.byteLength
+        };
+      }
+      visited++;
+      closed[state] = 1;
+
+      const incomingEdge = incomingEdgeOfState(state);
+      let incomingWay = 0, incomingFrom = -1;
+      if (incomingEdge >= 0) {
+        incomingWay = graph.edgeWay[incomingEdge];
+        if (incomingWay) incomingFrom = sourceNodeForEdge(graph, incomingEdge);
+      }
+
+      for (let edge = graph.offsets[node]; edge < graph.offsets[node + 1]; edge++) {
+        const flags = graph.edgeFlags[edge];
+        if (options.avoidTolls && (flags & FLAG_TOLL)) continue;
+        const to = graph.edgeTarget[edge], outgoingWay = graph.edgeWay[edge];
+        if (!legacyJsonTransitionAllowed(
+          graph, node, incomingWay, outgoingWay, to, incomingFrom
+        )) continue;
+        const nextState = edgeToArrivalState.get(edge) ?? to;
+        const lengthKm = graph.edgeLengthKm[edge], speedKmh = graph.edgeSpeedKmh[edge];
+        const edgeCost = mode === "shortest"
+          ? lengthKm : lengthKm / Math.max(5, speedKmh) * 60;
+        const candidate = gScore[state] + edgeCost;
+        if (candidate + 1e-10 < gScore[nextState]) {
+          gScore[nextState] = candidate;
+          parentState[nextState] = state;
+          parentEdge[nextState] = edge;
+          closed[nextState] = 0;
+          heap.push(nextState, candidate + heuristic(to));
+        }
+      }
+    }
+
+    if (goalState < 0) return null;
+    const edgePath = [];
+    let state = goalState;
+    while (state !== startState) {
+      const edge = parentEdge[state], previous = parentState[state];
+      if (edge < 0 || previous < 0) throw new Error("Typed-state A* parent chain is corrupt");
+      edgePath.push(edge);
+      state = previous;
+    }
+    edgePath.reverse();
+    const path = [graph.nodeIds ? graph.nodeIds[start] : start];
+    let km = 0, minutes = 0;
+    for (const edge of edgePath) {
+      const to = graph.edgeTarget[edge];
+      path.push(graph.nodeIds ? graph.nodeIds[to] : to);
+      const edgeKm = graph.edgeLengthKm[edge], edgeSpeed = graph.edgeSpeedKmh[edge];
+      km += edgeKm;
+      minutes += edgeKm / Math.max(5, edgeSpeed) * 60;
+    }
+    return {
+      path, edgePath, km, minutes, cost: gScore[goalState], visited,
+      searchBudgetExceeded: false,
+      stateCount, restrictedArrivalStateCount: arrivalEdges.length,
+      heuristicBounds: Array.from(bounds),
+      searchWorkspaceBytes: gScore.byteLength + parentState.byteLength +
+        parentEdge.byteLength + closed.byteLength + heap.byteLength
+    };
+  }
+
   const BINARY_SECTION_SPECS_V1 = [
     ["lonE7", Int32Array, count => count.nodeCount],
     ["latE7", Int32Array, count => count.nodeCount],
@@ -821,7 +1024,7 @@
   }
 
   return {
-    create, findPath, findPathTypedDijkstra, loadBinary, validateBinaryGraph,
+    create, findPath, findPathTypedDijkstra, findPathTypedAStar, loadBinary, validateBinaryGraph,
     getString, getWayMetadata, findSpatialCell, getSpatialEdges,
     testHeapInvariant, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL
   };
