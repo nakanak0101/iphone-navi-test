@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const CSR = require("../experiments/csr-graph.js");
+const CSR = require("../js/csr-runtime.js");
 
 let seed = 0x6d2b79f5;
 function random() {
