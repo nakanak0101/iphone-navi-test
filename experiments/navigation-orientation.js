@@ -8,6 +8,46 @@ export function smoothBearing(from, to, alpha = 0.25) {
   if (a === null || b === null || !Number.isFinite(alpha) || alpha < 0 || alpha > 1) return null;
   return normalizeBearing(a + (((b - a + 540) % 360) - 180) * alpha);
 }
+
+/**
+ * Convert an Apple Safari magnetic compass heading to true-north bearing.
+ * Declination uses the signed convention: east positive, west negative.
+ */
+export function magneticToTrueBearing(magneticBearingDeg, declinationDeg) {
+  if (!Number.isFinite(magneticBearingDeg) || !Number.isFinite(declinationDeg)) return null;
+  return normalizeBearing(magneticBearingDeg + declinationDeg);
+}
+
+/**
+ * Adapt iOS Safari DeviceOrientationEvent compass fields to a true-north sample.
+ * A valid, current declination must be supplied by a location/date-aware model.
+ * This deliberately does not fall back to alpha, which is not a real-world heading.
+ */
+export function safariCompassEventToTrueHeading(event, {
+  declinationDeg,
+  timestampMs = Date.now(),
+  maxAccuracyDeg = 45
+} = {}) {
+  if (!event || !Number.isFinite(timestampMs) ||
+      !Number.isFinite(declinationDeg) ||
+      !Number.isFinite(maxAccuracyDeg) || maxAccuracyDeg < 0) return null;
+  const magneticHeading = event.webkitCompassHeading;
+  const compassAccuracy = event.webkitCompassAccuracy;
+  // Apple documents negative webkitCompassHeading as invalid and -1 accuracy as uncalibrated.
+  if (!Number.isFinite(magneticHeading) || magneticHeading < 0 ||
+      !Number.isFinite(compassAccuracy) || compassAccuracy < 0 ||
+      compassAccuracy > maxAccuracyDeg) return null;
+  const degrees = magneticToTrueBearing(magneticHeading, declinationDeg);
+  if (degrees === null) return null;
+  return {
+    degrees,
+    timestampMs,
+    accuracyDeg: compassAccuracy,
+    magneticDegrees: normalizeBearing(magneticHeading),
+    declinationDeg,
+    reference: "true"
+  };
+}
 const usable = (sample, now, age, accuracy) => sample && Number.isFinite(sample.degrees) &&
   Number.isFinite(sample.timestampMs) && sample.timestampMs <= now && now - sample.timestampMs <= age &&
   Number.isFinite(sample.accuracyDeg) && sample.accuracyDeg >= 0 && sample.accuracyDeg <= accuracy;
