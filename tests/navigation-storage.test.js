@@ -17,10 +17,10 @@ class Store {
   add(v) { return new Request(()=>{ const k=this.key(v); if(this.data.has(k))throw Error("ConstraintError"); this.data.set(k,structuredClone(v)); return k; }); }
   put(v) { return new Request(()=>{ const k=this.key(v); this.data.set(k,structuredClone(v)); return k; }); }
   get(k) { return new Request(()=>structuredClone(this.data.get(k))); }
-  getAll() { return new Request(()=>[...this.data.values()].map(structuredClone)); }
+  getAll() { return new Request(()=>[...this.data.values()].map(value => structuredClone(value))); }
   delete(k) { return new Request(()=>this.data.delete(Array.isArray(k)?k.join("|"):k)); }
   createIndex(name,keyPath) { this.indexes[name]=keyPath; }
-  index(name) { const path=this.indexes[name]; return { getAll:v=>new Request(()=>[...this.data.values()].filter(x=>x[path]===v).map(structuredClone)), getAllKeys:v=>new Request(()=>[...this.data.values()].filter(x=>x[path]===v).map(x=>this.key(x))) }; }
+  index(name) { const path=this.indexes[name]; return { getAll:v=>new Request(()=>[...this.data.values()].filter(x=>x[path]===v).map(value => structuredClone(value))), getAllKeys:v=>new Request(()=>[...this.data.values()].filter(x=>x[path]===v).map(x=>this.key(x))) }; }
 }
 class FakeDb {
   constructor() { this.stores=new Map(); this.objectStoreNames={contains:n=>this.stores.has(n)}; }
