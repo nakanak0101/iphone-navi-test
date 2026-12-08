@@ -18,7 +18,7 @@
 
   function requestResult(request){
     return new Promise((resolve,reject)=>{
-      request.onsuccess=()=>{const database=request.result;database.onversionchange=()=>database.close();resolve(database);};
+      request.onsuccess=()=>resolve(request.result);
       request.onerror=()=>reject(request.error||new Error("IndexedDB request failed"));
     });
   }
@@ -56,7 +56,11 @@
           store.createIndex("byTransfer",["region","generation","key"],{unique:false});
         }
       };
-      request.onsuccess=()=>resolve(request.result);
+      request.onsuccess=()=>{
+        const database=request.result;
+        database.onversionchange=()=>database.close();
+        resolve(database);
+      };
       request.onerror=()=>reject(request.error||new Error("Could not open offline package database"));
       request.onblocked=()=>reject(new Error("Offline package database upgrade is blocked"));
     });
