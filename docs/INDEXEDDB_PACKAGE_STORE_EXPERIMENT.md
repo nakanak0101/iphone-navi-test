@@ -37,7 +37,7 @@ Safe fallback rules:
 - After the complete member is durably written to `packageFiles`, its transfer chunks are cleared. If the app stops in the narrow interval before cleanup, the next attempt verifies and reuses the completed staged member, then clears the leftover transfer.
 - Resume requires retrying with the same region, generation ID, file key, expected size, and SHA-256. A new generation is a new transfer identity.
 
-Servers must support byte ranges and expose the ETag to the browser (including CORS `Access-Control-Expose-Headers` where applicable). If they do not, the fetcher safely falls back to a full download. Range responses with non-identity content encoding are not combined.
+Servers must support byte ranges, permit the `If-Range` request header in CORS preflight (`Access-Control-Allow-Headers`), and expose `ETag`, `Content-Range`, and `Content-Encoding` to the browser where applicable (`Access-Control-Expose-Headers`). If these headers are unavailable, the fetcher safely falls back to a full download. For non-resumable full bodies, the fetcher renews the update lease at each received stream chunk; a long idle period before the next chunk can still let the lease expire, which is why real network-timeout testing remains required. Range responses with non-identity content encoding are not combined.
 
 ## Abandoned staging cleanup
 `cleanupAbandonedStaging({olderThanMs, limit})` defaults to generations untouched for 24 hours and at most 100 removals per call.
