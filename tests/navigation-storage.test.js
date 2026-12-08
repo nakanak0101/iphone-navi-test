@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { createTrackRepository, openTrackDatabase, trackDatabaseConstants } from "../experiments/navigation-storage.js";
 class Request {
-  constructor(run) { this.onsuccess=null; this.onerror=null; queueMicrotask(()=>{ try { this.result=run(); this.onsuccess?.(); } catch(e) { this.error=e; this.onerror?.(); } }); }
+  constructor(run) {
+    this.onsuccess=null; this.onerror=null;
+    this.listeners={success:[],error:[]};
+    queueMicrotask(()=>{
+      try { this.result=run(); this.onsuccess?.(); for(const fn of this.listeners.success)fn(); }
+      catch(e) { this.error=e; this.onerror?.(); for(const fn of this.listeners.error)fn(); }
+    });
+  }
+  addEventListener(type,listener) { if(this.listeners[type])this.listeners[type].push(listener); }
 }
 class Store {
   constructor(data,keyPath,indexes={}) { this.data=data; this.keyPath=keyPath; this.indexes=indexes; }
@@ -24,10 +32,28 @@ class FakeDb {
       objectStore(n) {
         const original=db.stores.get(n), snapshot=snapshots.get(n);
         const proxy=new Store(snapshot,original.keyPath,{...original.indexes});
-        for(const method of ["add","put","delete"]) {
+        const trackRequest = request => {
+          pending++;
+          request.addEventListener("success",()=>{ pending--; schedule(); });
+          request.addEventListener("error",()=>{
+            pending--;
+            if(!aborted&&!complete) { tx.error=request.error||new Error("IndexedDB request failed"); tx.abort(); }
+            schedule();
+          });
+          return request;
+        };
+        for(const method of ["add","put","delete","get","getAll"]) {
           const old=proxy[method].bind(proxy);
-          proxy[method]=(...args)=>{ pending++; const req=old(...args); const success=req.onsuccess; req.onsuccess=()=>{pending--;success?.();schedule();}; const failure=req.onerror;req.onerror=()=>{pending--;failure?.();schedule();};return req; };
+          proxy[method]=(...args)=>trackRequest(old(...args));
         }
+        const originalIndex=proxy.index.bind(proxy);
+        proxy.index=name=>{
+          const index=originalIndex(name);
+          return {
+            getAll:(...args)=>trackRequest(index.getAll(...args)),
+            getAllKeys:(...args)=>trackRequest(index.getAllKeys(...args))
+          };
+        };
         return proxy;
       },
       abort(){ if(aborted||complete)return; aborted=true; queueMicrotask(()=>tx.onabort?.()); },
