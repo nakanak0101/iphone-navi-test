@@ -138,7 +138,9 @@ class CsrBinaryBuilderTests(unittest.TestCase):
                     )
                     if geo_km > 0:
                         ratios.append(lengths[edge_id] / geo_km)
-                        effective_speeds.append(geo_km * speeds[edge_id] / lengths[edge_id])
+                        effective_speeds.append(
+                            geo_km * max(5.0, speeds[edge_id]) / lengths[edge_id]
+                        )
             self.assertAlmostEqual(heuristic[0], min(ratios) * (1.0 - 1e-6), places=10)
             self.assertAlmostEqual(heuristic[1], max(effective_speeds) * (1.0 + 1e-6), places=10)
             self.assertLessEqual(heuristic[0], min(ratios))
