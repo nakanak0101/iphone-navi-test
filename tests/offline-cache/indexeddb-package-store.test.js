@@ -406,3 +406,45 @@ test("a completed staged file is reused after interruption instead of downloaded
   assert.equal(downloaderCalls,0);
   assert.equal((await repo.getStatus("chiba")).activeGeneration,"reuse-gen");
 });
+
+
+test("HTTP ETag range downloader resumes using IndexedDB chunks across failed attempts",async()=>{
+  const {repo}=harness();
+  const manifest=manifestFor("chiba","resume-http-v1",[["map","abcdef"]]);
+  let calls=0;
+  const fetch=async(url,init)=>{
+    calls++;
+    if(calls===1){
+      let sent=false;
+      return {
+        status:200,
+        headers:new Headers({ETag:'"http-v1"'}),
+        body:new ReadableStream({
+          pull(controller){
+            if(!sent){sent=true;controller.enqueue(bytes("abc"));}
+            else controller.error(new TypeError("simulated radio loss"));
+          }
+        })
+      };
+    }
+    assert.equal(init.headers.Range,"bytes=3-");
+    assert.equal(init.headers["If-Range"],'"http-v1"');
+    return {
+      status:206,
+      headers:new Headers({ETag:'"http-v1',"Content-Range":"bytes 3-5/6"}),
+      body:new ReadableStream({start(controller){controller.enqueue(bytes("def"));controller.close();}})
+    };
+  };
+  const fetcher=Resume.createResumableFetcher({fetch,repository:repo,crypto:webcrypto});
+  await assert.rejects(repo.stageAndCommit(manifest,"http-resume-gen",file=>
+    fetcher.fetchFile(file,{region:"chiba",generation:"http-resume-gen",url:"https://maps.example/chiba/map.bin"})
+  ),/radio loss/);
+  assert.equal((await repo.getTransfer("chiba","http-resume-gen","map")).state.offset,3);
+  await repo.stageAndCommit(manifest,"http-resume-gen",file=>
+    fetcher.fetchFile(file,{region:"chiba",generation:"http-resume-gen",url:"https://maps.example/chiba/map.bin"})
+  );
+  assert.equal(calls,2);
+  assert.equal((await repo.getStatus("chiba")).activeGeneration,"http-resume-gen");
+  assert.equal((await repo.getTransfer("chiba","http-resume-gen","map")).state,null);
+  assert.equal(new TextDecoder().decode((await repo.readMember("chiba","http-resume-gen","map")).bytes),"abcdef");
+});
