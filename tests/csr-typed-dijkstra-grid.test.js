@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { performance } = require("node:perf_hooks");
-const CSR = require("../experiments/csr-graph.js");
+const CSR = require("../js/csr-runtime.js");
 
 const side = 45;
 const nodes = Object.create(null);
