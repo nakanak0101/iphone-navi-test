@@ -3,6 +3,7 @@ import test from "node:test";
 import { createHash, webcrypto } from "node:crypto";
 import Store from "../../experiments/offline-cache/indexeddb-package-store.js";
 import Recovery from "../../experiments/offline-cache/recovery-contract.js";
+import Resume from "../../experiments/offline-cache/http-range-resume.js";
 
 const bytes=value=>new TextEncoder().encode(value);
 const digest=value=>createHash("sha256").update(value).digest("hex");
@@ -326,4 +327,81 @@ test("active lease prevents cleanup of its incomplete generation",async()=>{
   releaseResolve();
   await pending;
   assert.equal((await repoA.getStatus("chiba")).activeGeneration,"lease-generation");
+});
+
+
+test("interrupted transfer chunks survive a failed attempt and resume under the same generation",async()=>{
+  const {repo}=harness();
+  const manifest=manifestFor("chiba","resume-v1",[["map","abcdef"]]);
+  await assert.rejects(repo.stageAndCommit(manifest,"resume-gen",async file=>{
+    await repo.appendTransferChunk("chiba","resume-gen",file,0,'"etag-v1"',bytes("abc"));
+    throw new TypeError("simulated download interruption");
+  }),error=>error.activeGenerationPreserved);
+  const saved=await repo.getTransfer("chiba","resume-gen","map");
+  assert.equal(saved.state.offset,3);
+  assert.equal(saved.state.etag,'"etag-v1"');
+  const result=await repo.stageAndCommit(manifest,"resume-gen",async file=>{
+    const transfer=await repo.getTransfer("chiba","resume-gen",file.key);
+    assert.equal(transfer.state.offset,3);
+    await repo.appendTransferChunk("chiba","resume-gen",file,3,'"etag-v1"',bytes("def"));
+    return {
+      __naviDownloadResult:true,
+      payload:bytes("abcdef"),
+      afterPersist:()=>repo.clearTransfer("chiba","resume-gen",file.key)
+    };
+  });
+  assert.equal(result.activeGeneration,"resume-gen");
+  assert.equal((await repo.getTransfer("chiba","resume-gen","map")).state,null);
+  assert.equal(new TextDecoder().decode((await repo.readMember("chiba","resume-gen","map")).bytes),"abcdef");
+});
+
+test("cleanup removes only expired abandoned staging and its transfer chunks",async()=>{
+  const {repo,setClock}=harness();
+  const active=manifestFor("chiba","v1",[["map","active"]]);
+  await repo.stageAndCommit(active,"active-gen",async()=>bytes("active"));
+  const abandoned=manifestFor("chiba","v2",[["map","abcdef"]]);
+  await assert.rejects(repo.stageAndCommit(abandoned,"abandoned-gen",async file=>{
+    await repo.appendTransferChunk("chiba","abandoned-gen",file,0,'"etag-old"',bytes("abc"));
+    throw new Error("offline during second half");
+  }));
+  assert.equal((await repo.getTransfer("chiba","abandoned-gen","map")).state.offset,3);
+  setClock(100000);
+  const result=await repo.cleanupAbandonedStaging({olderThanMs:10000,limit:10});
+  assert.deepEqual(result.removed,[{region:"chiba",generation:"abandoned-gen"}]);
+  assert.equal((await repo.getStatus("chiba")).activeGeneration,"active-gen");
+  assert.equal((await repo.getTransfer("chiba","abandoned-gen","map")).state,null);
+  assert.equal((await repo.listGeneration("chiba","abandoned-gen")).length,0);
+  assert.equal((await repo.listGeneration("chiba","active-gen")).length,1);
+});
+
+test("cleanup skips a staging generation protected by a live lease",async()=>{
+  const {repo}=harness();
+  const manifest=manifestFor("chiba","v1",[["map","payload"]]);
+  let startedResolve,releaseResolve;
+  const started=new Promise(resolve=>{startedResolve=resolve;});
+  const release=new Promise(resolve=>{releaseResolve=resolve;});
+  const pending=repo.stageAndCommit(manifest,"live-gen",async()=>{
+    startedResolve();
+    await release;
+    return bytes("payload");
+  });
+  await started;
+  const result=await repo.cleanupAbandonedStaging({olderThanMs:0});
+  assert.equal(result.count,0);
+  assert.ok(await repo.readGeneration("chiba","live-gen"));
+  releaseResolve();
+  await pending;
+  assert.equal((await repo.getStatus("chiba")).activeGeneration,"live-gen");
+});
+
+test("a completed staged file is reused after interruption instead of downloaded again",async()=>{
+  const {repo}=harness();
+  const manifest=manifestFor("chiba","v1",[["map","already-downloaded"]]);
+  await assert.rejects(repo.stageAndCommit(manifest,"reuse-gen",async file=>{
+    return bytes("already-downloaded");
+  },{fault:(phase,info)=>{if(phase==="after-write"&&info.key==="map")throw new Error("simulated close after durable file write");}}));
+  let downloaderCalls=0;
+  await repo.stageAndCommit(manifest,"reuse-gen",async()=>{downloaderCalls++;return bytes("already-downloaded");});
+  assert.equal(downloaderCalls,0);
+  assert.equal((await repo.getStatus("chiba")).activeGeneration,"reuse-gen");
 });
