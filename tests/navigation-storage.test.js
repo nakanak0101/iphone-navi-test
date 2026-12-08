@@ -23,7 +23,7 @@ class Store {
   index(name) { const path=this.indexes[name]; return { getAll:v=>new Request(()=>[...this.data.values()].filter(x=>x[path]===v).map(value => structuredClone(value))), getAllKeys:v=>new Request(()=>[...this.data.values()].filter(x=>x[path]===v).map(x=>this.key(x))) }; }
 }
 class FakeDb {
-  constructor() { this.stores=new Map(); this.objectStoreNames={contains:n=>this.stores.has(n)}; }
+  constructor() { this.stores=new Map(); this.objectStoreNames={contains:n=>this.stores.has(n)}; this.failNextWrite=null; }
   createObjectStore(n,o) { const s=new Store(new Map(),o.keyPath); this.stores.set(n,s); return s; }
   transaction(names) {
     const db=this; let pending=0, complete=false, aborted=false; const snapshots=new Map();
@@ -44,7 +44,13 @@ class FakeDb {
         };
         for(const method of ["add","put","delete","get","getAll"]) {
           const old=proxy[method].bind(proxy);
-          proxy[method]=(...args)=>trackRequest(old(...args));
+          proxy[method]=(...args)=>{
+            if(["add","put","delete"].includes(method) && db.failNextWrite) {
+              const error=db.failNextWrite; db.failNextWrite=null;
+              return trackRequest(new Request(()=>{ throw error; }));
+            }
+            return trackRequest(old(...args));
+          };
         }
         const originalIndex=proxy.index.bind(proxy);
         proxy.index=name=>{
@@ -66,6 +72,14 @@ const fakeFactory={open(){const req={};queueMicrotask(()=>{const db=new FakeDb()
 const db=await openTrackDatabase(fakeFactory); const repo=createTrackRepository(db);
 const t=await repo.createTrack({trackId:"unit-track",name:"Test"});assert.equal(t.pointCount,0);
 const p=(timestampMs,longitude=140)=>({timestampMs,latitude:35,longitude,accuracyM:4});
+const quotaError=Object.assign(new Error("quota exceeded"),{name:"QuotaExceededError"});
+db.failNextWrite=quotaError;
+await assert.rejects(
+  repo.appendBatch("unit-track",[p(50)],{segmentId:0,distanceDeltaM:1}),
+  error=>error.name==="QuotaExceededError" && error.cause===quotaError
+);
+assert.equal((await repo.getTrack("unit-track")).pointCount,0);
+assert.equal((await repo.readPoints("unit-track")).length,0);
 assert.deepEqual(await repo.appendBatch("unit-track",[p(100),p(200,140.0001)],{segmentId:0,distanceDeltaM:12}),{pointCount:2,lastSequence:1,distanceM:12});
 await assert.rejects(repo.appendBatch("unit-track",[p(300),{...p(400),latitude:95}],{segmentId:0}),/Invalid GPS point/);
 assert.equal((await repo.getTrack("unit-track")).pointCount,2);
