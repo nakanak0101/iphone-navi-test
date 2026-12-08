@@ -21,7 +21,7 @@ export function createOrientationController({ mode = "north-up", follow = false,
     setFollow(value) { followOn = !!value; if (followOn) manual = false; return this.snapshot(); },
     manualRotate() { manual = true; return this.snapshot(); },
     resumeFollow() { followOn = true; manual = false; return this.snapshot(); },
-    recenter() { followOn = true; return this.snapshot(); },
+    recenter() { followOn = true; manual = false; return this.snapshot(); },
     resolve({ heading, course, speedMps = 0, gpsAccuracyM = Infinity, nowMs = Date.now() } = {}) {
       if (selected === "north-up") last = 0;
       else if (selected === "heading-up" && usable(heading, nowMs, maxAgeMs, maxAccuracyDeg)) last = normalizeBearing(heading.degrees);
