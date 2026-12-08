@@ -139,6 +139,7 @@ function makeIndexedDB(){
         objectStoreNames:{contains:()=>true},
         createObjectStore:()=>({createIndex(){}}),
         transaction:(names,mode)=>new Transaction(mode),
+        onversionchange:null,
         close(){}
       };
       request.onupgradeneeded&&request.onupgradeneeded({target:request});
