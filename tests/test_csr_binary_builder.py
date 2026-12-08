@@ -228,6 +228,33 @@ class CsrBinaryBuilderTests(unittest.TestCase):
                 BUILDER.build_csr_binary(source, output, strict_restrictions=True)
             self.assertFalse(output.exists())
 
+    def test_strict_mode_ignores_braces_inside_json_strings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "braces-in-string.json"
+            output = root / "braces-in-string.csr"
+            payload = fixture()
+            payload["turnRestrictions"] = payload["turnRestrictions"][:2]
+            payload["turnRestrictions"][0]["restriction"] = "no_left_turn{legacy}"
+            source.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+            report = BUILDER.build_csr_binary(source, output, strict_restrictions=True)
+            self.assertEqual(report["turnRelationsSeen"], 2)
+            self.assertEqual(report["turnRowsCompiled"], 2)
+            self.assertTrue(output.is_file())
+
+    def test_strict_mode_rejects_non_object_turn_restriction_values(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "non-object-turn.json"
+            output = root / "non-object-turn.csr"
+            payload = fixture()
+            payload["turnRestrictions"] = payload["turnRestrictions"][:2] + ["unsupported"]
+            source.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "turnRestrictions array contains a non-object value"):
+                BUILDER.build_csr_binary(source, output, strict_restrictions=True)
+            self.assertFalse(output.exists())
+            self.assertFalse(output.with_suffix(".csr.json").exists())
+
     def test_rejects_expected_count_mismatch(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
