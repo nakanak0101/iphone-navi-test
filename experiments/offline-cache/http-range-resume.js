@@ -142,6 +142,7 @@
         let segmentBytes=0;
         const volatile=[];
         await readBody(response,async chunk=>{
+          if(!usingPersistent&&typeof ctx.checkpoint==="function")await ctx.checkpoint();
           segmentBytes+=chunk.byteLength;
           if(segmentBytes>expectedSegmentLength)throw new Error("Response body exceeded its declared byte range");
           if(usingPersistent){
