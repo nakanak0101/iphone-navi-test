@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - integrate/v1.6.2-source-20261205
+      - fix/run91-package-permissions-20261208
     paths:
       - "iphone_navi_v1_6.zip"
       - "tools/**"
@@ -207,6 +208,21 @@ jobs:
         run: |
           set -euo pipefail
           python tests/test_v163_routing_contracts.py
+
+      - name: Verify atomic patch permissions and package readability
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_search_patcher_permissions.py tools/apply_search_patch.py
+          chmod -R a+rX "$APP_DIR"
+          if find "$APP_DIR" -type f -perm 600 -print -quit | grep -q .; then
+            echo "Private 0600 files remain after patching"
+            exit 1
+          fi
+          if find "$APP_DIR" -type f ! -perm -044 -print -quit | grep -q .; then
+            echo "Files without group/other read permission remain after patching"
+            exit 1
+          fi
 
       - name: Run Python, syntax and static checks
         shell: bash
