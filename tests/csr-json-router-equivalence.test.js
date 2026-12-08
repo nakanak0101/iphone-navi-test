@@ -8,7 +8,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const CSR = require("../experiments/csr-graph.js");
+const CSR = require("../js/csr-runtime.js");
 
 const appDir = process.argv[2];
 if (!appDir) throw new Error("Usage: node tests/csr-json-router-equivalence.test.js <extracted-v1.6.1-app-dir>");
