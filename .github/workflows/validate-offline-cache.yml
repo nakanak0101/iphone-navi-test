@@ -7,6 +7,8 @@ on:
     paths:
       - "experiments/offline-cache/**"
       - "tests/offline-cache/**"
+      - "tools/apply_catalog_integrity_patch.py"
+      - "tests/test_catalog_integrity_patcher.py"
       - "docs/OFFLINE_CACHE_RECOVERY_CONTRACT.md"
       - "docs/INDEXEDDB_PACKAGE_STORE_EXPERIMENT.md"
       - ".github/workflows/validate-offline-cache.yml"
@@ -28,5 +30,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Run offline cache recovery contract tests
         run: node --test tests/offline-cache/*.test.js
+      - name: Run catalog PMTiles SHA-256 patcher regression
+        run: python tests/test_catalog_integrity_patcher.py tools/apply_catalog_integrity_patch.py
