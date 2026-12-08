@@ -14,11 +14,12 @@ BUILDER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(BUILDER)
 
 
-def edge(source, target, km, speed, way, *, bridge="no", tunnel="no", toll=False):
+def edge(source, target, km, speed, way, *, bridge="no", tunnel="no", toll=False,
+         oneway=False, layer="0", name="fixture road", highway="residential"):
     return {
         "from": str(source), "to": str(target), "km": km, "speed": speed,
-        "highway": "residential", "name": "fixture road", "way_id": str(way),
-        "oneway": False, "bridge": bridge, "tunnel": tunnel, "layer": "0", "toll": toll,
+        "highway": highway, "name": name, "way_id": str(way),
+        "oneway": oneway, "bridge": bridge, "tunnel": tunnel, "layer": str(layer), "toll": toll,
     }
 
 
@@ -32,7 +33,7 @@ def fixture():
             "300": {"lon": 139.002, "lat": 35.0},
         },
         "edges": [
-            edge(100, 200, 1.0, 40.0, 10),
+            edge(100, 200, 1.0, 40.0, 10, bridge="yes"),
             edge(200, 100, 1.0, 40.0, 10, bridge="yes"),
             edge(200, 300, 1.0, 30.0, 20, toll=True),
             edge(200, 300, 2.0, 48.2802, 30, tunnel="yes"),
@@ -77,11 +78,11 @@ class CsrBinaryBuilderTests(unittest.TestCase):
             data = output.read_bytes()
             header = BUILDER.HEADER_BASE.unpack(data[:BUILDER.HEADER_BASE.size])
             self.assertEqual(header[0], b"NAVICSR1")
-            self.assertEqual(header[3], 296)
-            self.assertEqual(header[5:11], (3, 4, 1, 2, 4, 14))
+            self.assertEqual(header[3], 536)
+            self.assertEqual(header[5:11], (3, 4, 1, 2, 4, 29))
             descriptors = [
                 struct.unpack_from("<QQ", data, 68 + index * 16)
-                for index in range(14)
+                for index in range(29)
             ]
 
             def section(index, fmt, count):
@@ -91,13 +92,40 @@ class CsrBinaryBuilderTests(unittest.TestCase):
 
             self.assertEqual(section(2, "I", 4), [0, 1, 4, 4])
             self.assertEqual(section(3, "I", 4), [1, 0, 2, 2])
-            self.assertEqual(section(6, "H", 4), [0, 2, 1, 4])
+            self.assertEqual(section(6, "H", 4), [2, 2, 1, 4])
             self.assertEqual(section(7, "I", 4), [1, 1, 2, 3])
             self.assertEqual(section(8, "I", 1), [1])
             self.assertEqual(section(9, "I", 2), [0, 2])
             self.assertEqual(section(12, "B", 2), [0, 0])
             self.assertEqual(section(13, "B", 2), [0, 1])
             self.assertAlmostEqual(section(5, "f", 4)[3], 48.2802, places=4)
+
+            # NAVICSR1 1.1 appends way metadata, a unique UTF-8 string table,
+            # 0.005-degree cell-to-edge CSR and quantized-cost heuristic bounds.
+            self.assertEqual(section(14, "Q", 4), [0, 10, 20, 30])
+            self.assertEqual(section(15, "I", 4), [0, 1, 1, 1])
+            self.assertEqual(section(16, "I", 4), [0, 2, 2, 2])
+            self.assertEqual(section(17, "I", 4), [0, 3, 4, 4])
+            self.assertEqual(section(18, "I", 4), [0, 4, 4, 3])
+            self.assertEqual(section(19, "h", 4), [0, 0, 0, 0])
+            self.assertEqual(section(20, "B", 4), [0, 0, 1, 0])
+            self.assertEqual(section(21, "B", 4), [0, 0, 0, 0])
+            self.assertEqual(section(22, "I", 6), [0, 0, 12, 23, 26, 28])
+            string_offset, string_size = descriptors[23]
+            self.assertEqual(data[string_offset:string_offset + string_size].decode("utf-8"),
+                             "fixture roadresidentialyesno")
+            self.assertEqual(section(24, "i", 1), [27800])
+            self.assertEqual(section(25, "i", 1), [7000])
+            self.assertEqual(section(26, "I", 2), [0, 4])
+            self.assertEqual(section(27, "I", 4), [0, 1, 2, 3])
+            heuristic = section(28, "d", 2)
+            self.assertGreater(heuristic[0], 0)
+            self.assertGreater(heuristic[1], 0)
+            self.assertAlmostEqual(heuristic[0], 1.0 - 1e-6, places=5)
+            self.assertEqual(report["uniqueStrings"], 5)
+            self.assertEqual(report["spatialCells"], 1)
+            self.assertEqual(report["spatialEdgeReferences"], 4)
+            self.assertEqual(report["heuristicBounds"]["safetyFactor"], 1e-6)
 
     def test_rejects_unparsed_edge_shape_instead_of_silently_dropping_it(self):
         with tempfile.TemporaryDirectory() as directory:
