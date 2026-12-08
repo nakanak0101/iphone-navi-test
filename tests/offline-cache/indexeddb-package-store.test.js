@@ -47,10 +47,12 @@ function makeIndexedDB(){
       const tx=this,selected=mapName(name);
       if(!selected)throw new Error("Unknown object store: "+name);
       const lookup=key=>keyOf(key);
-      const makeCursor=(range,map,indexName)=>{
+      const makeCursor=(range,initialMap,indexName)=>{
         tx.pending++;
         const req={result:null,onsuccess:null,onerror:null};
         tx.readyPromise.then(()=>{
+          if(tx.aborted){tx.pending--;tx.finishIfIdle();return;}
+          const map=tx.maps[selected];
           const matches=(record)=>{
             if(!range)return true;
             const value=range.value;
