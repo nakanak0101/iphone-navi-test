@@ -179,7 +179,7 @@ jobs:
               "all_four_sizes_and_sha256_match": True
           }, ensure_ascii=False, indent=2))
           Path("data/regions/chiba/integrity-audit.json").write_text(
-              json.dumps({"region":"chiba","version":region["version"],"files":rows}, ensure_ascii=False, indent=2) + "\\n",
+              json.dumps({"region":"chiba","version":region["version"],"files":rows}, ensure_ascii=False, indent=2) + "\n",
               encoding="utf-8"
           )
           PY
