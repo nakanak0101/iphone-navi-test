@@ -5,15 +5,24 @@ from __future__ import annotations
 import argparse
 import os
 import subprocess
+import stat
 import tempfile
 from pathlib import Path
 
 
 def write_atomic(path: Path, content: str) -> None:
+    # mkstemp creates mode 0600. Preserve the existing target mode so replacing
+    # a readable app asset cannot silently make it private to the build user.
+    try:
+        original_mode = stat.S_IMODE(path.stat().st_mode)
+    except FileNotFoundError:
+        original_mode = 0o644
+
     fd, tmp = tempfile.mkstemp(prefix=path.name + ".", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
             stream.write(content)
+        os.chmod(tmp, original_mode)
         os.replace(tmp, path)
     except Exception:
         try:
