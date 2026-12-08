@@ -53,6 +53,63 @@ function makeBinary() {
   return { buffer: out, descriptors };
 }
 
+function makeExtendedBinary() {
+  const names = Buffer.from("fixture roadresidentialyesno", "utf8");
+  const extendedSections = [
+    ...sections,
+    new BigUint64Array([0n, 10n, 20n, 30n]),
+    new Uint32Array([0, 1, 1, 1]),
+    new Uint32Array([0, 2, 2, 2]),
+    new Uint32Array([0, 3, 4, 4]),
+    new Uint32Array([0, 4, 4, 3]),
+    new Int16Array([0, 0, 0, 0]),
+    new Uint8Array([0, 0, 1, 0]),
+    new Uint8Array([0, 0, 0, 0]),
+    new Uint32Array([0, 0, 12, 23, 26, 28]),
+    new Uint8Array(names),
+    new Int32Array([27800]),
+    new Int32Array([7000]),
+    new Uint32Array([0, 4]),
+    new Uint32Array([0, 1, 2, 3]),
+    new Float64Array([0.9, 120])
+  ];
+  const headerBytes = 536;
+  const descriptors = [];
+  let offset = headerBytes;
+  for (const data of extendedSections) {
+    offset = (offset + 7) & ~7;
+    descriptors.push({ offset, byteLength: data.byteLength });
+    offset += data.byteLength;
+  }
+  const out = Buffer.alloc(offset);
+  out.write("NAVICSR1", 0, "ascii");
+  out.writeUInt16LE(1, 8);
+  out.writeUInt16LE(1, 10);
+  out.writeUInt32LE(headerBytes, 12);
+  out.writeUInt32LE(0, 16);
+  out.writeUInt32LE(3, 20);
+  out.writeUInt32LE(4, 24);
+  out.writeUInt32LE(1, 28);
+  out.writeUInt32LE(1, 32);
+  out.writeUInt32LE(4, 36);
+  out.writeUInt32LE(29, 40);
+  out.writeBigUInt64LE(BigInt(out.byteLength), 44);
+  out.writeUInt32LE(10000000, 52);
+  out.writeUInt32LE(1, 56);
+  out.writeUInt32LE(1, 60);
+  out.writeUInt32LE(0, 64);
+  for (let i = 0; i < descriptors.length; i++) {
+    out.writeBigUInt64LE(BigInt(descriptors[i].offset), 68 + i * 16);
+    out.writeBigUInt64LE(BigInt(descriptors[i].byteLength), 76 + i * 16);
+    Buffer.from(new Uint8Array(
+      extendedSections[i].buffer,
+      extendedSections[i].byteOffset,
+      extendedSections[i].byteLength
+    )).copy(out, descriptors[i].offset);
+  }
+  return { buffer: out, descriptors };
+}
+
 const { buffer, descriptors } = makeBinary();
 const graph = CSR.loadBinary(buffer);
 const summary = CSR.validateBinaryGraph(graph);
@@ -125,4 +182,28 @@ const misalignedView = new Uint8Array(
 );
 assert.equal(CSR.validateBinaryGraph(CSR.loadBinary(misalignedView)).edgeCount, 4);
 
-console.log("PASS: NAVICSR1 header/section validation, dense-index routing, turn restrictions, Float32 speed and corruption checks");
+// NAVICSR1 1.1: way metadata, shared UTF-8 strings, spatial cell CSR and
+// precomputed admissible heuristic bounds are all validated without a full copy.
+const extended = makeExtendedBinary();
+const extendedGraph = CSR.loadBinary(extended.buffer);
+const extendedSummary = CSR.validateBinaryGraph(extendedGraph);
+assert.equal(extendedSummary.formatVersion, "1.1");
+assert.equal(extendedSummary.uniqueStringCount, 5);
+assert.equal(extendedSummary.spatialCellCount, 1);
+assert.equal(extendedSummary.spatialEdgeReferenceCount, 4);
+assert.deepEqual(CSR.getWayMetadata(extendedGraph, 1), {
+  osmWayId: "10", name: "fixture road", highway: "residential",
+  bridge: "yes", tunnel: "no", layer: 0, toll: false, oneway: false
+});
+assert.deepEqual(Array.from(CSR.getSpatialEdges(extendedGraph, 27800, 7000)), [0, 1, 2, 3]);
+assert.equal(CSR.findSpatialCell(extendedGraph, 27800, 7000), 0);
+assert.equal(CSR.getSpatialEdges(extendedGraph, 1, 1).length, 0);
+assert.equal(extendedGraph.lonE7.buffer, extended.buffer.buffer,
+  "aligned ArrayBuffer inputs must be loaded as views without a second full-size copy");
+
+const badWayString = Buffer.from(extended.buffer);
+const wayNameDescriptor = extended.descriptors[15];
+badWayString.writeUInt32LE(999, wayNameDescriptor.offset + 4);
+assert.throws(() => CSR.loadBinary(badWayString), /way metadata index/i);
+
+console.log("PASS: NAVICSR1 1.0 backward compatibility and 1.1 way metadata, spatial index, heuristic bounds, zero-copy and corruption checks");
