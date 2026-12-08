@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const CSR = require("../experiments/csr-graph.js");
+const CSR = require("../js/csr-runtime.js");
 
 const sections = [
   new Int32Array([1390000000, 1390010000, 1390020000]),
