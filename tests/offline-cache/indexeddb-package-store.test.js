@@ -9,7 +9,7 @@ const digest=value=>createHash("sha256").update(value).digest("hex");
 const manifestFor=(region,version,entries)=>Recovery.createIntegrityManifest({
   region,version,files:entries.map(([key,value])=>({key,path:key+".bin",size:bytes(value).length,sha256:digest(value)}))
 });
-const rangeOnly=value=>({value});
+const fakeKeyRange={only:value=>({value});
 
 function makeIndexedDB(){
   const state={meta:new Map(),files:new Map(),locks:new Map()};
@@ -104,7 +104,7 @@ function harness(options={}){
   const fake=makeIndexedDB();
   let clock=1000;
   const repo=Store.createRepository({
-    indexedDB:fake.indexedDB,crypto:webcrypto,dbName:"offline-recovery-test",
+    indexedDB:fake.indexedDB,IDBKeyRange:fakeKeyRange,crypto:webcrypto,dbName:"offline-recovery-test",
     ownerId:options.ownerId || "tab-1",
     now:()=>clock,
     leaseMs:5000
@@ -192,7 +192,7 @@ test("second tab cannot start concurrent update while region lease is held",asyn
   const fake=makeIndexedDB(),gate={release:null,started:null};
   gate.started=new Promise(resolve=>gate.startedResolve=resolve);
   gate.release=new Promise(resolve=>gate.releaseResolve=resolve);
-  const make=(id)=>Store.createRepository({indexedDB:fake.indexedDB,crypto:webcrypto,dbName:"tabs",ownerId:id,now:()=>5000,leaseMs:10000});
+  const make=(id)=>Store.createRepository({indexedDB:fake.indexedDB,IDBKeyRange:fakeKeyRange,crypto:webcrypto,dbName:"tabs",ownerId:id,now:()=>5000,leaseMs:10000});
   const tabA=make("tab-A"),tabB=make("tab-B");
   const mA=manifestFor("chiba","v1",[["map","payload-A"]]);
   const mB=manifestFor("chiba","v1",[["map","payload-B"]]);
@@ -232,8 +232,8 @@ test("failed IndexedDB commit preserves the previous active generation",async()=
 test("expired staging lease can be superseded; active package remains protected",async()=>{
   let clock=1000;
   const fake=makeIndexedDB();
-  const repoA=Store.createRepository({indexedDB:fake.indexedDB,crypto:webcrypto,dbName:"lease-expiry",ownerId:"A",now:()=>clock,leaseMs:3000});
-  const repoB=Store.createRepository({indexedDB:fake.indexedDB,crypto:webcrypto,dbName:"lease-expiry",ownerId:"B",now:()=>clock,leaseMs:3000});
+  const repoA=Store.createRepository({indexedDB:fake.indexedDB,IDBKeyRange:fakeKeyRange,crypto:webcrypto,dbName:"lease-expiry",ownerId:"A",now:()=>clock,leaseMs:3000});
+  const repoB=Store.createRepository({indexedDB:fake.indexedDB,IDBKeyRange:fakeKeyRange,crypto:webcrypto,dbName:"lease-expiry",ownerId:"B",now:()=>clock,leaseMs:3000});
   const old=manifestFor("chiba","old",[["map","old"]]);
   await repoA.stageAndCommit(old,"old-gen",async()=>bytes("old"));
   const next=manifestFor("chiba","new",[["map","new"]]);
