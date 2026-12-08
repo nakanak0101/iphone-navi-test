@@ -261,3 +261,23 @@ test("cleanup refuses active or currently leased generations",async()=>{
   await assert.rejects(repo.removeStaging("chiba","g1"),/active/);
   assert.equal((await repo.getStatus("chiba")).activeGeneration,"g1");
 });
+
+test("active lease prevents cleanup of its incomplete generation",async()=>{
+  const fake=makeIndexedDB(),range={only:value=>({value})};
+  const repoA=Store.createRepository({indexedDB:fake.indexedDB,IDBKeyRange:range,crypto:webcrypto,dbName:"live-cleanup",ownerId:"A",now:()=>1000,leaseMs:8000});
+  const repoB=Store.createRepository({indexedDB:fake.indexedDB,IDBKeyRange:range,crypto:webcrypto,dbName:"live-cleanup",ownerId:"B",now:()=>1000,leaseMs:8000});
+  const manifest=manifestFor("chiba","v1",[["map","payload"]]);
+  let startResolve,releaseResolve;
+  const started=new Promise(resolve=>{startResolve=resolve;});
+  const release=new Promise(resolve=>{releaseResolve=resolve;});
+  const pending=repoA.stageAndCommit(manifest,"lease-generation",async()=>{
+    startResolve();
+    await release;
+    return bytes("payload");
+  });
+  await started;
+  await assert.rejects(repoB.removeStaging("chiba","lease-generation"),/lease/i);
+  releaseResolve();
+  await pending;
+  assert.equal((await repoA.getStatus("chiba")).activeGeneration,"lease-generation");
+});
