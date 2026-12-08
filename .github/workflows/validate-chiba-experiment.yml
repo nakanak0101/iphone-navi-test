@@ -1,0 +1,201 @@
+name: Experimental Chiba package rebuild and integrity audit
+
+on:
+  push:
+    branches:
+      - experiment/offline-cache-recovery-20261208
+    paths:
+      - ".github/workflows/validate-chiba-experiment.yml"
+      - "tools/apply_routing_barrier_patch.py"
+      - "tools/apply_catalog_integrity_patch.py"
+      - "tests/test_barrier_patcher.py"
+      - "tests/test_barrier_compiler.py"
+      - "tests/test_catalog_integrity_patcher.py"
+      - "iphone_navi_v1_6.zip"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chiba-experiment-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  rebuild-and-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out experiment branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+
+      - name: Extract and validate V1.6.1 source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="iphone_navi_v1_6.zip"
+          SOURCE_ROOT="$RUNNER_TEMP/navi-source"
+          APP_DIR="$SOURCE_ROOT/iphone_navi_v1_6"
+          test -s "$ARCHIVE"
+          unzip -tq "$ARCHIVE"
+          mkdir -p "$SOURCE_ROOT"
+          unzip -q "$ARCHIVE" -d "$SOURCE_ROOT"
+          test -f "$APP_DIR/VERSION.txt"
+          grep -qx "1.6.1" "$APP_DIR/VERSION.txt"
+          test -f "$APP_DIR/tools/build_chiba.sh"
+          test -f "$APP_DIR/tools/create_offline_asset_manifest.py"
+          test -f "$APP_DIR/tools/validate_release.py"
+          echo "APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
+
+      - name: Apply and verify V1.6.2 barrier patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_DIR="$RUNNER_TEMP/navi-source/iphone_navi_v1_6"
+          PATCHER="$GITHUB_WORKSPACE/tools/apply_routing_barrier_patch.py"
+          python "$PATCHER" --app-dir "$APP_DIR"
+          BEFORE="$(sha256sum "$APP_DIR/tools/build_region.py" "$APP_DIR/tools/routing_rules.py" "$APP_DIR/tools/build_chiba.sh" "$APP_DIR/tests/routing_rules_test.py" | sha256sum | awk '{print $1}')"
+          python "$PATCHER" --app-dir "$APP_DIR"
+          AFTER="$(sha256sum "$APP_DIR/tools/build_region.py" "$APP_DIR/tools/routing_rules.py" "$APP_DIR/tools/build_chiba.sh" "$APP_DIR/tests/routing_rules_test.py" | sha256sum | awk '{print $1}')"
+          test "$BEFORE" = "$AFTER"
+          python "$GITHUB_WORKSPACE/tests/test_barrier_patcher.py" "$PATCHER"
+          python "$GITHUB_WORKSPACE/tests/test_barrier_compiler.py" "$APP_DIR"
+          echo "1.6.2" > "$APP_DIR/VERSION.txt"
+
+      - name: Apply complete payload SHA-256 patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_DIR="$RUNNER_TEMP/navi-source/iphone_navi_v1_6"
+          PATCHER="$GITHUB_WORKSPACE/tools/apply_catalog_integrity_patch.py"
+          python "$PATCHER" --app-dir "$APP_DIR"
+          BEFORE="$(sha256sum "$APP_DIR/tools/build_region.py" | awk '{print $1}')"
+          python "$PATCHER" --app-dir "$APP_DIR"
+          AFTER="$(sha256sum "$APP_DIR/tools/build_region.py" | awk '{print $1}')"
+          test "$BEFORE" = "$AFTER"
+          python "$GITHUB_WORKSPACE/tests/test_catalog_integrity_patcher.py" "$PATCHER"
+
+      - name: Install regional build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_DIR="$RUNNER_TEMP/navi-source/iphone_navi_v1_6"
+          python -m pip install --upgrade pip
+          python -m pip install -r "$APP_DIR/tools/requirements.txt"
+          go install github.com/protomaps/go-pmtiles@v1.31.2
+          GOBIN="$(go env GOPATH)/bin"
+          test -x "$GOBIN/go-pmtiles"
+          ln -sfn "$GOBIN/go-pmtiles" "$GOBIN/pmtiles"
+          echo "$GOBIN" >> "$GITHUB_PATH"
+          "$GOBIN/pmtiles" --help >/dev/null
+
+      - name: Run upstream application tests and static checks
+        working-directory: ${{ env.APP_DIR }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for test_file in tests/*.test.js; do node "$test_file"; done
+          python -m unittest discover -s tests -p 'routing_rules_test.py' -v
+          python -m py_compile tools/*.py tests/*.py
+          bash -n tools/build_chiba.sh tools/vendor_assets.sh
+
+      - name: Build fresh Chiba routing, search and PMTiles payloads
+        working-directory: ${{ env.APP_DIR }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/build_chiba.sh
+          python tools/create_offline_asset_manifest.py
+          python tools/validate_release.py
+
+      - name: Independently verify catalog, build report and all four payloads
+        working-directory: ${{ env.APP_DIR }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+
+          root = Path("data/regions/chiba")
+          catalog = json.loads(Path("data/catalog.json").read_text(encoding="utf-8"))
+          report = json.loads((root / "build-report.json").read_text(encoding="utf-8"))
+          region = catalog["regions"]["chiba"]
+          if region.get("status") != "ready" or region.get("region") != "chiba":
+              raise SystemExit("Chiba catalog entry is not ready or has wrong region identity")
+
+          catalog_files = {item["name"]: item for item in region["files"]}
+          report_files = {item["name"]: item for item in report["files"]}
+          expected = (
+              "chiba-routing.json.gz",
+              "chiba-poi.json.gz",
+              "chiba-addresses.json.gz",
+              "chiba.pmtiles",
+          )
+          if set(catalog_files) != set(expected):
+              raise SystemExit(f"Catalog payload set mismatch: {sorted(catalog_files)}")
+          if set(report_files) != set(expected):
+              raise SystemExit(f"Build report payload set mismatch: {sorted(report_files)}")
+
+          rows = []
+          for name in expected:
+              path = root / name
+              if not path.is_file():
+                  raise SystemExit(f"Missing payload: {path}")
+              size = path.stat().st_size
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              c = catalog_files[name]
+              r = report_files[name]
+              for source, label in ((c, "catalog"), (r, "build report")):
+                  if source.get("bytes") != size:
+                      raise SystemExit(f"{label} size mismatch for {name}: {source.get('bytes')} != {size}")
+                  if source.get("sha256") != digest:
+                      raise SystemExit(f"{label} SHA-256 mismatch for {name}")
+              rows.append({"name": name, "bytes": size, "sha256": digest})
+
+          if sum(row["bytes"] for row in rows) <= 0:
+              raise SystemExit("Empty Chiba payload set")
+          print(json.dumps({
+              "region": "chiba",
+              "version": region["version"],
+              "files": rows,
+              "all_four_sizes_and_sha256_match": True
+          }, ensure_ascii=False, indent=2))
+          Path("data/regions/chiba/integrity-audit.json").write_text(
+              json.dumps({"region":"chiba","version":region["version"],"files":rows}, ensure_ascii=False, indent=2) + "\\n",
+              encoding="utf-8"
+          )
+          PY
+
+      - name: Upload Chiba experiment package for audit only
+        uses: actions/upload-artifact@v4
+        with:
+          name: chiba-experiment-package
+          path: ${{ env.APP_DIR }}/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload compact integrity audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: chiba-experiment-integrity-audit
+          path: ${{ env.APP_DIR }}/data/regions/chiba/integrity-audit.json
+          if-no-files-found: error
+          retention-days: 14
