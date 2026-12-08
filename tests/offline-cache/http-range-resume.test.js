@@ -148,3 +148,20 @@ test("weak ETag full download is accepted but never marked resumable",async()=>{
   assert.equal(new TextDecoder().decode(result.payload),"abcdef");
   assert.equal((await repository.getTransfer("chiba","g1",file.key)).state,null);
 });
+
+
+test("invalid continuation range falls back to a clean full response",async()=>{
+  const repository=memoryRepository(),file=fileFor("abcdef");
+  const calls=[];
+  const fetcher=Resume.createResumableFetcher({repository,crypto:webcrypto,fetch:async(url,init)=>{
+    calls.push(init.headers);
+    if(calls.length===1)return response(206,{ETag:'"v1"',"Content-Range":"bytes 0-1/6"},["ab"]);
+    if(calls.length===2)return response(416,{},[]);
+    return response(200,{ETag:'"v2"'},["abcdef"]);
+  }});
+  const result=await fetcher.fetchFile(file,{region:"chiba",generation:"g1",url:"https://maps.example/map.bin"});
+  assert.equal(calls.length,3);
+  assert.equal(calls[1].Range,"bytes=2-");
+  assert.equal(calls[2].Range,undefined);
+  assert.equal(new TextDecoder().decode(await result.payload.arrayBuffer()),"abcdef");
+});
