@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "description": "Captured from Actions artifact 16059829091 (2026-12-07); PMTiles SHA-256 independently computed from the artifact bytes because the generated catalog omitted that field.",
+  "regions": {
+    "chiba": {
+      "region": "chiba",
+      "name": "千葉県",
+      "status": "ready",
+      "version": "osm-c904cd5eec-pm-1fbf8b1614",
+      "files": [
+        {
+          "key": "chiba-routing",
+          "name": "chiba-routing.json.gz",
+          "url": "./data/regions/chiba/chiba-routing.json.gz",
+          "bytes": 77200937,
+          "type": "application/gzip",
+          "sha256": "a64e0bc4e707a51c4f59212ee3e6bab485e295afe42c05f64c0910a65282566b"
+        },
+        {
+          "key": "chiba-poi",
+          "name": "chiba-poi.json.gz",
+          "url": "./data/regions/chiba/chiba-poi.json.gz",
+          "bytes": 4802398,
+          "type": "application/gzip",
+          "sha256": "c85e1ca1e9245515aff9dcb2e9ab9f04414445ed369c179afe003242c406ad84"
+        },
+        {
+          "key": "chiba-addresses",
+          "name": "chiba-addresses.json.gz",
+          "url": "./data/regions/chiba/chiba-addresses.json.gz",
+          "bytes": 502175,
+          "type": "application/gzip",
+          "sha256": "de4415489115ad1b89089346f29132db1443d80af5bf4441ba202236c84a30db"
+        },
+        {
+          "key": "chiba",
+          "name": "chiba.pmtiles",
+          "url": "./data/regions/chiba/chiba.pmtiles",
+          "bytes": 98901147,
+          "type": "application/vnd.pmtiles"
+        }
+      ]
+    }
+  }
+}
