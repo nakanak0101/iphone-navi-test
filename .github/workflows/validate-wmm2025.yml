@@ -1,0 +1,35 @@
+name: WMM2025 isolated numerical engine validation
+
+on:
+  push:
+    branches:
+      - experiment/wmm2025-js-20261208
+    paths:
+      - "experiments/wmm2025/**"
+      - "tests/wmm2025/**"
+      - "tests/fixtures/wmm2025-noaa-point-tests.md"
+      - "docs/WMM2025_IMPLEMENTATION_CONTRACT.md"
+      - ".github/workflows/validate-wmm2025.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wmm2025-experiment-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Run isolated WMM2025 tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/wmm2025/*.test.js
