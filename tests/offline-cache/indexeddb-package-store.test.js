@@ -251,7 +251,7 @@ test("expired staging lease can be superseded; active package remains protected"
   clock=5000;
   await repoB.stageAndCommit(next,"new-gen",async()=>bytes("new"));
   assert.equal((await repoB.getStatus("chiba")).activeGeneration,"new-gen");
-  assert.equal(new TextDecoder().decode((await repoB.readMember("chiba","old-gen","map"))?.bytes || new ArrayBuffer(0)),"");
+  assert.equal(new TextDecoder().decode((await repoB.readMember("chiba","old-gen","map")).bytes),"old");
 });
 
 test("cleanup refuses active or currently leased generations",async()=>{
