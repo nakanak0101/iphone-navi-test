@@ -16,12 +16,21 @@ function makeIndexedDB(){
   let failNextWrite=false,failNextCommit=false;
   const clone=value=>value==null?value:structuredClone(value);
   const keyOf=value=>Array.isArray(value)?JSON.stringify(value):String(value);
+  let readwriteTail=Promise.resolve();
   class Transaction{
     constructor(mode){
-      this.mode=mode;this.error=null;this.aborted=false;this.pending=0;this.finished=false;
+      this.mode=mode;this.error=null;this.aborted=false;this.pending=0;this.finished=false;this.ready=false;
       this.oncomplete=null;this.onabort=null;this.onerror=null;
-      this.maps={meta:new Map([...state.meta].map(([k,v])=>[k,clone(v)])),files:new Map([...state.files].map(([k,v])=>[k,clone(v)])),locks:new Map([...state.locks].map(([k,v])=>[k,clone(v)]))};
+      this.maps=null;
+      this.readyPromise=mode==="readwrite"
+        ? (readwriteTail=readwriteTail.then(()=>{this.snapshot();}))
+        : Promise.resolve().then(()=>this.snapshot());
       queueMicrotask(()=>this.finishIfIdle());
+    }
+    snapshot(){
+      this.maps={meta:new Map([...state.meta].map(([k,v])=>[k,clone(v)])),files:new Map([...state.files].map(([k,v])=>[k,clone(v)])),locks:new Map([...state.locks].map(([k,v])=>[k,clone(v)]))};
+      this.ready=true;
+      this.finishIfIdle();
     }
     objectStore(name){
       const tx=this,map=tx.maps[name==="regionMeta"?"meta":name==="packageFiles"?"files":"locks"];
@@ -30,7 +39,8 @@ function makeIndexedDB(){
       const request=fn=>{
         tx.pending++;
         const req={result:undefined,error:null,onsuccess:null,onerror:null};
-        queueMicrotask(()=>{
+        tx.readyPromise.then(()=>{
+          if(tx.aborted){tx.pending--;tx.finishIfIdle();return;}
           try{req.result=fn();req.onsuccess&&req.onsuccess({target:req});}
           catch(error){req.error=error;req.onerror&&req.onerror({target:req});tx.abort(error);}
           finally{tx.pending--;tx.finishIfIdle();}
@@ -66,12 +76,12 @@ function makeIndexedDB(){
     }
     abort(error){this.aborted=true;this.error=error||new DOMException("aborted","AbortError");this.finishIfIdle(true);}
     finishIfIdle(force=false){
-      if(this.finished||(!force&&this.pending>0))return;
+      if(this.finished||(!force&&(!this.ready||this.pending>0)))return;
       this.finished=true;
       queueMicrotask(()=>{
         if(this.aborted){this.onabort&&this.onabort();}
         else if(this.mode==="readwrite"&&failNextCommit){failNextCommit=false;this.error=new DOMException("simulated commit failure","AbortError");this.onabort&&this.onabort();}
-        else{state.meta=this.maps.meta;state.files=this.maps.files;state.locks=this.maps.locks;this.oncomplete&&this.oncomplete();}
+        else{if(this.mode==="readwrite"){state.meta=this.maps.meta;state.files=this.maps.files;state.locks=this.maps.locks;}this.oncomplete&&this.oncomplete();}
       });
     }
   }
