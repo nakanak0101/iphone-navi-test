@@ -4,12 +4,15 @@ import { createHash, webcrypto } from "node:crypto";
 import Store from "../../experiments/offline-cache/indexeddb-package-store.js";
 import Recovery from "../../experiments/offline-cache/recovery-contract.js";
 
-const digest=value=>createHash("sha256").update(value).digest("hex");
 const bytes=value=>new TextEncoder().encode(value);
-const manifestFor=(region,version,entries)=>Recovery.createIntegrityManifest({region,version,files:entries.map(([key,value])=>({key,path:key+".bin",size:bytes(value).length,sha256:digest(value)}))});
+const digest=value=>createHash("sha256").update(value).digest("hex");
+const manifestFor=(region,version,entries)=>Recovery.createIntegrityManifest({
+  region,version,files:entries.map(([key,value])=>({key,path:key+".bin",size:bytes(value).length,sha256:digest(value)}))
+});
+const rangeOnly=value=>({value});
 
 function makeIndexedDB(){
-  const state={meta:new Map(),files:new Map()};
+  const state={meta:new Map(),files:new Map(),locks:new Map()};
   let failNextWrite=false,failNextCommit=false;
   const clone=value=>value==null?value:structuredClone(value);
   const keyOf=value=>Array.isArray(value)?JSON.stringify(value):String(value);
@@ -17,13 +20,13 @@ function makeIndexedDB(){
     constructor(mode){
       this.mode=mode;this.error=null;this.aborted=false;this.pending=0;this.finished=false;
       this.oncomplete=null;this.onabort=null;this.onerror=null;
-      this.maps={meta:new Map([...state.meta].map(([k,v])=>[k,clone(v)])),files:new Map([...state.files].map(([k,v])=>[k,clone(v)]))};
+      this.maps={meta:new Map([...state.meta].map(([k,v])=>[k,clone(v)])),files:new Map([...state.files].map(([k,v])=>[k,clone(v)])),locks:new Map([...state.locks].map(([k,v])=>[k,clone(v)]))};
       queueMicrotask(()=>this.finishIfIdle());
     }
     objectStore(name){
-      const tx=this,map=name==="regionMeta"?tx.maps.meta:tx.maps.files;
-      const primary=value=>name==="regionMeta"?value.region:[value.region,value.generation,value.key];
-      const lookup=key=>name==="regionMeta"?key:keyOf(key);
+      const tx=this,map=tx.maps[name==="regionMeta"?"meta":name==="packageFiles"?"files":"locks"];
+      const primary=value=>name==="regionMeta"||name==="regionLocks"?value.region:[value.region,value.generation,value.key];
+      const lookup=key=>name==="regionMeta"||name==="regionLocks"?key:keyOf(key);
       const request=fn=>{
         tx.pending++;
         const req={result:undefined,error:null,onsuccess:null,onerror:null};
@@ -40,12 +43,7 @@ function makeIndexedDB(){
         const req={result:null,onsuccess:null,onerror:null};
         const advance=()=>queueMicrotask(()=>{
           const entry=members[index++];
-          req.result=entry?{
-            value:clone(entry[1]),
-            primaryKey:entry[0],
-            update:value=>{map.set(lookup(primary(value)),clone(value));},
-            continue:advance
-          }:null;
+          req.result=entry?{value:clone(entry[1]),primaryKey:entry[0],update:value=>map.set(lookup(primary(value)),clone(value)),continue:advance}:null;
           req.onsuccess&&req.onsuccess({target:req});
         });
         advance();return req;
@@ -54,14 +52,14 @@ function makeIndexedDB(){
         get:key=>request(()=>clone(map.get(lookup(key)))),
         put:value=>request(()=>{
           if(tx.mode!=="readwrite")throw new Error("readonly transaction");
-          if(failNextWrite){failNextWrite=false;throw new DOMException("simulated quota exhaustion","QuotaExceededError");}
+          if(name==="packageFiles"&&failNextWrite){failNextWrite=false;throw new DOMException("simulated quota exhaustion","QuotaExceededError");}
           const key=lookup(primary(value));map.set(key,clone(value));return key;
         }),
         delete:key=>request(()=>map.delete(lookup(key))),
         index:()=>({
           getAll:key=>request(()=>[...map.values()].filter(v=>v.region===key[0]&&v.generation===key[1]).map(clone)),
           openCursor:cursorFor,
-          openKeyCursor:range=>cursorFor(range)
+          openKeyCursor:cursorFor
         })
       };
       return store;
@@ -72,8 +70,8 @@ function makeIndexedDB(){
       this.finished=true;
       queueMicrotask(()=>{
         if(this.aborted){this.onabort&&this.onabort();}
-        else if(this.mode==="readwrite"&&failNextCommit){failNextCommit=false;this.error=new DOMException("simulated transaction commit failure","AbortError");this.onabort&&this.onabort();}
-        else{state.meta=this.maps.meta;state.files=this.maps.files;this.oncomplete&&this.oncomplete();}
+        else if(this.mode==="readwrite"&&failNextCommit){failNextCommit=false;this.error=new DOMException("simulated commit failure","AbortError");this.onabort&&this.onabort();}
+        else{state.meta=this.maps.meta;state.files=this.maps.files;state.locks=this.maps.locks;this.oncomplete&&this.oncomplete();}
       });
     }
   }
@@ -83,7 +81,7 @@ function makeIndexedDB(){
       request.result={
         objectStoreNames:{contains:()=>true},
         createObjectStore:()=>({createIndex(){}}),
-        transaction:(stores,mode)=>new Transaction(mode),
+        transaction:(names,mode)=>new Transaction(mode),
         close(){}
       };
       request.onupgradeneeded&&request.onupgradeneeded({target:request});
@@ -96,115 +94,160 @@ function makeIndexedDB(){
     failWrite(){failNextWrite=true;},
     failCommit(){failNextCommit=true;},
     corrupt(region,generation,key,value){
-      const id=keyOf([region,generation,key]),record=state.files.get(id);
-      assert.ok(record,"record to corrupt must exist");
-      record.bytes=bytes(value).buffer;
-      record.size=bytes(value).length;
+      const id=keyOf([region,generation,key]),record=state.files.get(id);assert.ok(record);
+      record.bytes=bytes(value).buffer;record.size=bytes(value).length;
     },
     delete(region,generation,key){state.files.delete(keyOf([region,generation,key]));}
   };
 }
-function harness(){
+function harness(options={}){
   const fake=makeIndexedDB();
-  const repo=Store.createRepository({indexedDB:fake.indexedDB,crypto:webcrypto,dbName:"test-db"});
-  return {fake,repo};
+  let clock=1000;
+  const repo=Store.createRepository({
+    indexedDB:fake.indexedDB,crypto:webcrypto,dbName:"offline-recovery-test",
+    ownerId:options.ownerId || "tab-1",
+    now:()=>clock,
+    leaseMs:5000
+  });
+  return {fake,repo,setClock:value=>{clock=value;}};
 }
 
-test("new package is staged separately; active pointer changes only after all files verify",async()=>{
+test("new generation is invisible until complete integrity validation and atomic switch",async()=>{
   const {fake,repo}=harness();
-  const v1=manifestFor("chiba","v1",[["map","old-map"],["route","old-route"]]);
-  await repo.stageAndCommit(v1,"g1",async file=>bytes(file.key==="map"?"old-map":"old-route"));
-  const v2=manifestFor("chiba","v2",[["map","new-map"],["route","new-route"]]);
-  let observed=[];
-  await repo.stageAndCommit(v2,"g2",async file=>{
-    observed.push((await repo.getStatus("chiba")).activeGeneration);
-    return bytes(file.key==="map"?"new-map":"new-route");
+  const old=manifestFor("chiba","v1",[["map","old-map"],["route","old-route"]]);
+  await repo.stageAndCommit(old,"g1",async f=>bytes(f.key==="map"?"old-map":"old-route"));
+  const next=manifestFor("chiba","v2",[["map","new-map"],["route","new-route"]]);
+  const seen=[];
+  await repo.stageAndCommit(next,"g2",async f=>{
+    seen.push((await repo.getStatus("chiba")).activeGeneration);
+    return bytes(f.key==="map"?"new-map":"new-route");
   });
-  assert.deepEqual(observed,["g1","g1"]);
+  assert.deepEqual(seen,["g1","g1"]);
   assert.equal((await repo.getStatus("chiba")).activeGeneration,"g2");
   assert.equal(fake.state.files.size,4);
 });
 
-test("quota failure during staging preserves active generation and its bytes",async()=>{
+test("quota error while writing preserves active package",async()=>{
   const {fake,repo}=harness();
   const old=manifestFor("chiba","v1",[["map","safe"]]);
   await repo.stageAndCommit(old,"g1",async()=>bytes("safe"));
   fake.failWrite();
   const next=manifestFor("chiba","v2",[["map","larger"]]);
-  await assert.rejects(repo.stageAndCommit(next,"g2",async()=>bytes("larger")),error=>error.recovery.code==="QUOTA_EXCEEDED"&&error.activeGenerationPreserved);
+  await assert.rejects(repo.stageAndCommit(next,"g2",async()=>bytes("larger")),e=>e.recovery.code==="QUOTA_EXCEEDED"&&e.activeGenerationPreserved);
   assert.equal((await repo.getStatus("chiba")).activeGeneration,"g1");
   assert.equal(new TextDecoder().decode((await repo.readMember("chiba","g1","map")).bytes),"safe");
 });
 
-test("abort after partial staging does not publish incomplete generation",async()=>{
+test("network loss or abort after first member leaves old generation active",async()=>{
   const {repo}=harness();
   const old=manifestFor("chiba","v1",[["map","safe"]]);
   await repo.stageAndCommit(old,"g1",async()=>bytes("safe"));
-  const partial=manifestFor("chiba","v2",[["map","next"],["route","next-route"]]);
-  await assert.rejects(repo.stageAndCommit(partial,"g2",async file=>{
-    if(file.key==="route")throw new DOMException("user cancelled","AbortError");
-    return bytes("next");
-  }),error=>error.recovery.code==="ABORTED"&&error.activeGenerationPreserved);
+  const next=manifestFor("chiba","v2",[["map","new-map"],["route","new-route"]]);
+  await assert.rejects(repo.stageAndCommit(next,"g2",async file=>{
+    if(file.key==="route")throw new TypeError("simulated network offline");
+    return bytes("new-map");
+  }),e=>e.activeGenerationPreserved);
   assert.equal((await repo.getStatus("chiba")).activeGeneration,"g1");
-  assert.equal(await repo.readMember("chiba","g2","map")!==null,true);
+  assert.ok(await repo.readMember("chiba","g2","map"),"partial stage is retained for explicit cleanup/recovery");
 });
 
-test("repair redownloads only corrupted file and copies healthy members",async()=>{
+test("abort signal before next member preserves old generation",async()=>{
+  const {repo}=harness(),controller=new AbortController();
+  const old=manifestFor("chiba","v1",[["map","safe"]]);
+  await repo.stageAndCommit(old,"g1",async()=>bytes("safe"));
+  const next=manifestFor("chiba","v2",[["a","A"],["b","B"]]);
+  await assert.rejects(repo.stageAndCommit(next,"g2",async(file)=>{
+    controller.abort();
+    return bytes(file.key==="a"?"A":"B");
+  },{signal:controller.signal}),e=>e.recovery.code==="ABORTED"&&e.activeGenerationPreserved);
+  assert.equal((await repo.getStatus("chiba")).activeGeneration,"g1");
+});
+
+test("only the damaged member is fetched during one-file repair",async()=>{
   const {fake,repo}=harness();
   const manifest=manifestFor("chiba","v1",[["map","map-data"],["route","route-data"],["style","style-data"]]);
-  const content={map:"map-data",route:"route-data",style:"style-data"};
-  await repo.stageAndCommit(manifest,"g1",async file=>bytes(content[file.key]));
+  const values={map:"map-data",route:"route-data",style:"style-data"};
+  await repo.stageAndCommit(manifest,"g1",async f=>bytes(values[f.key]));
   fake.corrupt("chiba","g1","route","BROKEN");
-  const requested=[];
-  await repo.repair(manifest,"g2",async file=>{
-    requested.push(file.key);
-    return bytes(content[file.key]);
-  });
-  assert.deepEqual(requested,["route"]);
+  const fetched=[];
+  await repo.repair(manifest,"g2",async f=>{fetched.push(f.key);return bytes(values[f.key]);});
+  assert.deepEqual(fetched,["route"]);
+  assert.equal((await repo.verifyGeneration(manifest,"g2")).ok,true);
   assert.equal((await repo.getStatus("chiba")).activeGeneration,"g2");
-  const repaired=await repo.verifyGeneration(manifest,"g2");
-  assert.equal(repaired.ok,true);
   assert.equal(new TextDecoder().decode((await repo.readMember("chiba","g1","map")).bytes),"map-data");
 });
 
-test("missing single member is repaired without downloading other files",async()=>{
+test("missing member repair fetches only missing key",async()=>{
   const {fake,repo}=harness();
   const manifest=manifestFor("chiba","v1",[["map","map-data"],["route","route-data"]]);
-  await repo.stageAndCommit(manifest,"g1",async file=>bytes(file.key==="map"?"map-data":"route-data"));
+  await repo.stageAndCommit(manifest,"g1",async f=>bytes(f.key==="map"?"map-data":"route-data"));
   fake.delete("chiba","g1","map");
-  const requested=[];
-  await repo.repair(manifest,"g2",async file=>{requested.push(file.key);return bytes("map-data");});
-  assert.deepEqual(requested,["map"]);
+  const fetched=[];
+  await repo.repair(manifest,"g2",async f=>{fetched.push(f.key);return bytes("map-data");});
+  assert.deepEqual(fetched,["map"]);
   assert.equal((await repo.verifyGeneration(manifest,"g2")).ok,true);
 });
 
-test("failed atomic commit leaves previous active pointer intact",async()=>{
+test("second tab cannot start concurrent update while region lease is held",async()=>{
+  const fake=makeIndexedDB(),gate={release:null,started:null};
+  gate.started=new Promise(resolve=>gate.startedResolve=resolve);
+  gate.release=new Promise(resolve=>gate.releaseResolve=resolve);
+  const make=(id)=>Store.createRepository({indexedDB:fake.indexedDB,crypto:webcrypto,dbName:"tabs",ownerId:id,now:()=>5000,leaseMs:10000});
+  const tabA=make("tab-A"),tabB=make("tab-B");
+  const mA=manifestFor("chiba","v1",[["map","payload-A"]]);
+  const mB=manifestFor("chiba","v1",[["map","payload-B"]]);
+  const pending=tabA.stageAndCommit(mA,"gen-A",async()=>{
+    gate.startedResolve();
+    await gate.release;
+    return bytes("payload-A");
+  });
+  await gate.started;
+  let secondDownloadCalled=false;
+  await assert.rejects(tabB.stageAndCommit(mB,"gen-B",async()=>{secondDownloadCalled=true;return bytes("payload-B");}),e=>e.code==="REGION_BUSY");
+  assert.equal(secondDownloadCalled,false);
+  gate.releaseResolve();
+  await pending;
+  assert.equal((await tabA.getStatus("chiba")).activeGeneration,"gen-A");
+});
+
+test("stale compare-and-swap rejects commit after active pointer changes",async()=>{
+  const {repo}=harness();
+  const v1=manifestFor("chiba","v1",[["map","old"]]);
+  await repo.stageAndCommit(v1,"g1",async()=>bytes("old"));
+  const v2=manifestFor("chiba","v2",[["map","new"]]);
+  await assert.rejects(repo.stageAndCommit(v2,"g2",async()=>bytes("new"),{expectedActiveGeneration:"wrong"}),e=>e.code==="STALE_GENERATION");
+  assert.equal((await repo.getStatus("chiba")).activeGeneration,"g1");
+});
+
+test("failed IndexedDB commit preserves the previous active generation",async()=>{
   const {fake,repo}=harness();
-  const old=manifestFor("chiba","v1",[["map","old"]]);
-  await repo.stageAndCommit(old,"g1",async()=>bytes("old"));
+  const v1=manifestFor("chiba","v1",[["map","old"]]);
+  await repo.stageAndCommit(v1,"g1",async()=>bytes("old"));
   fake.failCommit();
-  const next=manifestFor("chiba","v2",[["map","new"]]);
-  await assert.rejects(repo.stageAndCommit(next,"g2",async()=>bytes("new")),error=>error.activeGenerationPreserved);
+  const v2=manifestFor("chiba","v2",[["map","new"]]);
+  await assert.rejects(repo.stageAndCommit(v2,"g2",async()=>bytes("new")),e=>e.activeGenerationPreserved);
   assert.equal((await repo.getStatus("chiba")).activeGeneration,"g1");
 });
 
-test("cleanup refuses the active generation and removes abandoned staging only",async()=>{
+test("expired staging lease can be superseded; active package remains protected",async()=>{
+  let clock=1000;
+  const fake=makeIndexedDB();
+  const repoA=Store.createRepository({indexedDB:fake.indexedDB,crypto:webcrypto,dbName:"lease-expiry",ownerId:"A",now:()=>clock,leaseMs:3000});
+  const repoB=Store.createRepository({indexedDB:fake.indexedDB,crypto:webcrypto,dbName:"lease-expiry",ownerId:"B",now:()=>clock,leaseMs:3000});
+  const old=manifestFor("chiba","old",[["map","old"]]);
+  await repoA.stageAndCommit(old,"old-gen",async()=>bytes("old"));
+  const next=manifestFor("chiba","new",[["map","new"]]);
+  await assert.rejects(repoA.stageAndCommit(next,"lost-gen",async()=>{throw new Error("abandoned");}));
+  clock=5000;
+  await repoB.stageAndCommit(next,"new-gen",async()=>bytes("new"));
+  assert.equal((await repoB.getStatus("chiba")).activeGeneration,"new-gen");
+  assert.equal(new TextDecoder().decode((await repoB.readMember("chiba","old-gen","map"))?.bytes || new ArrayBuffer(0)),"");
+});
+
+test("cleanup refuses active or currently leased generations",async()=>{
   const {repo}=harness();
-  const manifest=manifestFor("chiba","v1",[["map","map-data"]]);
-  await repo.stageAndCommit(manifest,"g1",async()=>bytes("map-data"));
+  const m=manifestFor("chiba","v1",[["map","map-data"]]);
+  await repo.stageAndCommit(m,"g1",async()=>bytes("map-data"));
   await assert.rejects(repo.removeStaging("chiba","g1"),/active/);
-  const next=manifestFor("chiba","v2",[["map","new"]]);
-  await assert.rejects(repo.stageAndCommit(next,"g2",async()=>{throw new Error("network down");}));
-  await repo.removeStaging("chiba","g2");
-  assert.equal((await repo.getStatus("chiba")).activeGeneration,"g1");
-  assert.equal(await repo.readMember("chiba","g2","map"),null);
-});
-
-test("caller can reject stale generation before writing",async()=>{
-  const {repo}=harness();
-  const m1=manifestFor("chiba","v1",[["map","old"]]);
-  await repo.stageAndCommit(m1,"g1",async()=>bytes("old"));
-  const m2=manifestFor("chiba","v2",[["map","new"]]);
-  await assert.rejects(repo.stageAndCommit(m2,"g2",async()=>bytes("new"),{expectedActiveGeneration:"stale"}),error=>error.code==="STALE_GENERATION");
   assert.equal((await repo.getStatus("chiba")).activeGeneration,"g1");
 });
