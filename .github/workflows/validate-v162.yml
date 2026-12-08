@@ -229,11 +229,27 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Normalize extracted assets before cp -a so ZIP metadata is readable
+          # by Safari/WebKit hosts and downstream unpackers.
+          chmod -R a+rX "$APP_DIR"
+          if find "$APP_DIR" -type f -perm 600 -print -quit | grep -q .; then
+            echo "Private 0600 files remain in the offline app tree"
+            exit 1
+          fi
           PACKAGE="$RUNNER_TEMP/iphone-navi-chiba-offline-package"
           mkdir -p "$PACKAGE"
           cp -a "$APP_DIR/index.html" "$APP_DIR/manifest.webmanifest" "$APP_DIR/sw.js" "$PACKAGE/"
           cp -a "$APP_DIR/css" "$APP_DIR/js" "$APP_DIR/vendor" "$APP_DIR/assets" "$APP_DIR/data" "$PACKAGE/"
           touch "$PACKAGE/.nojekyll"
+          chmod -R a+rX "$PACKAGE"
+          if find "$PACKAGE" -type f -perm 600 -print -quit | grep -q .; then
+            echo "Private 0600 files remain in the offline package"
+            exit 1
+          fi
+          if find "$PACKAGE" -type f ! -perm -044 -print -quit | grep -q .; then
+            echo "Offline package contains a file without group/other read permission"
+            exit 1
+          fi
           echo "Offline package size: $(du -sb "$PACKAGE" | awk '{print $1}') bytes"
           echo "This artifact is for validation/download only; no Pages deployment is configured."
 
