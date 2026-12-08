@@ -54,9 +54,10 @@ export function createTrackRepository(db) {
   }
   async function getTrack(trackId) {
     const tx = db.transaction([TRACKS], "readonly");
+    const done = transactionPromise(tx);
     const req = tx.objectStore(TRACKS).get(trackId);
     const value = await requestPromise(req);
-    await transactionPromise(tx);
+    await done;
     return value || null;
   }
   async function appendBatch(trackId, inputPoints, { segmentId = 0, distanceDeltaM = 0 } = {}) {
@@ -108,13 +109,15 @@ export function createTrackRepository(db) {
   }
   async function listTracks() {
     const tx = db.transaction([TRACKS], "readonly");
+    const done = transactionPromise(tx);
     const req = tx.objectStore(TRACKS).getAll();
-    const value = await requestPromise(req); await transactionPromise(tx); return value;
+    const value = await requestPromise(req); await done; return value;
   }
   async function readPoints(trackId) {
     const tx = db.transaction([POINTS], "readonly");
+    const done = transactionPromise(tx);
     const req = tx.objectStore(POINTS).index("byTrack").getAll(trackId);
-    const value = await requestPromise(req); await transactionPromise(tx); return value;
+    const value = await requestPromise(req); await done; return value;
   }
   async function finishTrack(trackId, state = "stopped") {
     if (!["stopped", "interrupted", "paused"].includes(state)) throw new TypeError("Invalid final track state");
