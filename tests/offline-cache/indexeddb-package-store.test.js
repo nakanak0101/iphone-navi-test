@@ -9,7 +9,7 @@ const digest=value=>createHash("sha256").update(value).digest("hex");
 const manifestFor=(region,version,entries)=>Recovery.createIntegrityManifest({
   region,version,files:entries.map(([key,value])=>({key,path:key+".bin",size:bytes(value).length,sha256:digest(value)}))
 });
-const fakeKeyRange={only:value=>({value});
+const fakeKeyRange={only:value=>({value})};
 
 function makeIndexedDB(){
   const state={meta:new Map(),files:new Map(),locks:new Map()};
