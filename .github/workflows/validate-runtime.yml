@@ -192,6 +192,12 @@ jobs:
           set -euo pipefail
           node tests/csr-random-equivalence.test.js
 
+      - name: Run offline cache integrity and repair contract simulations
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test "$GITHUB_WORKSPACE/tests/offline-cache/recovery-contract.test.js"
+
       - name: Run transactional track storage contract simulations (in-memory model)
         shell: bash
         run: |
