@@ -494,7 +494,10 @@
         const lengthKm = graph.edgeLengthKm[edge];
         const speedKmh = graph.edgeSpeedKmh[edge];
         minLengthRatio = Math.min(minLengthRatio, lengthKm / geoKm);
-        maxEffectiveSpeedKmh = Math.max(maxEffectiveSpeedKmh, geoKm * speedKmh / lengthKm);
+        // Match the legacy router's Math.max(5, edge.speed) cost floor.
+        maxEffectiveSpeedKmh = Math.max(
+          maxEffectiveSpeedKmh, geoKm * Math.max(5, speedKmh) / lengthKm
+        );
       }
     }
     if (!Number.isFinite(minLengthRatio)) minLengthRatio = 0;
@@ -544,21 +547,31 @@
     const isRestricted = new Uint8Array(graph.nodeCount);
     for (const node of graph.restrictionNodeIds) isRestricted[node] = 1;
 
-    // Unrestricted nodes have exactly one state (the node itself). Only edges
-    // arriving at a via-node with turn restrictions receive an augmented state
-    // carrying incoming way + source-node identity.
-    const arrivals = [];
+    // Unrestricted nodes have exactly one state (the node itself). At
+    // restricted nodes, state identity is exactly (node,incomingWay,incomingFrom).
+    // Different parallel edges with the same tuple share one search state.
+    const edgeToArrivalState = new Int32Array(graph.edgeCount);
+    edgeToArrivalState.fill(-1);
+    const arrivalRepresentatives = [];
+    const arrivalStateByKey = new Map();
     for (let edge = 0; edge < graph.edgeCount; edge++) {
-      if (isRestricted[graph.edgeTarget[edge]]) arrivals.push(edge);
+      const node = graph.edgeTarget[edge];
+      const incomingWay = graph.edgeWay[edge];
+      if (!isRestricted[node] || !incomingWay) continue;
+      const incomingFrom = sourceNodeForEdge(graph, edge);
+      const key = node + ":" + incomingWay + ":" + incomingFrom;
+      let state = arrivalStateByKey.get(key);
+      if (state === undefined) {
+        state = graph.nodeCount + arrivalRepresentatives.length;
+        arrivalStateByKey.set(key, state);
+        arrivalRepresentatives.push(edge);
+      }
+      edgeToArrivalState[edge] = state;
     }
-    const arrivalEdges = new Uint32Array(arrivals);
+    const arrivalEdges = new Uint32Array(arrivalRepresentatives);
     const stateCount = graph.nodeCount + arrivalEdges.length;
     if (!Number.isSafeInteger(stateCount) || stateCount < 1 || stateCount > 0x7fffffff) {
       throw new RangeError("CSR augmented state count exceeds supported typed-array limits");
-    }
-    const edgeToArrivalState = new Map();
-    for (let i = 0; i < arrivalEdges.length; i++) {
-      edgeToArrivalState.set(arrivalEdges[i], graph.nodeCount + i);
     }
 
     const requestedBudget = options.maxVisitedStates ?? stateCount;
@@ -627,7 +640,8 @@
         if (!legacyJsonTransitionAllowed(
           graph, node, incomingWay, outgoingWay, to, incomingFrom
         )) continue;
-        const nextState = edgeToArrivalState.get(edge) ?? to;
+        const augmentedState = edgeToArrivalState[edge];
+        const nextState = augmentedState >= 0 ? augmentedState : to;
         const lengthKm = graph.edgeLengthKm[edge], speedKmh = graph.edgeSpeedKmh[edge];
         const edgeCost = mode === "shortest"
           ? lengthKm : lengthKm / Math.max(5, speedKmh) * 60;
