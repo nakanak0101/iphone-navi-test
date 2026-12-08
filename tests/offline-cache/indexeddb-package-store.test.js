@@ -431,7 +431,7 @@ test("HTTP ETag range downloader resumes using IndexedDB chunks across failed at
     assert.equal(init.headers["If-Range"],'"http-v1"');
     return {
       status:206,
-      headers:new Headers({ETag:'"http-v1',"Content-Range":"bytes 3-5/6"}),
+      headers:new Headers({ETag:'"http-v1"',"Content-Range":"bytes 3-5/6"}),
       body:new ReadableStream({start(controller){controller.enqueue(bytes("def"));controller.close();}})
     };
   };
