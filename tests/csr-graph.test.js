@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const CSR = require("../experiments/csr-graph.js");
+const CSR = require("../js/csr-runtime.js");
 
 const heapOrder = CSR.testHeapInvariant();
 assert.deepEqual(heapOrder,[109,103,105,104,101,107,108,102,106,100],
