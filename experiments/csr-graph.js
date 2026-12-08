@@ -464,7 +464,7 @@
     };
   }
 
-  const BINARY_SECTION_SPECS = [
+  const BINARY_SECTION_SPECS_V1 = [
     ["lonE7", Int32Array, count => count.nodeCount],
     ["latE7", Int32Array, count => count.nodeCount],
     ["offsets", Uint32Array, count => count.nodeCount + 1],
@@ -480,6 +480,24 @@
     ["restrictionKind", Uint8Array, count => count.restrictionCount],
     ["restrictionUTurn", Uint8Array, count => count.restrictionCount]
   ];
+  const BINARY_SECTION_SPECS_V11 = [
+    ...BINARY_SECTION_SPECS_V1,
+    ["wayOsmId", BigUint64Array, count => count.wayCount],
+    ["wayNameStringIndex", Uint32Array, count => count.wayCount],
+    ["wayHighwayStringIndex", Uint32Array, count => count.wayCount],
+    ["wayBridgeStringIndex", Uint32Array, count => count.wayCount],
+    ["wayTunnelStringIndex", Uint32Array, count => count.wayCount],
+    ["wayLayer", Int16Array, count => count.wayCount],
+    ["wayToll", Uint8Array, count => count.wayCount],
+    ["wayOneway", Uint8Array, count => count.wayCount],
+    ["stringTableOffsets", Uint32Array, (_count, bytes) => bytes / 4],
+    ["stringTableUtf8", Uint8Array, (_count, bytes) => bytes],
+    ["spatialCellX", Int32Array, (_count, bytes) => bytes / 4],
+    ["spatialCellY", Int32Array, (_count, bytes) => bytes / 4],
+    ["spatialCellOffsets", Uint32Array, (count, bytes) => bytes / 4],
+    ["spatialEdgeIds", Uint32Array, (_count, bytes) => bytes / 4],
+    ["heuristicBounds", Float64Array, (_count, bytes) => bytes / 8]
+  ];
 
   function loadBinary(input) {
     if (!(input instanceof ArrayBuffer) && !ArrayBuffer.isView(input)) {
@@ -492,7 +510,10 @@
     const sourceBytes = input instanceof ArrayBuffer
       ? new Uint8Array(input)
       : new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
-    const bytes = Uint8Array.from(sourceBytes);
+    // Response.arrayBuffer() is zero-offset and 8-byte aligned: keep it
+    // zero-copy so typed-array views share the original binary allocation.
+    // Only copy unusual unaligned subviews supplied by callers.
+    const bytes = sourceBytes.byteOffset % 8 === 0 ? sourceBytes : Uint8Array.from(sourceBytes);
     if (bytes.byteLength < 296) throw new Error("CSR binary is shorter than the NAVICSR1 header");
 
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -500,7 +521,8 @@
     if (magic !== "NAVICSR1") throw new Error("Invalid CSR binary magic");
     const major = view.getUint16(8, true);
     const minor = view.getUint16(10, true);
-    if (major !== 1 || minor !== 0) throw new Error("Unsupported CSR binary version " + major + "." + minor);
+    if (major !== 1 || (minor !== 0 && minor !== 1)) throw new Error("Unsupported CSR binary version " + major + "." + minor);
+    const sectionSpecs = minor === 0 ? BINARY_SECTION_SPECS_V1 : BINARY_SECTION_SPECS_V11;
 
     const headerBytes = view.getUint32(12, true);
     const flags = view.getUint32(16, true);
@@ -517,14 +539,11 @@
     const lengthUnit = view.getUint32(56, true);
     const checksumAlgorithm = view.getUint32(60, true);
     const reserved = view.getUint32(64, true);
-    const expectedHeaderMin = 68 + BINARY_SECTION_SPECS.length * 16;
+    const expectedHeaderMin = 68 + sectionSpecs.length * 16;
 
-    if (counts.sectionCount !== BINARY_SECTION_SPECS.length) throw new Error("Unexpected CSR section count");
-    // v1 has one exact header layout; accepting larger headers would silently
-    // skip unknown fields while still interpreting the payload as v1.
-    // The descriptor table ends at byte 292; v1 rounds the fixed header
-    // up to the next 8-byte boundary, yielding 296 bytes. Padding is part of
-    // the on-disk format and must not be mistaken for an unknown extension.
+    if (counts.sectionCount !== sectionSpecs.length) throw new Error("Unexpected CSR section count");
+    // Each minor version has one exact section descriptor layout; unknown
+    // sections are never skipped or misinterpreted.
     const expectedHeaderBytes = (expectedHeaderMin + 7) & ~7;
     if (headerBytes !== expectedHeaderBytes || headerBytes % 8 !== 0 ||
         headerBytes > bytes.byteLength) {
@@ -552,11 +571,12 @@
       totalBytes,
       coordinateScale,
       lengthUnit,
-      checksumAlgorithm
+      checksumAlgorithm,
+      formatVersion: major + "." + minor
     };
     let previousEnd = headerBytes;
     let arrayBytes = 0;
-    for (let i = 0; i < BINARY_SECTION_SPECS.length; i++) {
+    for (let i = 0; i < sectionSpecs.length; i++) {
       const descriptorOffset = 68 + i * 16;
       const sectionOffsetBig = view.getBigUint64(descriptorOffset, true);
       const sectionBytesBig = view.getBigUint64(descriptorOffset + 8, true);
@@ -566,8 +586,11 @@
       }
       const sectionOffset = Number(sectionOffsetBig);
       const sectionBytes = Number(sectionBytesBig);
-      const [name, Constructor, countFor] = BINARY_SECTION_SPECS[i];
-      const elementCount = countFor(counts);
+      const [name, Constructor, countFor] = sectionSpecs[i];
+      if (sectionBytes % Constructor.BYTES_PER_ELEMENT !== 0) {
+        throw new Error("CSR section byte length is not aligned: " + name);
+      }
+      const elementCount = countFor(counts, sectionBytes);
       const expectedBytes = elementCount * Constructor.BYTES_PER_ELEMENT;
       if (sectionOffset % 8 !== 0 || sectionOffset < previousEnd ||
           sectionBytes !== expectedBytes || sectionOffset + sectionBytes > totalBytes) {
@@ -609,6 +632,75 @@
       [graph.restrictionKind, Uint8Array, graph.restrictionCount],
       [graph.restrictionUTurn, Uint8Array, graph.restrictionCount]
     ];
+    if (graph.minorVersion >= 1) {
+      const extendedChecks = [
+        [graph.wayOsmId, BigUint64Array, graph.wayCount],
+        [graph.wayNameStringIndex, Uint32Array, graph.wayCount],
+        [graph.wayHighwayStringIndex, Uint32Array, graph.wayCount],
+        [graph.wayBridgeStringIndex, Uint32Array, graph.wayCount],
+        [graph.wayTunnelStringIndex, Uint32Array, graph.wayCount],
+        [graph.wayLayer, Int16Array, graph.wayCount],
+        [graph.wayToll, Uint8Array, graph.wayCount],
+        [graph.wayOneway, Uint8Array, graph.wayCount],
+        [graph.stringTableOffsets, Uint32Array, graph.stringTableOffsets?.length],
+        [graph.stringTableUtf8, Uint8Array, graph.stringTableUtf8?.length],
+        [graph.spatialCellX, Int32Array, graph.spatialCellX?.length],
+        [graph.spatialCellY, Int32Array, graph.spatialCellY?.length],
+        [graph.spatialCellOffsets, Uint32Array, graph.spatialCellX?.length + 1],
+        [graph.spatialEdgeIds, Uint32Array, graph.spatialEdgeIds?.length],
+        [graph.heuristicBounds, Float64Array, 2]
+      ];
+      for (const [array, Constructor, expectedLength] of extendedChecks) {
+        if (!(array instanceof Constructor) || !Number.isInteger(expectedLength) || array.length !== expectedLength) {
+          throw new Error("CSR extended array type or length mismatch");
+        }
+      }
+      if (graph.wayOsmId[0] !== 0n || graph.stringTableOffsets[0] !== 0 ||
+          graph.stringTableOffsets[graph.stringTableOffsets.length - 1] !== graph.stringTableUtf8.length) {
+        throw new Error("CSR way or string table offsets have invalid endpoints");
+      }
+      for (let i = 1; i < graph.stringTableOffsets.length; i++) {
+        if (graph.stringTableOffsets[i] < graph.stringTableOffsets[i - 1] ||
+            graph.stringTableOffsets[i] > graph.stringTableUtf8.length) {
+          throw new Error("CSR string table offsets are not monotonic");
+        }
+      }
+      const stringCount = graph.stringTableOffsets.length - 1;
+      for (let i = 0; i < graph.wayCount; i++) {
+        if (i > 0 && graph.wayOsmId[i] === 0n) throw new Error("CSR way OSM ID is invalid");
+        if (graph.wayNameStringIndex[i] >= stringCount ||
+            graph.wayHighwayStringIndex[i] >= stringCount ||
+            graph.wayBridgeStringIndex[i] >= stringCount ||
+            graph.wayTunnelStringIndex[i] >= stringCount ||
+            graph.wayToll[i] > 1 || graph.wayOneway[i] > 1) {
+          throw new Error("CSR way metadata index or flag is invalid");
+        }
+      }
+      if (graph.spatialCellOffsets[0] !== 0 ||
+          graph.spatialCellOffsets[graph.spatialCellX.length] !== graph.spatialEdgeIds.length) {
+        throw new Error("CSR spatial offsets have invalid endpoints");
+      }
+      for (let i = 1; i < graph.spatialCellOffsets.length; i++) {
+        if (graph.spatialCellOffsets[i] < graph.spatialCellOffsets[i - 1] ||
+            graph.spatialCellOffsets[i] > graph.spatialEdgeIds.length) {
+          throw new Error("CSR spatial offsets are not monotonic");
+        }
+      }
+      for (let i = 0; i < graph.spatialCellX.length; i++) {
+        if (i && (graph.spatialCellX[i] < graph.spatialCellX[i - 1] ||
+            (graph.spatialCellX[i] === graph.spatialCellX[i - 1] &&
+             graph.spatialCellY[i] <= graph.spatialCellY[i - 1]))) {
+          throw new Error("CSR spatial cells are not uniquely sorted");
+        }
+      }
+      for (const edgeId of graph.spatialEdgeIds) {
+        if (edgeId >= graph.edgeCount) throw new Error("CSR spatial edge index is outside edge range");
+      }
+      if (!Number.isFinite(graph.heuristicBounds[0]) || graph.heuristicBounds[0] < 0 ||
+          !Number.isFinite(graph.heuristicBounds[1]) || graph.heuristicBounds[1] < 0) {
+        throw new Error("CSR heuristic bounds are invalid");
+      }
+    }
     for (const [array, Constructor, expectedLength] of typedChecks) {
       if (!(array instanceof Constructor) || array.length !== expectedLength) {
         throw new Error("CSR array type or length mismatch");
@@ -669,6 +761,11 @@
       restrictedNodeCount: graph.restrictedNodeCount,
       restrictionCount: graph.restrictionCount,
       wayCount: graph.wayCount,
+      uniqueStringCount: graph.minorVersion >= 1 ? graph.stringTableOffsets.length - 1 : 0,
+      spatialCellCount: graph.minorVersion >= 1 ? graph.spatialCellX.length : 0,
+      spatialEdgeReferenceCount: graph.minorVersion >= 1 ? graph.spatialEdgeIds.length : 0,
+      heuristicBounds: graph.minorVersion >= 1 ? Array.from(graph.heuristicBounds) : null,
+      formatVersion: graph.formatVersion || "1.0",
       byteLength: graph.byteLength
     };
   }
@@ -683,5 +780,49 @@
     return lo < graph.restrictionNodeIds.length && graph.restrictionNodeIds[lo] === node ? lo : -1;
   }
 
-  return { create, findPath, findPathTypedDijkstra, loadBinary, validateBinaryGraph, testHeapInvariant, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL };
+  function getString(graph, index) {
+    if (!graph?.stringTableOffsets || !graph?.stringTableUtf8 ||
+        !Number.isInteger(index) || index < 0 || index >= graph.stringTableOffsets.length - 1) return "";
+    const start = graph.stringTableOffsets[index], end = graph.stringTableOffsets[index + 1];
+    return new TextDecoder("utf-8", { fatal: true }).decode(graph.stringTableUtf8.subarray(start, end));
+  }
+
+  function getWayMetadata(graph, wayIndex) {
+    if (!Number.isInteger(wayIndex) || wayIndex < 0 || wayIndex >= graph.wayCount ||
+        graph.minorVersion < 1) return null;
+    return {
+      osmWayId: graph.wayOsmId[wayIndex].toString(),
+      name: getString(graph, graph.wayNameStringIndex[wayIndex]),
+      highway: getString(graph, graph.wayHighwayStringIndex[wayIndex]),
+      bridge: getString(graph, graph.wayBridgeStringIndex[wayIndex]),
+      tunnel: getString(graph, graph.wayTunnelStringIndex[wayIndex]),
+      layer: graph.wayLayer[wayIndex],
+      toll: !!graph.wayToll[wayIndex],
+      oneway: !!graph.wayOneway[wayIndex]
+    };
+  }
+
+  function findSpatialCell(graph, x, y) {
+    let lo = 0, hi = graph.spatialCellX.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      const cx = graph.spatialCellX[mid], cy = graph.spatialCellY[mid];
+      if (cx < x || (cx === x && cy < y)) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo < graph.spatialCellX.length &&
+      graph.spatialCellX[lo] === x && graph.spatialCellY[lo] === y ? lo : -1;
+  }
+
+  function getSpatialEdges(graph, x, y) {
+    const cell = findSpatialCell(graph, x, y);
+    if (cell < 0) return graph.spatialEdgeIds.subarray(0, 0);
+    return graph.spatialEdgeIds.subarray(graph.spatialCellOffsets[cell], graph.spatialCellOffsets[cell + 1]);
+  }
+
+  return {
+    create, findPath, findPathTypedDijkstra, loadBinary, validateBinaryGraph,
+    getString, getWayMetadata, findSpatialCell, getSpatialEdges,
+    testHeapInvariant, FLAG_TOLL, FLAG_BRIDGE, FLAG_TUNNEL
+  };
 });
