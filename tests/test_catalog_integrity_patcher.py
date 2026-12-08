@@ -82,6 +82,29 @@ def main() -> None:
         failed = run(patcher, app)
         assert failed.returncode != 0, "Unknown source variant must fail closed"
 
+    with tempfile.TemporaryDirectory(prefix="catalog-integrity-one-line-") as tmp:
+        app = Path(tmp)
+        tools = app / "tools"
+        tools.mkdir()
+        # Real extracted V1.6.1 builder uses a compact one-line loop form.
+        real_shape = """from pathlib import Path
+def build_region():
+    files = []
+    for p in paths:
+        entry = {"name": p.name, "bytes": p.stat().st_size}
+        if p.suffix!=".pmtiles":entry["sha256"]=sha256(p)
+        files.append(entry)
+    return files
+"""
+        builder = tools / "build_region.py"
+        builder.write_text(real_shape, encoding="utf-8")
+        first = run(patcher, app)
+        assert first.returncode == 0, first.stderr
+        after_first = builder.read_text(encoding="utf-8")
+        second = run(patcher, app)
+        assert second.returncode == 0, second.stderr
+        assert builder.read_text(encoding="utf-8") == after_first, "Real source form must be idempotent"
+
     print("PASS: PMTiles and gzip SHA-256 generation, idempotence, syntax, and fail-closed anchor")
 
 
