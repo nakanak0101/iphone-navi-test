@@ -7,7 +7,6 @@ on:
     paths:
       - "experiments/wmm2025/**"
       - "tests/wmm2025/**"
-      - "tests/fixtures/wmm2025-noaa-point-tests.md"
       - "docs/WMM2025_IMPLEMENTATION_CONTRACT.md"
       - ".github/workflows/validate-wmm2025.yml"
 
