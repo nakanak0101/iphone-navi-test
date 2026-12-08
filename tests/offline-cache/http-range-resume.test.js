@@ -165,3 +165,19 @@ test("invalid continuation range falls back to a clean full response",async()=>{
   assert.equal(calls[2].Range,undefined);
   assert.equal(new TextDecoder().decode(await result.payload.arrayBuffer()),"abcdef");
 });
+
+
+test("non-resumable full download periodically renews its update lease",async()=>{
+  const repository=memoryRepository(),file=fileFor("abcdef");
+  let checkpoints=0;
+  const fetcher=Resume.createResumableFetcher({
+    repository,crypto:webcrypto,
+    fetch:async()=>response(200,{ETag:'W/"weak"'},["ab","cd","ef"])
+  });
+  const result=await fetcher.fetchFile(file,{
+    region:"chiba",generation:"g1",url:"https://maps.example/map.bin",
+    checkpoint:async()=>{checkpoints++;}
+  });
+  assert.equal(new TextDecoder().decode(result.payload),"abcdef");
+  assert.equal(checkpoints,3);
+});
