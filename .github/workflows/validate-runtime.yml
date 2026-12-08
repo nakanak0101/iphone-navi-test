@@ -5,6 +5,7 @@ on:
     branches:
       - integrate/v1.6.2-source-20261205
       - experiment/navigation-storage-orientation-20261207
+      - fix/navigation-contracts-20261208
     paths:
       - "iphone_navi_v1_6.zip"
       - "tools/**"
