@@ -144,8 +144,9 @@
       if (altitudeKm < -1 || altitudeKm > 850) fail("WMM altitude must be in [-1, 850] km above WGS84 ellipsoid");
       const timestamp = date instanceof Date ? date : new Date(date);
       if (!Number.isFinite(timestamp.getTime())) fail("Invalid WMM date");
-      if (timestamp.getTime() < Date.UTC(2025, 0, 1) || timestamp.getTime() > MODEL_END_UTC) {
-        fail("Date is outside WMM2025 validity (2025-01-01 through 2029-12-31)");
+      const decimalYear = toDecimalYearUTC(timestamp);
+      if (decimalYear < MODEL_EPOCH || timestamp.getTime() > MODEL_END_UTC) {
+        fail("Date is outside WMM2025 validity (2025.0 through 2029-12-31)");
       }
       const year = toDecimalYearUTC(timestamp);
       const dt = year - model.epoch;
