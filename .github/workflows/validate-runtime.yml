@@ -166,6 +166,12 @@ jobs:
           python tests/test_csr_binary_builder.py
           node tests/csr-binary-loader.test.js
 
+      - name: Differential-test NAVICSR1 typed A* against V1.6.1 JSON router
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/csr-json-router-equivalence.test.js "$APP_DIR"
+
       - name: Test experimental CSR typed-array graph (not production enabled)
         shell: bash
         run: |
