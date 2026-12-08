@@ -48,6 +48,25 @@ export function safariCompassEventToTrueHeading(event, {
     reference: "true"
   };
 }
+
+/**
+ * Request absolute (magnetometer-backed) orientation permission.
+ * Call this synchronously from a direct user gesture handler, before awaiting
+ * unrelated work. The returned rejection is intentionally left to the caller.
+ */
+export function requestSafariAbsoluteCompassPermission(
+  DeviceOrientationEventCtor = globalThis.DeviceOrientationEvent
+) {
+  if (typeof DeviceOrientationEventCtor !== "function") return Promise.resolve("unavailable");
+  const requestPermission = DeviceOrientationEventCtor.requestPermission;
+  if (typeof requestPermission !== "function") return Promise.resolve("not-required");
+  try {
+    // The request is invoked immediately so transient user activation is preserved.
+    return Promise.resolve(requestPermission.call(DeviceOrientationEventCtor, true));
+  } catch (error) {
+    return Promise.reject(error);
+  }
+}
 const usable = (sample, now, age, accuracy) => sample && Number.isFinite(sample.degrees) &&
   Number.isFinite(sample.timestampMs) && sample.timestampMs <= now && now - sample.timestampMs <= age &&
   Number.isFinite(sample.accuracyDeg) && sample.accuracyDeg >= 0 && sample.accuracyDeg <= accuracy;
