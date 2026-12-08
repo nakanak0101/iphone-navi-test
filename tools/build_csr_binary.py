@@ -25,7 +25,7 @@ from typing import Any
 
 MAGIC = b"NAVICSR1"
 MAJOR_VERSION = 1
-MINOR_VERSION = 0
+MINOR_VERSION = 1
 COORDINATE_SCALE = 10_000_000
 LENGTH_UNIT_FLOAT32_KM = 1
 CHECKSUM_SHA256 = 1
@@ -34,8 +34,16 @@ SECTION_NAMES = (
     "edge_length_km", "edge_speed_kmh", "edge_flags", "edge_way_index",
     "restricted_node_ids", "restriction_offsets", "restriction_from_way",
     "restriction_to_way", "restriction_kind", "restriction_uturn",
+    "way_osm_id", "way_name_string_index", "way_highway_string_index",
+    "way_bridge_string_index", "way_tunnel_string_index", "way_layer",
+    "way_toll", "way_oneway", "string_table_offsets", "string_table_utf8",
+    "spatial_cell_x", "spatial_cell_y", "spatial_cell_offsets",
+    "spatial_edge_ids", "heuristic_bounds",
 )
-SECTION_ITEM_SIZES = (4, 4, 4, 4, 4, 4, 2, 4, 4, 4, 4, 4, 1, 1)
+SECTION_ITEM_SIZES = (
+    4, 4, 4, 4, 4, 4, 2, 4, 4, 4, 4, 4, 1, 1,
+    8, 4, 4, 4, 4, 2, 1, 1, 4, 1, 4, 4, 4, 4, 8,
+)
 HEADER_BASE = struct.Struct("<8sHHIIIIIIIIQIIII")
 
 # Strict patterns match the deterministic schema-v3 collector output.
@@ -44,7 +52,7 @@ SCHEMA_RE = re.compile(rb'^\{"schemaVersion":(\d+),"region":"([^"\\]*(?:\\.[^"\\
 NODE_RE = re.compile(rb'"(\d+)":\{"lon":(-?[0-9.eE+\-]+),"lat":(-?[0-9.eE+\-]+)\}')
 EDGE_RE = re.compile(
     rb'\{"from":"(\d+)","to":"(\d+)","km":([0-9.eE+\-]+),"speed":([0-9.eE+\-]+),'
-    rb'"highway":"(?:\\.|[^"\\])*","name":"(?:\\.|[^"\\])*",'
+    rb'"highway":"((?:\\.|[^"\\])*)","name":"((?:\\.|[^"\\])*)",'
     rb'"way_id":"(\d+)","oneway":(true|false),"bridge":"([^"]*)",'
     rb'"tunnel":"([^"]*)","layer":"([^"]*)","toll":(true|false)\}'
 )
@@ -69,6 +77,120 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+def decode_json_string(raw: bytes) -> str:
+    # Decode an individual JSON string token without materializing the full document.
+    return json.loads(b'"' + raw + b'"')
+
+
+def add_spatial_pairs(pairs: list[int], lon1: int, lat1: int, lon2: int, lat2: int, edge_id: int) -> None:
+    # NAVICSR1 uses the same 0.005-degree cells and long-edge sampling rule as
+    # NaviOSMGraph.nearestSegments(). Coordinates are already rounded to E7.
+    cell = 50000  # 0.005 degrees * 10^7
+    bias = 1 << 31
+    x0, x1 = math.floor(min(lon1, lon2) / cell), math.floor(max(lon1, lon2) / cell)
+    y0, y1 = math.floor(min(lat1, lat2) / cell), math.floor(max(lat1, lat2) / cell)
+    area = (x1 - x0 + 1) * (y1 - y0 + 1)
+
+    def pack(cx: int, cy: int) -> int:
+        if not (-bias <= cx < bias and -bias <= cy < bias):
+            raise ValueError("Spatial cell coordinate exceeds signed Int32 range")
+        return ((cx + bias) << 64) | ((cy + bias) << 32) | edge_id
+
+    if area <= 64:
+        for cx in range(x0, x1 + 1):
+            for cy in range(y0, y1 + 1):
+                pairs.append(pack(cx, cy))
+        return
+
+    # Sample every half cell and include the surrounding 3x3 cells, matching
+    # the long-segment fallback in the legacy object graph.
+    steps = max(2, math.ceil(max(abs(lon2 - lon1), abs(lat2 - lat1)) / 25000))
+    seen: set[tuple[int, int]] = set()
+    for i in range(steps + 1):
+        t = i / steps
+        x = math.floor((lon1 + (lon2 - lon1) * t) / cell)
+        y = math.floor((lat1 + (lat2 - lat1) * t) / cell)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                candidate = (x + dx, y + dy)
+                if candidate not in seen:
+                    seen.add(candidate)
+                    pairs.append(pack(*candidate))
+
+
+def build_string_table(strings: list[str]):
+    offsets = array.array("I", [0])
+    data = array.array("B")
+    for value in strings:
+        encoded = value.encode("utf-8")
+        if len(data) + len(encoded) > 0xFFFFFFFF:
+            raise ValueError("NAVICSR1 UTF-8 string table exceeds Uint32 offsets")
+        data.extend(encoded)
+        offsets.append(len(data))
+    return offsets, data
+
+
+def haversine_km(lon1_e7: int, lat1_e7: int, lon2_e7: int, lat2_e7: int) -> float:
+    r = 6371.0088
+    p1 = (lat1_e7 / COORDINATE_SCALE) * math.pi / 180
+    p2 = (lat2_e7 / COORDINATE_SCALE) * math.pi / 180
+    dp = ((lat2_e7 - lat1_e7) / COORDINATE_SCALE) * math.pi / 180
+    dl = ((lon2_e7 - lon1_e7) / COORDINATE_SCALE) * math.pi / 180
+    x = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(max(0.0, min(1.0, x))))
+
+
+def build_heuristic_bounds(longitude, latitude, offsets, targets, lengths, speeds):
+    minimum_ratio = math.inf
+    maximum_effective_speed = 0.0
+    for source in range(len(offsets) - 1):
+        lon1, lat1 = longitude[source], latitude[source]
+        for edge in range(offsets[source], offsets[source + 1]):
+            target = targets[edge]
+            geo = haversine_km(lon1, lat1, longitude[target], latitude[target])
+            if geo <= 0:
+                continue
+            length = float(lengths[edge])  # Float32-quantized payload value
+            speed = float(speeds[edge])    # Float32-quantized payload value
+            minimum_ratio = min(minimum_ratio, length / geo)
+            maximum_effective_speed = max(maximum_effective_speed, geo * speed / length)
+    if not math.isfinite(minimum_ratio):
+        minimum_ratio = 0.0
+    # Make the shortest lower bound smaller and the fastest upper speed larger.
+    return array.array("d", [
+        max(0.0, minimum_ratio * (1.0 - 1e-6)),
+        maximum_effective_speed * (1.0 + 1e-6) if maximum_effective_speed else 0.0,
+    ])
+
+
+def build_spatial_sections(pairs):
+    pairs.sort()
+    cell_x, cell_y = array.array("i"), array.array("i")
+    offsets, edge_ids = array.array("I", [0]), array.array("I")
+    last_code = None
+    current_cell = None
+    bias = 1 << 31
+    for code in pairs:
+        if code == last_code:
+            continue
+        last_code = code
+        cx = (code >> 64) - bias
+        cy = ((code >> 32) & 0xFFFFFFFF) - bias
+        edge_id = code & 0xFFFFFFFF
+        cell = (cx, cy)
+        if cell != current_cell:
+            if current_cell is not None:
+                offsets.append(len(edge_ids))
+            cell_x.append(cx)
+            cell_y.append(cy)
+            current_cell = cell
+        edge_ids.append(edge_id)
+    if current_cell is not None:
+        offsets.append(len(edge_ids))
+    return cell_x, cell_y, offsets, edge_ids
+
+
 
 
 def locate_sections(data: mmap.mmap):
@@ -153,6 +275,15 @@ def write_binary(output: Path, arrays, counts, region: str, schema_version: int,
         "turnRelationsSkipped": counts["turn_relations_skipped"],
         "turnRelationsSkippedByReason": skipped,
         "restrictedViaNodes": counts["restricted_via_nodes"],
+        "uniqueStrings": counts["unique_strings"],
+        "spatialCells": counts["spatial_cells"],
+        "spatialEdgeReferences": counts["spatial_edge_references"],
+        "heuristicBounds": {
+            "minimumLengthRatio": arrays[-1][0],
+            "maximumEffectiveSpeedKmh": arrays[-1][1],
+            "safetyFactor": 0.000001,
+            "basis": "Float32 edge costs/speeds and E7-quantized node coordinates"
+        },
         "payloadBytes": payload_bytes,
         "fileBytes": output.stat().st_size,
         "sha256": sha256_file(output),
@@ -169,8 +300,9 @@ def write_binary(output: Path, arrays, counts, region: str, schema_version: int,
             for name, (start, size) in zip(SECTION_NAMES, descriptors)
         },
         "limitations": [
-            "Experimental binary only; not consumed by the PWA runtime yet.",
-            "Road names, route geometry and GPS spatial index are not included.",
+            "NAVICSR1 minor version 1 remains experimental; production routing is not switched on.",
+            "The way table includes name, highway, bridge, tunnel, layer, toll and oneway attributes.",
+            "The 0.005-degree cell-to-edge index supports local nearest-segment lookup but is not yet proven equivalent on all real-device queries.",
             "Via-way and conditional turn restrictions are not encoded.",
             "Vehicle dimensions and weight restrictions are not encoded.",
             "The production JSON route graph remains authoritative.",
@@ -261,6 +393,29 @@ def build_csr_binary(input_path: Path, output_path: Path, *, expected_nodes=None
                 edge_way = array.array("I", [0]) * edge_count
                 way_index: dict[int, int] = {0: 0}
                 way_count = 1
+                way_osm_id = array.array("Q", [0])
+                way_name_string_index = array.array("I", [0])
+                way_highway_string_index = array.array("I", [0])
+                way_bridge_string_index = array.array("I", [0])
+                way_tunnel_string_index = array.array("I", [0])
+                way_layer = array.array("h", [0])
+                way_toll = array.array("B", [0])
+                way_oneway = array.array("B", [0])
+                strings = [""]
+                string_index = {"": 0}
+                way_metadata_seen: dict[int, tuple] = {}
+                spatial_pairs: list[int] = []
+
+                def intern_string(value: str) -> int:
+                    existing = string_index.get(value)
+                    if existing is not None:
+                        return existing
+                    new_index = len(strings)
+                    if new_index > 0xFFFFFFFF:
+                        raise ValueError("NAVICSR1 string table has too many entries")
+                    string_index[value] = new_index
+                    strings.append(value)
+                    return new_index
 
                 second_pass = 0
                 for match in EDGE_RE.finditer(data, *edge_section):
@@ -272,19 +427,53 @@ def build_csr_binary(input_path: Path, output_path: Path, *, expected_nodes=None
                     edge_length[at] = float(match.group(3))
                     raw_speed = float(match.group(4))
                     edge_speed[at] = raw_speed if math.isfinite(raw_speed) and raw_speed > 0 else 25.0
-                    way_id = int(match.group(5))
+                    way_id = int(match.group(7))
+                    highway = decode_json_string(match.group(5))
+                    name = decode_json_string(match.group(6))
+                    oneway = 1 if match.group(8) == b"true" else 0
+                    bridge = match.group(9).decode("utf-8")
+                    tunnel = match.group(10).decode("utf-8")
+                    try:
+                        layer_value = float(match.group(11))
+                    except ValueError as error:
+                        raise ValueError(f"invalid OSM layer value: {match.group(11)!r}") from error
+                    if not math.isfinite(layer_value) or not layer_value.is_integer() or not -32768 <= layer_value <= 32767:
+                        raise ValueError(f"OSM layer cannot be represented as Int16: {match.group(11)!r}")
+                    layer = int(layer_value)
+                    toll = 1 if match.group(12) == b"true" else 0
+
+                    way_values = (name, highway, bridge, tunnel, layer, toll, oneway)
                     if way_id not in way_index:
+                        if way_id <= 0 or way_id > 0xFFFFFFFFFFFFFFFF:
+                            raise ValueError(f"OSM way ID is outside Uint64 range: {way_id}")
                         way_index[way_id] = way_count
+                        way_osm_id.append(way_id)
+                        way_name_string_index.append(intern_string(name))
+                        way_highway_string_index.append(intern_string(highway))
+                        way_bridge_string_index.append(intern_string(bridge))
+                        way_tunnel_string_index.append(intern_string(tunnel))
+                        way_layer.append(layer)
+                        way_toll.append(toll)
+                        way_oneway.append(oneway)
+                        way_metadata_seen[way_id] = way_values
                         way_count += 1
+                    elif way_metadata_seen[way_id] != way_values:
+                        raise ValueError(f"inconsistent way metadata for OSM way {way_id}")
                     edge_way[at] = way_index[way_id]
                     flags = 0
-                    if match.group(10) == b"true":
+                    if toll:
                         flags |= 1
-                    if match.group(7) and match.group(7) != b"no":
+                    if bridge and bridge != "no":
                         flags |= 2
-                    if match.group(8) and match.group(8) != b"no":
+                    if tunnel and tunnel != "no":
                         flags |= 4
                     edge_flags[at] = flags
+
+                    add_spatial_pairs(
+                        spatial_pairs,
+                        longitude[from_index], latitude[from_index],
+                        longitude[to_index], latitude[to_index], at,
+                    )
                     second_pass += 1
                 if second_pass != edge_count:
                     raise ValueError("edge count changed between CSR passes")
@@ -351,6 +540,11 @@ def build_csr_binary(input_path: Path, output_path: Path, *, expected_nodes=None
                         row_cursor += 1
                     restriction_offsets.append(row_cursor)
 
+                string_offsets, string_bytes = build_string_table(strings)
+                spatial_cell_x, spatial_cell_y, spatial_offsets, spatial_edge_ids = build_spatial_sections(spatial_pairs)
+                heuristic_bounds = build_heuristic_bounds(
+                    longitude, latitude, edge_offsets, edge_target, edge_length, edge_speed
+                )
                 arrays = (
                     longitude, latitude, edge_offsets, edge_target, edge_length, edge_speed,
                     edge_flags, edge_way, restriction_node_ids, restriction_offsets,
@@ -358,6 +552,11 @@ def build_csr_binary(input_path: Path, output_path: Path, *, expected_nodes=None
                     array.array("I", (row[2] for row in rows)),
                     array.array("B", (row[3] for row in rows)),
                     array.array("B", (row[4] for row in rows)),
+                    way_osm_id, way_name_string_index, way_highway_string_index,
+                    way_bridge_string_index, way_tunnel_string_index, way_layer,
+                    way_toll, way_oneway, string_offsets, string_bytes,
+                    spatial_cell_x, spatial_cell_y, spatial_offsets, spatial_edge_ids,
+                    heuristic_bounds,
                 )
                 counts = {
                     "nodes": node_count,
@@ -367,6 +566,9 @@ def build_csr_binary(input_path: Path, output_path: Path, *, expected_nodes=None
                     "compiled_turn_rows": len(rows),
                     "turn_relations_skipped": turn_count - len(rows),
                     "restricted_via_nodes": len(restricted),
+                    "unique_strings": len(strings),
+                    "spatial_cells": len(spatial_cell_x),
+                    "spatial_edge_references": len(spatial_edge_ids),
                 }
                 return write_binary(output_path, arrays, counts, region, schema_version,
                                     input_path, skipped, time.perf_counter() - started)
