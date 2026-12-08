@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {createOrientationController,normalizeBearing,smoothBearing,magneticToTrueBearing,safariCompassEventToTrueHeading} from "../experiments/navigation-orientation.js";
+import {createOrientationController,normalizeBearing,smoothBearing,magneticToTrueBearing,safariCompassEventToTrueHeading,requestSafariAbsoluteCompassPermission} from "../experiments/navigation-orientation.js";
 const now=10000;
 assert.equal(normalizeBearing(360),0);assert.equal(normalizeBearing(-1),359);assert.equal(smoothBearing(359,1,.5),0);
 assert.equal(magneticToTrueBearing(7.8,-7.8),0);
@@ -25,6 +25,21 @@ assert.equal(safariCompassEventToTrueHeading(
   {webkitCompassHeading:30,webkitCompassAccuracy:2,alpha:90},
   {declinationDeg:NaN,timestampMs:now}
 ),null);
+let permissionCalls=0,permissionWasRequestedSynchronously=false;
+function FakeDeviceOrientationEvent() {}
+FakeDeviceOrientationEvent.requestPermission=(absolute)=>{
+  permissionCalls++;
+  permissionWasRequestedSynchronously=absolute===true;
+  return Promise.resolve("granted");
+};
+const permissionPromise=requestSafariAbsoluteCompassPermission(FakeDeviceOrientationEvent);
+assert.equal(permissionWasRequestedSynchronously,true);
+assert.equal(await permissionPromise,"granted");
+assert.equal(permissionCalls,1);
+assert.equal(await requestSafariAbsoluteCompassPermission({}),"unavailable");
+function LegacyOrientationEvent() {}
+assert.equal(await requestSafariAbsoluteCompassPermission(LegacyOrientationEvent),"not-required");
+
 
 const filtered=createOrientationController({mode:"heading-up",follow:true,smoothingAlpha:.5});
 assert.equal(filtered.resolve({heading:{degrees:359,timestampMs:now,accuracyDeg:1},nowMs:now}).bearingDeg,359);
