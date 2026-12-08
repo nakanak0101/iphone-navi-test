@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import {createOrientationController,normalizeBearing,smoothBearing} from "../experiments/navigation-orientation.js";
 assert.equal(normalizeBearing(360),0);assert.equal(normalizeBearing(-1),359);assert.equal(smoothBearing(359,1,.5),0);
+const filtered=createOrientationController({mode:"heading-up",follow:true,smoothingAlpha:.5});
+assert.equal(filtered.resolve({heading:{degrees:359,timestampMs:now,accuracyDeg:1},nowMs:now}).bearingDeg,359);
+assert.equal(filtered.resolve({heading:{degrees:1,timestampMs:now,accuracyDeg:1},nowMs:now}).bearingDeg,0);
+assert.equal(filtered.resolve({heading:{degrees:10,timestampMs:now,accuracyDeg:1},nowMs:now}).bearingDeg,5);
+assert.equal(filtered.resolve({heading:{degrees:90,timestampMs:now-9000,accuracyDeg:1},nowMs:now}).bearingDeg,5);
+assert.throws(()=>createOrientationController({smoothingAlpha:1.1}),/smoothingAlpha/);
 const now=10000,c=createOrientationController({mode:"north-up",follow:true});
 assert.equal(c.resolve({heading:{degrees:90,timestampMs:now,accuracyDeg:1},nowMs:now}).bearingDeg,0);
 c.setMode("heading-up");assert.equal(c.resolve({heading:{degrees:90,timestampMs:now-100,accuracyDeg:2},nowMs:now}).bearingDeg,90);
