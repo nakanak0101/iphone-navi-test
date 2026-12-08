@@ -175,11 +175,16 @@
               if(assessment.action==="full"){
                 usingPersistent=assessment.resumable;etag=assessment.etag;offset=0;continue;
               }
-              if(assessment.action==="restart"&&response.status===200){
-                assessment=classifyResponse(response,{offset:0,expectedSize:file.size,expectedETag:null});
+              // A late 416, changed ETag, or malformed 206 triggers one clean full GET.
+              response=await fetchImpl(url,{method:"GET",headers:{},signal,cache:"no-store"});
+              assessment=classifyResponse(response,{offset:0,expectedSize:file.size,expectedETag:null});
+              if(assessment.action==="full"){
                 usingPersistent=assessment.resumable;etag=assessment.etag;offset=0;continue;
               }
-              throw new Error("Range continuation failed validation");
+              if(assessment.action==="append"&&assessment.range.start===0){
+                usingPersistent=true;etag=assessment.etag;offset=0;continue;
+              }
+              throw new Error("Range continuation failed validation after clean retry");
             }
           }
         }
