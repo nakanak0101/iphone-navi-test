@@ -121,7 +121,28 @@ class CsrBinaryBuilderTests(unittest.TestCase):
             heuristic = section(28, "d", 2)
             self.assertGreater(heuristic[0], 0)
             self.assertGreater(heuristic[1], 0)
-            self.assertAlmostEqual(heuristic[0], 1.0 - 1e-6, places=5)
+            # Recompute the bounds from E7 coordinates and Float32 payload
+            # values, which is the exact quantized graph the runtime will route.
+            lon = section(0, "i", 3)
+            lat = section(1, "i", 3)
+            offsets = section(2, "I", 4)
+            targets = section(3, "I", 4)
+            lengths = section(4, "f", 4)
+            speeds = section(5, "f", 4)
+            ratios, effective_speeds = [], []
+            for source_node in range(3):
+                for edge_id in range(offsets[source_node], offsets[source_node + 1]):
+                    target_node = targets[edge_id]
+                    geo_km = BUILDER.haversine_km(
+                        lon[source_node], lat[source_node], lon[target_node], lat[target_node]
+                    )
+                    if geo_km > 0:
+                        ratios.append(lengths[edge_id] / geo_km)
+                        effective_speeds.append(geo_km * speeds[edge_id] / lengths[edge_id])
+            self.assertAlmostEqual(heuristic[0], min(ratios) * (1.0 - 1e-6), places=10)
+            self.assertAlmostEqual(heuristic[1], max(effective_speeds) * (1.0 + 1e-6), places=10)
+            self.assertLessEqual(heuristic[0], min(ratios))
+            self.assertGreaterEqual(heuristic[1], max(effective_speeds))
             self.assertEqual(report["uniqueStrings"], 5)
             self.assertEqual(report["spatialCells"], 1)
             self.assertEqual(report["spatialEdgeReferences"], 4)
