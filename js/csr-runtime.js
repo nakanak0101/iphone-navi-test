@@ -530,33 +530,17 @@
     return onlyRules.length === 0 || onlyRules.some(Boolean);
   }
 
-  function findPathTypedAStar(graph, startId, goalId, mode = "fastest", options = {}) {
-    if (mode !== "fastest" && mode !== "shortest") {
-      throw new TypeError("mode must be fastest or shortest");
-    }
-    const resolveNode = value => {
-      if (graph.nodeIndex && typeof graph.nodeIndex.get === "function") {
-        return graph.nodeIndex.get(String(value));
-      }
-      const dense = typeof value === "number" ? value : Number(value);
-      return Number.isInteger(dense) && dense >= 0 && dense < graph.nodeCount ? dense : undefined;
-    };
-    const start = resolveNode(startId), goal = resolveNode(goalId);
-    if (start === undefined || goal === undefined) return null;
-
+  function getSearchStateIndex(graph) {
+    if (graph._searchStateIndex) return graph._searchStateIndex;
     const isRestricted = new Uint8Array(graph.nodeCount);
     for (const node of graph.restrictionNodeIds) isRestricted[node] = 1;
 
-    // Unrestricted nodes have exactly one state (the node itself). At
-    // restricted nodes, state identity is exactly (node,incomingWay,incomingFrom).
-    // Different parallel edges with the same tuple share one search state.
     const edgeToArrivalState = new Int32Array(graph.edgeCount);
     edgeToArrivalState.fill(-1);
     const arrivalRepresentatives = [];
     const arrivalStateByKey = new Map();
     for (let edge = 0; edge < graph.edgeCount; edge++) {
-      const node = graph.edgeTarget[edge];
-      const incomingWay = graph.edgeWay[edge];
+      const node = graph.edgeTarget[edge], incomingWay = graph.edgeWay[edge];
       if (!isRestricted[node] || !incomingWay) continue;
       const incomingFrom = sourceNodeForEdge(graph, edge);
       const key = node + ":" + incomingWay + ":" + incomingFrom;
@@ -573,6 +557,31 @@
     if (!Number.isSafeInteger(stateCount) || stateCount < 1 || stateCount > 0x7fffffff) {
       throw new RangeError("CSR augmented state count exceeds supported typed-array limits");
     }
+    const index = Object.freeze({ edgeToArrivalState, arrivalEdges, stateCount });
+    // This is an immutable graph-derived index reused by every route query.
+    graph._searchStateIndex = index;
+    return index;
+  }
+
+  function findPathTypedAStar(graph, startId, goalId, mode = "fastest", options = {}) {
+    if (mode !== "fastest" && mode !== "shortest") {
+      throw new TypeError("mode must be fastest or shortest");
+    }
+    const resolveNode = value => {
+      if (graph.nodeIndex && typeof graph.nodeIndex.get === "function") {
+        return graph.nodeIndex.get(String(value));
+      }
+      const dense = typeof value === "number" ? value : Number(value);
+      return Number.isInteger(dense) && dense >= 0 && dense < graph.nodeCount ? dense : undefined;
+    };
+    const start = resolveNode(startId), goal = resolveNode(goalId);
+    if (start === undefined || goal === undefined) return null;
+
+    // Unrestricted nodes have one state. Restricted-node arrival states are
+    // keyed by (node,incomingWay,incomingFrom), and the graph-derived mapping
+    // is constructed once and reused across route calculations.
+    const searchIndex = getSearchStateIndex(graph);
+    const { edgeToArrivalState, arrivalEdges, stateCount } = searchIndex;
 
     const requestedBudget = options.maxVisitedStates ?? stateCount;
     if (!Number.isSafeInteger(requestedBudget) || requestedBudget < 1) {
@@ -620,7 +629,8 @@
           visited, searchBudgetExceeded: true,
           stateCount, restrictedArrivalStateCount: arrivalEdges.length,
           searchWorkspaceBytes: gScore.byteLength + parentState.byteLength +
-            parentEdge.byteLength + closed.byteLength + heap.byteLength
+            parentEdge.byteLength + closed.byteLength + heap.byteLength,
+          searchIndexBytes: edgeToArrivalState.byteLength + arrivalEdges.byteLength
         };
       }
       visited++;
@@ -681,7 +691,8 @@
       stateCount, restrictedArrivalStateCount: arrivalEdges.length,
       heuristicBounds: Array.from(bounds),
       searchWorkspaceBytes: gScore.byteLength + parentState.byteLength +
-        parentEdge.byteLength + closed.byteLength + heap.byteLength
+        parentEdge.byteLength + closed.byteLength + heap.byteLength,
+      searchIndexBytes: edgeToArrivalState.byteLength + arrivalEdges.byteLength
     };
   }
 
