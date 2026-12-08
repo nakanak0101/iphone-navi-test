@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const { gzipSync } = require("node:zlib");
 const CSR = require("../js/csr-runtime.js");
 
 const sections = [
@@ -205,5 +206,32 @@ const badWayString = Buffer.from(extended.buffer);
 const wayNameDescriptor = extended.descriptors[15];
 badWayString.writeUInt32LE(999, wayNameDescriptor.offset + 4);
 assert.throws(() => CSR.loadBinary(badWayString), /way metadata index/i);
+
+
+const schema3 = {
+  schemaVersion: 3, nodes: { n1: { lon: 139, lat: 35 } },
+  edges: [], turnRestrictions: []
+};
+const jsonText = JSON.stringify(schema3);
+assert.equal(CSR.detectPayloadFormat(Buffer.from(jsonText)), "json");
+assert.equal(CSR.detectPayloadFormat(gzipSync(Buffer.from(jsonText))), "gzip-json");
+assert.equal(CSR.detectPayloadFormat(Buffer.from("NAVICSR1")), "navicsr1");
+assert.equal(CSR.detectPayloadFormat(Buffer.from("not-a-graph")), "unknown");
+(async () => {
+  const loadedJson = await CSR.loadBlobPayload(new Blob([jsonText], { type: "application/json" }));
+  assert.equal(loadedJson.format, "json-v3");
+  assert.equal(loadedJson.payload.schemaVersion, 3);
+  const loadedGzipJson = await CSR.loadBlobPayload(new Blob([gzipSync(Buffer.from(jsonText))], {
+    type: "application/gzip"
+  }));
+  assert.equal(loadedGzipJson.format, "json-v3-gzip");
+  assert.equal(loadedGzipJson.payload.schemaVersion, 3);
+  await assert.rejects(
+    CSR.loadBlobPayload(new Blob(["{\"schemaVersion\":2,\"nodes\":{},\"edges\":[]}"])),
+    /schemaVersion 3/
+  );
+  await assert.rejects(CSR.loadBlobPayload(new Blob(["not a graph"])), /magic/);
+  console.log("PASS: NAVICSR1 v1.0/v1.1 and gzip/JSON payload discrimination");
+})().catch(error => { console.error(error); process.exitCode = 1; });
 
 console.log("PASS: NAVICSR1 1.0 backward compatibility and 1.1 way metadata, spatial index, heuristic bounds, zero-copy and corruption checks");
