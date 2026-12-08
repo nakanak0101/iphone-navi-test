@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {createOrientationController,normalizeBearing,smoothBearing,magneticToTrueBearing,safariCompassEventToTrueHeading} from "../experiments/navigation-orientation.js";
+const now=10000;
 assert.equal(normalizeBearing(360),0);assert.equal(normalizeBearing(-1),359);assert.equal(smoothBearing(359,1,.5),0);
 assert.equal(magneticToTrueBearing(7.8,-7.8),0);
 assert.equal(magneticToTrueBearing(0,-7.8),352.2);
@@ -25,7 +26,6 @@ assert.equal(safariCompassEventToTrueHeading(
   {declinationDeg:NaN,timestampMs:now}
 ),null);
 
-const now=10000;
 const filtered=createOrientationController({mode:"heading-up",follow:true,smoothingAlpha:.5});
 assert.equal(filtered.resolve({heading:{degrees:359,timestampMs:now,accuracyDeg:1},nowMs:now}).bearingDeg,359);
 assert.equal(filtered.resolve({heading:{degrees:1,timestampMs:now,accuracyDeg:1},nowMs:now}).bearingDeg,0);
