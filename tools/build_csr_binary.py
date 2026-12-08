@@ -63,7 +63,64 @@ TURN_RE = re.compile(
 NODE_TOKEN_RE = re.compile(rb'"lon":')
 EDGE_TOKEN_RE = re.compile(rb'\{"from":')
 TURN_TOKEN_RE = re.compile(rb'\{"fromWay":')
-TURN_OBJECT_START_RE = re.compile(rb'\{')
+def top_level_object_spans(data: Any, start: int, end: int) -> list[tuple[int, int]]:
+    """Return spans for each top-level object in a JSON array payload."""
+    spans: list[tuple[int, int]] = []
+    index = start
+    whitespace = (32, 9, 13, 10)
+
+    while True:
+        while index < end and data[index] in whitespace:
+            index += 1
+        if index >= end:
+            return spans
+        if data[index] != ord("{"):
+            raise ValueError("turnRestrictions array contains a non-object value")
+
+        object_start = index
+        depth = 0
+        in_string = False
+        escaped = False
+        while index < end:
+            byte = data[index]
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif byte == 92:
+                    escaped = True
+                elif byte == ord('"'):
+                    in_string = False
+            else:
+                if byte == ord('"'):
+                    in_string = True
+                elif byte == ord("{"):
+                    depth += 1
+                elif byte == ord("}"):
+                    depth -= 1
+                    if depth == 0:
+                        index += 1
+                        break
+                    if depth < 0:
+                        raise ValueError("turnRestrictions contains an unmatched closing brace")
+            index += 1
+
+        if depth != 0 or in_string:
+            raise ValueError("turnRestrictions contains an unterminated JSON object")
+        spans.append((object_start, index))
+
+        while index < end and data[index] in whitespace:
+            index += 1
+        if index >= end:
+            return spans
+        if data[index] != ord(","):
+            raise ValueError("turnRestrictions array entries must be comma-separated")
+        index += 1
+        while index < end and data[index] in whitespace:
+            index += 1
+        if index >= end:
+            raise ValueError("turnRestrictions array has a trailing comma")
+
+
 
 
 def js_round(value: float) -> int:
@@ -482,16 +539,18 @@ def build_csr_binary(input_path: Path, output_path: Path, *, expected_nodes=None
                 if any(cursor[i] != edge_offsets[i + 1] for i in range(node_count)):
                     raise ValueError("CSR edge fill cursor mismatch")
 
-                turn_tokens = sum(1 for _ in TURN_TOKEN_RE.finditer(data, *turn_section))
-                # Count every object start in the top-level turnRestrictions array.
-                # The deterministic schema-v3 collector emits compact objects; a
-                # missing/unsupported record must not disappear from strict mode
-                # merely because it does not start with a "fromWay" field.
-                turn_object_count = sum(1 for _ in TURN_OBJECT_START_RE.finditer(data, *turn_section))
+                turn_spans = top_level_object_spans(data, *turn_section)
+                turn_tokens = sum(
+                    1 for span_start, span_end in turn_spans
+                    if TURN_TOKEN_RE.search(data, span_start, span_end)
+                )
                 rows = []
                 skipped = {"viaNodeMissing": 0, "fromWayMissing": 0, "toWayMissing": 0}
                 turn_count = 0
-                for match in TURN_RE.finditer(data, *turn_section):
+                for span_start, span_end in turn_spans:
+                    match = TURN_RE.fullmatch(data[span_start:span_end])
+                    if match is None:
+                        continue
                     turn_count += 1
                     from_way, to_way, via_external = int(match.group(1)), int(match.group(2)), int(match.group(3))
                     via = node_index.get(via_external)
@@ -515,10 +574,10 @@ def build_csr_binary(input_path: Path, output_path: Path, *, expected_nodes=None
                             f"{turn_tokens - turn_count} records do not match the supported via-node schema"
                         )
                     raise ValueError(f"unparsed turn restriction records: {turn_tokens - turn_count}")
-                if turn_object_count != turn_count and strict_restrictions:
+                if len(turn_spans) != turn_count and strict_restrictions:
                     raise ValueError(
                         "strict restriction mode rejected unparsed turn restriction records: "
-                        f"{turn_object_count - turn_count} objects do not match the supported via-node schema"
+                        f"{len(turn_spans) - turn_count} objects do not match the supported via-node schema"
                     )
                 if expected_turn_relations is not None and turn_count != expected_turn_relations:
                     raise ValueError(f"turn relation count mismatch: {turn_count} != {expected_turn_relations}")
