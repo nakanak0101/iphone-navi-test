@@ -12,32 +12,72 @@ const manifestFor=(region,version,entries)=>Recovery.createIntegrityManifest({
 const fakeKeyRange={only:value=>({value})};
 
 function makeIndexedDB(){
-  const state={meta:new Map(),files:new Map(),locks:new Map()};
+  const state={
+    meta:new Map(),files:new Map(),locks:new Map(),
+    generations:new Map(),transferStates:new Map(),transferChunks:new Map()
+  };
   let failNextWrite=false,failNextCommit=false;
   const clone=value=>value==null?value:structuredClone(value);
   const keyOf=value=>Array.isArray(value)?JSON.stringify(value):String(value);
+  const mapName=name=>({
+    regionMeta:"meta",packageFiles:"files",regionLocks:"locks",
+    packageGenerations:"generations",downloadStates:"transferStates",
+    downloadChunks:"transferChunks"
+  })[name];
+  const primary=(name,value)=>{
+    if(name==="regionMeta"||name==="regionLocks")return value.region;
+    if(name==="packageGenerations")return [value.region,value.generation];
+    if(name==="packageFiles"||name==="downloadStates")return [value.region,value.generation,value.key];
+    return [value.region,value.generation,value.key,value.offset];
+  };
   let readwriteTail=Promise.resolve();
   class Transaction{
     constructor(mode){
-      this.mode=mode;this.error=null;this.aborted=false;this.pending=0;this.finished=false;this.ready=false;
-      this.oncomplete=null;this.onabort=null;this.onerror=null;this.maps=null;
-      this.readyPromise=mode==="readwrite"
-        ? (readwriteTail=readwriteTail.then(()=>{this.snapshot();}))
-        : Promise.resolve().then(()=>this.snapshot());
+      this.mode=mode;this.error=null;this.aborted=false;this.pending=0;this.finished=false;this.ready=false;this.maps=null;
+      this.oncomplete=null;this.onabort=null;this.onerror=null;
+      this.readyPromise=mode==="readwrite"?(readwriteTail=readwriteTail.then(()=>this.snapshot())):Promise.resolve().then(()=>this.snapshot());
       queueMicrotask(()=>this.finishIfIdle());
     }
     snapshot(){
-      this.maps={
-        meta:new Map([...state.meta].map(([k,v])=>[k,clone(v)])),
-        files:new Map([...state.files].map(([k,v])=>[k,clone(v)])),
-        locks:new Map([...state.locks].map(([k,v])=>[k,clone(v)]))
-      };
+      this.maps={};
+      for(const name of Object.keys(state))this.maps[name]=new Map([...state[name]].map(([k,v])=>[k,clone(v)]));
       this.ready=true;this.finishIfIdle();
     }
     objectStore(name){
-      const tx=this,selected=name==="regionMeta"?"meta":name==="packageFiles"?"files":"locks";
-      const primary=value=>selected==="meta"||selected==="locks"?value.region:[value.region,value.generation,value.key];
-      const lookup=key=>selected==="meta"||selected==="locks"?key:keyOf(key);
+      const tx=this,selected=mapName(name);
+      if(!selected)throw new Error("Unknown object store: "+name);
+      const lookup=key=>keyOf(key);
+      const makeCursor=(range,map,indexName)=>{
+        tx.pending++;
+        const req={result:null,onsuccess:null,onerror:null};
+        tx.readyPromise.then(()=>{
+          const matches=(record)=>{
+            if(!range)return true;
+            const value=range.value;
+            if(indexName==="byRegion")return record.region===value;
+            if(indexName==="byTransfer")return record.region===value[0]&&record.generation===value[1]&&record.key===value[2];
+            return record.region===value[0]&&record.generation===value[1];
+          };
+          const entries=[...map.entries()].filter(([,record])=>matches(record));
+          let index=0;
+          const advance=()=>{
+            queueMicrotask(()=>{
+              const entry=entries[index++];
+              if(!entry){req.result=null;req.onsuccess&&req.onsuccess({target:req});tx.pending--;tx.finishIfIdle();return;}
+              const [id,value]=entry;
+              req.result={
+                value:clone(value),primaryKey:id,
+                update:next=>map.set(lookup(primary(name,next)),clone(next)),
+                delete:()=>map.delete(id),
+                continue:advance
+              };
+              req.onsuccess&&req.onsuccess({target:req});
+            });
+          };
+          advance();
+        });
+        return req;
+      };
       const request=fn=>{
         tx.pending++;
         const req={result:undefined,error:null,onsuccess:null,onerror:null};
@@ -50,34 +90,27 @@ function makeIndexedDB(){
         });
         return req;
       };
-      const cursorFor=(range,map,keysOnly=false)=>{
-        const entries=[...map.entries()].filter(([,v])=>v.region===range.value[0]&&v.generation===range.value[1]);
-        let index=0;
-        const req={result:null,onsuccess:null,onerror:null};
-        const advance=()=>queueMicrotask(()=>{
-          const entry=entries[index++];
-          req.result=entry?{
-            value:clone(entry[1]),
-            primaryKey:entry[0],
-            update:value=>map.set(lookup(primary(value)),clone(value)),
-            continue:advance
-          }:null;
-          req.onsuccess&&req.onsuccess({target:req});
-        });
-        advance();return req;
-      };
       return {
         get:key=>request(map=>clone(map.get(lookup(key)))),
+        getAll:()=>request(map=>[...map.values()].map(clone)),
         put:value=>request(map=>{
           if(tx.mode!=="readwrite")throw new Error("readonly transaction");
-          if(selected==="files"&&failNextWrite){failNextWrite=false;throw new DOMException("simulated quota exhaustion","QuotaExceededError");}
-          const key=lookup(primary(value));map.set(key,clone(value));return key;
+          if((selected==="files"||selected==="transferChunks")&&failNextWrite){
+            failNextWrite=false;throw new DOMException("simulated quota exhaustion","QuotaExceededError");
+          }
+          const id=lookup(primary(name,value));map.set(id,clone(value));return id;
         }),
         delete:key=>request(map=>map.delete(lookup(key))),
-        index:()=>({
-          getAll:key=>request(map=>[...map.values()].filter(v=>v.region===key[0]&&v.generation===key[1]).map(clone)),
-          openCursor:range=>cursorFor(range,tx.maps[selected]),
-          openKeyCursor:range=>cursorFor(range,tx.maps[selected],true)
+        openCursor:range=>makeCursor(range,tx.maps&&tx.maps[selected],null),
+        openKeyCursor:range=>makeCursor(range,tx.maps&&tx.maps[selected],null),
+        index:indexName=>({
+          getAll:key=>request(map=>[...map.values()].filter(record=>{
+            if(indexName==="byRegion")return record.region===key;
+            if(indexName==="byTransfer")return record.region===key[0]&&record.generation===key[1]&&record.key===key[2];
+            return record.region===key[0]&&record.generation===key[1];
+          }).map(clone)),
+          openCursor:range=>makeCursor(range,tx.maps&&tx.maps[selected],indexName),
+          openKeyCursor:range=>makeCursor(range,tx.maps&&tx.maps[selected],indexName)
         })
       };
     }
@@ -90,7 +123,7 @@ function makeIndexedDB(){
         else if(this.mode==="readwrite"&&failNextCommit){
           failNextCommit=false;this.error=new DOMException("simulated commit failure","AbortError");this.onabort&&this.onabort();
         }else{
-          if(this.mode==="readwrite"){state.meta=this.maps.meta;state.files=this.maps.files;state.locks=this.maps.locks;}
+          if(this.mode==="readwrite")for(const name of Object.keys(state))state[name]=this.maps[name];
           this.oncomplete&&this.oncomplete();
         }
       });
