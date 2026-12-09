@@ -208,6 +208,13 @@ jobs:
           set -euo pipefail
           python tests/test_v163_routing_contracts.py
 
+      - name: Checkout V1.6.2 integration source for offline map checks
+        uses: actions/checkout@v4
+        with:
+          ref: integrate/v1.6.2-source-20261205
+          path: integration-source
+          persist-credentials: false
+
       - name: Verify offline MapLibre and PMTiles runtime contracts
         shell: bash
         env:
@@ -237,7 +244,7 @@ jobs:
             -o "$RUNNER_TEMP/chiba-offline-package.zip"
           unzip -tq "$RUNNER_TEMP/chiba-offline-package.zip"
           unzip -q "$RUNNER_TEMP/chiba-offline-package.zip" -d "$MAP_APP"
-          python tests/test_offline_map_runtime_contracts.py --app-dir "$MAP_APP"
+          python tests/test_offline_map_runtime_contracts.py --app-dir "$MAP_APP" --integration-dir "$GITHUB_WORKSPACE/integration-source"
 
       - name: Run Python, syntax and static checks
         shell: bash
