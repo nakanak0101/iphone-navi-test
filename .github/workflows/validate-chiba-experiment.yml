@@ -132,6 +132,36 @@ jobs:
           python tools/create_offline_asset_manifest.py
           python tools/validate_release.py
 
+      - name: Verify built PMTiles archive structure and metadata (read-only)
+        working-directory: ${{ env.APP_DIR }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PMTILES_FILE="$PWD/data/regions/chiba/chiba.pmtiles"
+          test -s "$PMTILES_FILE"
+          pmtiles verify "$PMTILES_FILE"
+          pmtiles show "$PMTILES_FILE" --header-json > "$RUNNER_TEMP/chiba-pmtiles-header.json"
+          pmtiles show "$PMTILES_FILE" --metadata > "$RUNNER_TEMP/chiba-pmtiles-metadata.json"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          header = json.loads(Path(os.environ["RUNNER_TEMP"], "chiba-pmtiles-header.json").read_text(encoding="utf-8"))
+          metadata = json.loads(Path(os.environ["RUNNER_TEMP"], "chiba-pmtiles-metadata.json").read_text(encoding="utf-8"))
+          if not isinstance(header, dict) or not isinstance(metadata, dict):
+              raise SystemExit("PMTiles header and metadata must both decode to JSON objects")
+          if not metadata:
+              raise SystemExit("PMTiles metadata object is empty")
+          print(json.dumps({
+              "pmtiles_structure_verified": True,
+              "header_json_valid": True,
+              "metadata_json_valid": True,
+              "metadata_keys": sorted(metadata.keys()),
+              "vector_layer_count": len(metadata.get("vector_layers", [])) if isinstance(metadata.get("vector_layers", []), list) else None
+          }, ensure_ascii=False, indent=2))
+          PY
+
       - name: Independently verify catalog, build report and all four payloads
         working-directory: ${{ env.APP_DIR }}
         shell: bash
