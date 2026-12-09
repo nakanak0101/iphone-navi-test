@@ -28,7 +28,7 @@
     const archiveKey="sha256:"+archiveSha;
     const dbName="chiba-maplibre-offline-"+archiveSha.slice(0,16);
     const z=Number(query.get("z")),x=Number(query.get("x")),y=Number(query.get("y"));
-    let map=null,source=null;
+    let map=null,source=null,stage="dependency-check";
     function finish(value){
       output.textContent=JSON.stringify(value,null,2);
       window.mapSmokeResult=value;
@@ -37,6 +37,7 @@
       if(!window.maplibregl?.Map)throw new Error("Vendored MapLibre GL JS unavailable");
       if(!window.pmtiles?.PMTiles||!window.pmtiles?.Protocol)throw new Error("Vendored PMTiles Protocol unavailable");
       if(!window.basemaps?.layers||!window.basemaps?.namedFlavor)throw new Error("Protomaps basemaps unavailable");
+      stage="create-range-source";
       const onlineSource=mode==="online"?{
         getKey:()=>"chiba-artifact:"+archiveSha,
         async getBytes(offset,length,signal,etag){
@@ -55,13 +56,16 @@
           return {data:bytes,etag:responseEtag};
         }
       }:null;
+      stage="create-pmtiles-source";
       source=window.NaviPMTilesIndexedDBSource.createIndexedDBRangeSource({
         indexedDB,dbName,archiveKey,onlineSource
       });
+      stage="read-pmtiles-header";
       const archive=new window.pmtiles.PMTiles(source);
       const header=await archive.getHeader();
       const metadata=await archive.getMetadata();
       if(header.specVersion!==3)throw new Error("Expected PMTiles spec v3");
+      stage="register-pmtiles-protocol";
       const protocol=new window.pmtiles.Protocol();
       protocol.add(archive);
       window.maplibregl.addProtocol("pmtiles",protocol.tile);
@@ -80,13 +84,16 @@
         },
         layers:window.basemaps.layers("offline",window.basemaps.namedFlavor("dark"),{lang:"ja"})
       };
+      stage="resolve-visible-tile";
       const tile=await archive.getZxy(z,x,y);
       if(!tile?.data)throw new Error("Selected Chiba tile is not present in archive");
+      stage="construct-maplibre-map";
       map=new window.maplibregl.Map({
         container:"map",style,center,zoom:z,pitch:0,bearing:0,
         attributionControl:true,fadeDuration:0
       });
       const mapErrors=[];
+      stage="wait-maplibre-load";
       map.on("error",event=>{
         const message=String(event?.error?.message||event?.error||"MapLibre error");
         mapErrors.push(message);
@@ -98,12 +105,15 @@
           if(event?.error){clearTimeout(timeout);reject(event.error);}
         });
       });
+      stage="wait-maplibre-idle";
       await new Promise((resolve,reject)=>{
         const timeout=setTimeout(()=>reject(new Error("MapLibre idle timeout")),45000);
         map.once("idle",()=>{clearTimeout(timeout);resolve();});
       });
+      stage="query-rendered-features";
       const renderedFeatures=map.queryRenderedFeatures();
       if(!renderedFeatures.length)throw new Error("MapLibre loaded but rendered no vector features at the selected Chiba tile");
+      stage="verify-webgl-pixels";
       const canvas=map.getCanvas();
       const gl=map.painter&&map.painter.context&&map.painter.context.gl;
       if(!gl)throw new Error("MapLibre WebGL context is unavailable");
@@ -116,8 +126,9 @@
       const stats=source.stats();
       if(mode==="online"&&stats.bytesFromOnline<=0)throw new Error("MapLibre did not cause online PMTiles range reads");
       if(mode==="offline"&&(stats.onlineMisses!==0||stats.idbHits<=0))throw new Error("MapLibre offline render missed IndexedDB ranges");
+      stage="complete";
       finish({
-        status:"PASS",mode,renderer:"MapLibre GL JS + vendored PMTiles Protocol + Protomaps Basemaps",maplibreVersion:window.maplibregl.version||null,
+        status:"PASS",mode,stage,renderer:"MapLibre GL JS + vendored PMTiles Protocol + Protomaps Basemaps",maplibreVersion:window.maplibregl.version||null,
         pmtilesVersion:header.specVersion,center,zoom:z,selectedTile:{z,x,y,bytes:tile.data.byteLength},
         mapLoaded:true,canvasWidth:canvas.width,canvasHeight:canvas.height,nonClearPixels,renderedFeatureCount:renderedFeatures.length,styleLayerCount:style.layers.length,metadataKeys:Object.keys(metadata||{}),
         onlineRangeBytes:stats.bytesFromOnline,offlineRangeBytes:stats.bytesFromIDB,
@@ -125,7 +136,7 @@
         mapErrors
       });
     }catch(error){
-      finish({status:"FAIL",mode,error:String(error?.stack||error)});
+      finish({status:"FAIL",mode,stage,error:String(error?.stack||error),mapErrors:typeof mapErrors!=="undefined"?mapErrors:[]});
     }finally{
       window.mapSmokeCleanup=async()=>{if(map)map.remove();if(source)await source.close();};
     }
