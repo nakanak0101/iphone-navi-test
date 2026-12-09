@@ -113,7 +113,7 @@
       if(mode==="online"&&stats.bytesFromOnline<=0)throw new Error("MapLibre did not cause online PMTiles range reads");
       if(mode==="offline"&&(stats.onlineMisses!==0||stats.idbHits<=0))throw new Error("MapLibre offline render missed IndexedDB ranges");
       finish({
-        status:"PASS",mode,renderer:"MapLibre GL JS + vendored PMTiles Protocol + Protomaps Basemaps",
+        status:"PASS",mode,renderer:"MapLibre GL JS + vendored PMTiles Protocol + Protomaps Basemaps",maplibreVersion:window.maplibregl.version||null,
         pmtilesVersion:header.specVersion,center,zoom:z-1,selectedTile:{z,x,y,bytes:tile.data.byteLength},
         mapLoaded:true,renderedFeatureCount:renderedFeatures.length,styleLayerCount:style.layers.length,metadataKeys:Object.keys(metadata||{}),
         onlineRangeBytes:stats.bytesFromOnline,offlineRangeBytes:stats.bytesFromIDB,
