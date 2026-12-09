@@ -53,7 +53,7 @@ function fixtureArchive() {
   set64(8, rootOffset); set64(16, root.length);
   set64(24, metadataOffset); set64(32, metadata.length);
   set64(40, 0); set64(48, 0);
-  set64(56, 0); set64(64, 0);
+  set64(56, metadataOffset + metadata.length); set64(64, tile.length);
   set64(72, 1); set64(80, 1);
   view.setUint8(88, 1);
   view.setUint8(89, 1);
@@ -65,7 +65,6 @@ function fixtureArchive() {
   view.setInt32(98, -850000000, true);
   view.setInt32(102, 1800000000, true);
   view.setInt32(106, 850000000, true);
-  view.setUint32(110, 0, true);
   // Tile offset is encoded by the directory fixture's offset field.
   const rootWithTile = directory([{id:0,runLength:1,length:tile.length,offset:0}]);
   const archive = new Uint8Array(header.length + rootWithTile.length + metadata.length + tile.length);
