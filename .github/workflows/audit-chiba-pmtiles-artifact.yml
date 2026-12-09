@@ -1,0 +1,68 @@
+name: Audit existing Chiba PMTiles artifact (no rebuild)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Existing Chiba package workflow run ID
+        required: true
+        default: "48167490739"
+      expected_sha256:
+        description: Expected SHA-256 of chiba.pmtiles (from integrity audit)
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  verify-existing-artifact:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out experiment branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download existing Chiba artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: chiba-experiment-package
+          path: ${{ runner.temp }}/chiba-artifact
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Verify package inventory and PMTiles v3 structure
+        shell: bash
+        env:
+          EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/chiba-artifact"
+          PMTILES="$ROOT/data/regions/chiba/chiba.pmtiles"
+          test -s "$PMTILES"
+          ACTUAL="$(sha256sum "$PMTILES" | awk '{print $1}')"
+          test "$ACTUAL" = "$EXPECTED_SHA256"
+          go version
+          go install github.com/protomaps/go-pmtiles@v1.31.2
+          "$(go env GOPATH)/bin/go-pmtiles" verify "$PMTILES"
+          "$(go env GOPATH)/bin/go-pmtiles" show "$PMTILES" --header-json > "$RUNNER_TEMP/header.json"
+          "$(go env GOPATH)/bin/go-pmtiles" show "$PMTILES" --metadata > "$RUNNER_TEMP/metadata.json"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])
+          h=json.loads((root/"header.json").read_text())
+          m=json.loads((root/"metadata.json").read_text())
+          p=Path(os.environ["RUNNER_TEMP"])/"chiba-artifact/data/regions/chiba/chiba.pmtiles"
+          print(json.dumps({
+            "pmtiles_bytes": p.stat().st_size,
+            "pmtiles_sha256": os.environ["EXPECTED_SHA256"],
+            "header_version": h.get("specVersion", h.get("version")),
+            "metadata_keys": sorted(m.keys()),
+            "vector_layers": len(m.get("vector_layers", [])),
+            "pmtiles_structure_verified": True
+          }, ensure_ascii=False, indent=2))
+          PY
