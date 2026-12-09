@@ -58,7 +58,7 @@
       }:null;
       stage="create-pmtiles-source";
       source=window.NaviPMTilesIndexedDBSource.createIndexedDBRangeSource({
-        indexedDB,dbName,archiveKey,onlineSource
+        indexedDB,dbName,archiveKey,protocolKey:"chiba.pmtiles",onlineSource
       });
       stage="read-pmtiles-header";
       const archive=new window.pmtiles.PMTiles(source);
