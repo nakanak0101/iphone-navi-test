@@ -134,7 +134,10 @@ async function main() {
     await onlinePage.goto(baseUrl+"/?mode=online&"+query.toString(),{waitUntil:"load"});
     await onlinePage.waitForFunction(()=>window.mapSmokeResult!==undefined,null,{timeout:120000});
     const online=await onlinePage.evaluate(()=>window.mapSmokeResult);
-    if(online.status!=="PASS") throw new Error("MapLibre online render failed: "+JSON.stringify(online));
+    if(online.status!=="PASS") {
+      console.error("MAPLIBRE_ONLINE_DIAGNOSTIC="+JSON.stringify(online,null,2));
+      throw new Error("MapLibre online render failed: "+JSON.stringify(online));
+    }
     if(onlineRangeCount<=0||onlineRangeBytes<=0) throw new Error("MapLibre online pass did not request any PMTiles byte ranges");
     if(online.renderedFeatureCount<=0) throw new Error("MapLibre online pass reported no rendered vector features");
     await onlinePage.close();
@@ -145,7 +148,10 @@ async function main() {
     await offlinePage.goto(baseUrl+"/?mode=offline&"+query.toString(),{waitUntil:"load"});
     await offlinePage.waitForFunction(()=>window.mapSmokeResult!==undefined,null,{timeout:120000});
     const offline=await offlinePage.evaluate(()=>window.mapSmokeResult);
-    if(offline.status!=="PASS") throw new Error("MapLibre offline render failed: "+JSON.stringify(offline));
+    if(offline.status!=="PASS") {
+      console.error("MAPLIBRE_OFFLINE_DIAGNOSTIC="+JSON.stringify(offline,null,2));
+      throw new Error("MapLibre offline render failed: "+JSON.stringify(offline));
+    }
     if(offline.renderedFeatureCount<=0) throw new Error("MapLibre offline pass reported no rendered vector features");
     if(offlineRangeCount!==0) throw new Error("Offline MapLibre render attempted to fetch PMTiles ranges over the network");
     if(online.selectedTile.z!==offline.selectedTile.z||online.selectedTile.x!==offline.selectedTile.x||online.selectedTile.y!==offline.selectedTile.y) {
