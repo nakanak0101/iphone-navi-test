@@ -98,20 +98,28 @@
           if(event?.error){clearTimeout(timeout);reject(event.error);}
         });
       });
-      await new Promise(resolve=>{
-        if(map.areTilesLoaded?.()) return resolve();
-        map.once("idle",resolve);
-        setTimeout(resolve,30000);
+      await new Promise((resolve,reject)=>{
+        const timeout=setTimeout(()=>reject(new Error("MapLibre idle timeout")),45000);
+        map.once("idle",()=>{clearTimeout(timeout);resolve();});
       });
       const renderedFeatures=map.queryRenderedFeatures();
       if(!renderedFeatures.length)throw new Error("MapLibre loaded but rendered no vector features at the selected Chiba tile");
+      const canvas=map.getCanvas();
+      const gl=map.painter&&map.painter.context&&map.painter.context.gl;
+      if(!gl)throw new Error("MapLibre WebGL context is unavailable");
+      const sampleWidth=Math.min(canvas.width,480),sampleHeight=Math.min(canvas.height,480);
+      const pixels=new Uint8Array(sampleWidth*sampleHeight*4);
+      gl.readPixels(0,0,sampleWidth,sampleHeight,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      let nonClearPixels=0;
+      for(let i=0;i<pixels.length;i+=4)if(pixels[i]||pixels[i+1]||pixels[i+2])nonClearPixels++;
+      if(nonClearPixels<=0)throw new Error("MapLibre canvas contains no rendered map pixels");
       const stats=source.stats();
       if(mode==="online"&&stats.bytesFromOnline<=0)throw new Error("MapLibre did not cause online PMTiles range reads");
       if(mode==="offline"&&(stats.onlineMisses!==0||stats.idbHits<=0))throw new Error("MapLibre offline render missed IndexedDB ranges");
       finish({
         status:"PASS",mode,renderer:"MapLibre GL JS + vendored PMTiles Protocol + Protomaps Basemaps",maplibreVersion:window.maplibregl.version||null,
         pmtilesVersion:header.specVersion,center,zoom:z,selectedTile:{z,x,y,bytes:tile.data.byteLength},
-        mapLoaded:true,renderedFeatureCount:renderedFeatures.length,styleLayerCount:style.layers.length,metadataKeys:Object.keys(metadata||{}),
+        mapLoaded:true,canvasWidth:canvas.width,canvasHeight:canvas.height,nonClearPixels,renderedFeatureCount:renderedFeatures.length,styleLayerCount:style.layers.length,metadataKeys:Object.keys(metadata||{}),
         onlineRangeBytes:stats.bytesFromOnline,offlineRangeBytes:stats.bytesFromIDB,
         indexedDBHits:stats.idbHits,onlineMisses:stats.onlineMisses,
         mapErrors
