@@ -140,11 +140,10 @@ test("Safari profile records per-file staging peak, final stored bytes and diges
   const files = sizes.map((size,index)=>({key:"payload-"+index,path:"payload-"+index+".bin",size,sha256:digest(makeBytes(size,index+1))}));
   const manifest = Recovery.createIntegrityManifest({region:"chiba",version:"safari-profile-v1",files});
   const downloaded = new Map(files.map((file,index)=>[file.key,makeBytes(sizes[index],index+1)]));
-  let currentPayloadBytes=0,peakPayloadBytes=0,downloadCount=0;
+  let largestDownloaderPayloadBytes=0,downloadCount=0;
   const result = await repository.stageAndCommit(manifest,"safari-profile-generation",async file=>{
     const payload=downloaded.get(file.key);
-    currentPayloadBytes += payload.byteLength;
-    peakPayloadBytes = Math.max(peakPayloadBytes,currentPayloadBytes);
+    largestDownloaderPayloadBytes = Math.max(largestDownloaderPayloadBytes,payload.byteLength);
     downloadCount++;
     return payload;
   });
@@ -161,7 +160,7 @@ test("Safari profile records per-file staging peak, final stored bytes and diges
     payloadBytes:sizes.reduce((sum,size)=>sum+size,0),
     payloadMiB:Number((sizes.reduce((sum,size)=>sum+size,0)/MiB).toFixed(2)),
     syntheticLargestFileMiB:8,
-    peakConcurrentDownloaderPayloadMiB:Number((peakPayloadBytes/MiB).toFixed(2)),
+    peakConcurrentDownloaderPayloadMiB:Number((largestDownloaderPayloadBytes/MiB).toFixed(2)),
     storedIndexedDbBytes:storedBytes,
     downloaderCalls:downloadCount,
     sha256VerificationPassed:verified.ok
