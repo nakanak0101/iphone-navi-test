@@ -258,9 +258,12 @@ jobs:
         shell: bash
         env:
           RUNNER_TEMP: ${{ runner.temp }}
+          PMTILES_SMOKE_REPORT: ${{ runner.temp }}/pmtiles-smoke-report.json
         run: |
           set -euo pipefail
           node experiments/offline-cache/pmtiles-artifact-reader-smoke.cjs "$RUNNER_TEMP/chiba-artifact/vendor/pmtiles.js" "$RUNNER_TEMP/chiba-artifact/data/regions/chiba/chiba.pmtiles"
+          test -s "$PMTILES_SMOKE_REPORT"
+
 
       - name: Install pinned Playwright WebKit runtime
         shell: bash
