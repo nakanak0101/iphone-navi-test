@@ -126,6 +126,8 @@
       const stats=source.stats();
       if(mode==="online"&&stats.bytesFromOnline<=0)throw new Error("MapLibre did not cause online PMTiles range reads");
       if(mode==="offline"&&(stats.onlineMisses!==0||stats.idbHits<=0))throw new Error("MapLibre offline render missed IndexedDB ranges");
+      if(mode==="online"&&(stats.onlineMisses<=0||stats.idbHits!==0))throw new Error("Online render did not use the online range source exclusively");
+      if(mode==="offline"&&(stats.bytesFromIDB<=0||stats.bytesFromOnline!==0))throw new Error("Offline render did not use the persisted IndexedDB bytes exclusively");
       stage="complete";
       finish({
         status:"PASS",mode,stage,renderer:"MapLibre GL JS + vendored PMTiles Protocol + Protomaps Basemaps",maplibreVersion:window.maplibregl.version||null,
