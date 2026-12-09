@@ -137,7 +137,7 @@ function harness() {
 test("Safari profile records per-file staging peak, final stored bytes and digest verification", async () => {
   const {repository,fake}=harness();
   const sizes = [1*MiB, 4*MiB, 8*MiB];
-  const files = sizes.map((size,index)=>({key:"payload-"+index,size,sha256:digest(makeBytes(size,index+1))}));
+  const files = sizes.map((size,index)=>({key:"payload-"+index,path:"payload-"+index+".bin",size,sha256:digest(makeBytes(size,index+1))}));
   const manifest = Recovery.createIntegrityManifest({region:"chiba",version:"safari-profile-v1",files});
   const downloaded = new Map(files.map((file,index)=>[file.key,makeBytes(sizes[index],index+1)]));
   let currentPayloadBytes=0,peakPayloadBytes=0,downloadCount=0;
