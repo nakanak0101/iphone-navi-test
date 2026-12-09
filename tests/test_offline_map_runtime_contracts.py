@@ -14,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_DIR = ROOT
+INTEGRATION_DIR = ROOT
 
 
 def read_text(path: str) -> str:
@@ -23,11 +24,11 @@ def read_text(path: str) -> str:
 class OfflineMapRuntimeContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.adapter = read_text("js/maplibre-adapter.js")
-        cls.app = read_text("js/app.js")
-        cls.sw = read_text("sw.js")
-        cls.css = read_text("css/navi.css")
-        cls.html = read_text("index.html")
+        cls.adapter = (APP_DIR / "js/maplibre-adapter.js").read_text(encoding="utf-8")
+        cls.app = (APP_DIR / "js/app.js").read_text(encoding="utf-8")
+        cls.sw = (APP_DIR / "sw.js").read_text(encoding="utf-8")
+        cls.css = (APP_DIR / "css/navi.css").read_text(encoding="utf-8")
+        cls.html = (APP_DIR / "index.html").read_text(encoding="utf-8")
 
     def test_pmtiles_file_source_is_registered_with_maplibre(self) -> None:
         self.assertIn("new pmtiles.FileSource(file)", self.adapter)
@@ -63,7 +64,7 @@ class OfflineMapRuntimeContractTests(unittest.TestCase):
         self.assertIn('fetch(req, { cache: "no-store" })', self.sw)
 
     def test_local_map_assets_manifest_is_valid_json(self) -> None:
-        assets = json.loads(read_text("assets/protomaps/offline-assets.json"))
+        assets = json.loads((APP_DIR / "assets/protomaps/offline-assets.json").read_text(encoding="utf-8"))
         self.assertIsInstance(assets, list)
         self.assertGreater(len(assets), 0)
         self.assertEqual(len(assets), len(set(assets)))
@@ -73,6 +74,10 @@ class OfflineMapRuntimeContractTests(unittest.TestCase):
     def test_csr_experiment_is_not_wired_into_production_startup(self) -> None:
         self.assertNotIn("NaviCSR", self.app)
         self.assertNotIn("loadBinary", self.app)
+
+    def test_chiba_region_payload_is_present(self) -> None:
+        self.assertTrue((APP_DIR / "data/regions/chiba/chiba.pmtiles").is_file())
+        self.assertTrue((APP_DIR / "data/regions/chiba/chiba-routing.json.gz").is_file())
 
 
 if __name__ == "__main__":
