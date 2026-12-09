@@ -63,3 +63,21 @@ testFn("range source rejects incorrect byte lengths and mismatched ETags",async(
   await assert.rejects(wrongTag.getBytes(0,3,undefined,'"v1"'),error=>error.code==="ETAG_MISMATCH");
   await wrongTag.close();
 });
+
+testFn("cached range with a requested ETag requires an exact stored ETag match",async()=>{
+  const indexedDB=new IDBFactory(),name=dbName(),archiveKey="sha256:"+"e".repeat(64);
+  const onlineSource={async getBytes(offset,length){
+    const payload=bytes(offset,length);
+    return {data:payload.buffer.slice(payload.byteOffset,payload.byteOffset+payload.byteLength),etag:'"v1"'};
+  }};
+  const online=RangeSource.createIndexedDBRangeSource({indexedDB,dbName:name,archiveKey,onlineSource});
+  await online.getBytes(0,16);
+  await online.close();
+
+  const offline=RangeSource.createIndexedDBRangeSource({indexedDB,dbName:name,archiveKey});
+  await assert.rejects(
+    offline.getBytes(0,16,undefined,'"v2"'),
+    error=>error.code==="OFFLINE_RANGE_MISS"
+  );
+  await offline.close();
+});
