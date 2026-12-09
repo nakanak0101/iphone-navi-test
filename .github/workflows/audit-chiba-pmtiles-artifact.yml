@@ -305,7 +305,6 @@ jobs:
         run: |
           set -euo pipefail
           node --check experiments/offline-cache/maplibre-pmtiles-webkit-browser-smoke.cjs
-          node --check experiments/offline-cache/maplibre-pmtiles-webkit-smoke.html >/dev/null 2>&1 || true
           node experiments/offline-cache/maplibre-pmtiles-webkit-browser-smoke.cjs \
             "$RUNNER_TEMP/chiba-artifact" \
             "$RUNNER_TEMP/chiba-artifact/data/regions/chiba/chiba.pmtiles" \
