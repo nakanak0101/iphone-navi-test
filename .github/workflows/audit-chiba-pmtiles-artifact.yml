@@ -348,6 +348,25 @@ jobs:
               print("\\n".join(f"{i+1}: {line}" for i,line in enumerate(lines[:500])))
           PY
 
+      - name: Inspect exact vendored PMTiles protocol API
+        shell: bash
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,re
+          from pathlib import Path
+          path=Path(os.environ["RUNNER_TEMP"])/"chiba-artifact"/"vendor"/"pmtiles.js"
+          lines=path.read_text(encoding="utf-8").splitlines()
+          patterns=re.compile(r"class Protocol|class PMTiles|add\(|tile\s*\(|getBytes\s*\(|getHeader\s*\(|getZxy\s*\(|getMetadata\s*\(")
+          for i,line in enumerate(lines,1):
+              if patterns.search(line):
+                  lo=max(1,i-2); hi=min(len(lines),i+6)
+                  print(f"--- {lo}-{hi} ---")
+                  for n in range(lo,hi+1): print(f"{n}: {lines[n-1][:260]}")
+          PY
+
       - name: Inventory PMTiles-related files in the artifact
         shell: bash
         env:
