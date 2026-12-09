@@ -28,7 +28,6 @@
     const archiveKey="sha256:"+archiveSha;
     const dbName="chiba-maplibre-offline-"+archiveSha.slice(0,16);
     const z=Number(query.get("z")),x=Number(query.get("x")),y=Number(query.get("y"));
-    const errors=[];
     let map=null,source=null;
     function finish(value){
       output.textContent=JSON.stringify(value,null,2);
@@ -71,11 +70,8 @@
       const n=Math.PI-2*Math.PI*y/scale;
       const lat=Math.atan(Math.sinh(n))*180/Math.PI;
       const center=[lon,lat];
-      const assets=new URL("/assets/protomaps/",location.origin).toString();
       const style={
         version:8,
-        glyphs:assets+"fonts/{fontstack}/{range}.pbf",
-        sprite:assets+"sprites/current/dark",
         glyphs:new URL("/assets/protomaps/fonts/{fontstack}/{range}.pbf",location.origin).href,
         sprite:new URL("/assets/protomaps/sprites/current/dark",location.origin).href,
         sources:{
@@ -87,7 +83,7 @@
       const tile=await archive.getZxy(z,x,y);
       if(!tile?.data)throw new Error("Selected Chiba tile is not present in archive");
       map=new window.maplibregl.Map({
-        container:"map",style,center,zoom:z-1,pitch:0,bearing:0,
+        container:"map",style,center,zoom:z,pitch:0,bearing:0,
         attributionControl:true,fadeDuration:0
       });
       const mapErrors=[];
@@ -114,7 +110,7 @@
       if(mode==="offline"&&(stats.onlineMisses!==0||stats.idbHits<=0))throw new Error("MapLibre offline render missed IndexedDB ranges");
       finish({
         status:"PASS",mode,renderer:"MapLibre GL JS + vendored PMTiles Protocol + Protomaps Basemaps",maplibreVersion:window.maplibregl.version||null,
-        pmtilesVersion:header.specVersion,center,zoom:z-1,selectedTile:{z,x,y,bytes:tile.data.byteLength},
+        pmtilesVersion:header.specVersion,center,zoom:z,selectedTile:{z,x,y,bytes:tile.data.byteLength},
         mapLoaded:true,renderedFeatureCount:renderedFeatures.length,styleLayerCount:style.layers.length,metadataKeys:Object.keys(metadata||{}),
         onlineRangeBytes:stats.bytesFromOnline,offlineRangeBytes:stats.bytesFromIDB,
         indexedDBHits:stats.idbHits,onlineMisses:stats.onlineMisses,
