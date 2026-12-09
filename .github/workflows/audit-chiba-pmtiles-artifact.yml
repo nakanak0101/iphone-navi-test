@@ -458,6 +458,26 @@ jobs:
           console.log(JSON.stringify(report,null,2));
           NODE
 
+      - name: Dump vendored PMTiles Protocol runtime method bodies for source routing diagnosis
+        shell: bash
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          node - "$RUNNER_TEMP/chiba-artifact/vendor/pmtiles.js" <<'NODE'
+          const fs=require("node:fs"),vm=require("node:vm");
+          const moduleObject={exports:{}};
+          const sandbox={module:moduleObject,exports:moduleObject.exports,console,setTimeout,clearTimeout,URL,URLSearchParams,
+            TextEncoder,TextDecoder,Uint8Array,ArrayBuffer,DataView,Map,Set,Promise,Blob,File,Response,Request,Headers,
+            AbortController,AbortSignal,DOMException,fetch,performance,crypto:globalThis.crypto};
+          sandbox.window=sandbox;sandbox.self=sandbox;vm.createContext(sandbox);
+          vm.runInContext(fs.readFileSync(process.argv[2],"utf8"),sandbox,{timeout:10000});
+          const p=sandbox.pmtiles;const protocol=new p.Protocol();
+          for(const [name,fn] of [["Protocol.add",protocol.add],["Protocol.get",protocol.get],["Protocol.tile",protocol.tile],["PMTiles.getKey",p.PMTiles.prototype.getKey],["PMTiles.getZxy",p.PMTiles.prototype.getZxy]]){
+            if(typeof fn==="function") console.log("\\n===== "+name+" =====\\n"+fn.toString().slice(0,7000));
+          }
+          NODE
+
       - name: Inventory PMTiles-related files in the artifact
         shell: bash
         env:
