@@ -276,6 +276,28 @@ jobs:
           set -euo pipefail
           node experiments/offline-cache/pmtiles-webkit-browser-smoke.cjs "$RUNNER_TEMP/chiba-artifact/vendor/pmtiles.js" "$RUNNER_TEMP/chiba-artifact/data/regions/chiba/chiba.pmtiles" experiments/offline-cache/pmtiles-webkit-smoke.html
 
+      - name: Inventory vendor libraries and map rendering assets in the artifact
+        shell: bash
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])/"chiba-artifact"
+          vendor=root/"vendor"
+          files=[]
+          if vendor.exists():
+              for path in sorted(vendor.rglob("*")):
+                  if path.is_file():
+                      name=path.name.lower()
+                      files.append({"path":str(path.relative_to(root)),"bytes":path.stat().st_size,
+                                    "render_candidate":any(token in name for token in ("maplibre","mapbox","leaflet","ol.")),
+                                    "pmtiles_candidate":"pmtiles" in name})
+          print(json.dumps({"vendor_exists":vendor.exists(),"vendor_files":files},ensure_ascii=False,indent=2))
+          PY
+
       - name: Inventory PMTiles-related files in the artifact
         shell: bash
         env:
