@@ -279,6 +279,58 @@ jobs:
           set -euo pipefail
           node experiments/offline-cache/pmtiles-webkit-browser-smoke.cjs "$RUNNER_TEMP/chiba-artifact/vendor/pmtiles.js" "$RUNNER_TEMP/chiba-artifact/data/regions/chiba/chiba.pmtiles" experiments/offline-cache/pmtiles-webkit-smoke.html
 
+      - name: Verify local Protomaps fonts and sprite assets
+        shell: bash
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          ASSETS="$RUNNER_TEMP/chiba-artifact/assets/protomaps"
+          test -d "$ASSETS/fonts"
+          test -s "$ASSETS/sprites/current/dark.json"
+          test -s "$ASSETS/sprites/current/dark.png"
+          python - "$ASSETS" <<'PY'
+          import sys
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          files=[str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()]
+          print({"protomaps_asset_files":len(files),"font_files":sum("/fonts/" in "/"+p for p in files),
+                 "sprite_files":[p for p in files if p.startswith("sprites/current/dark")]})
+          PY
+
+      - name: Render real Chiba PMTiles through MapLibre and replay offline in WebKit
+        shell: bash
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          node experiments/offline-cache/maplibre-pmtiles-webkit-browser-smoke.cjs \
+            "$RUNNER_TEMP/chiba-artifact" \
+            "$RUNNER_TEMP/chiba-artifact/data/regions/chiba/chiba.pmtiles" \
+            "experiments/offline-cache/maplibre-pmtiles-webkit-smoke.html" \
+            "$RUNNER_TEMP/pmtiles-smoke-report.json"
+
+      - name: Locate actual app MapLibre initialization call sites
+        shell: bash
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import re, os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])/"chiba-artifact"
+          pattern=re.compile(r"NaviMapLibre\\.(?:init|available)|NaviDataManager\\.(?:readActive|getStatus|download)")
+          found=[]
+          for path in root.rglob("*"):
+              if not path.is_file() or path.suffix.lower() not in {".js",".html"}: continue
+              try: lines=path.read_text(encoding="utf-8").splitlines()
+              except (UnicodeDecodeError,OSError): continue
+              matches=[{"line":i+1,"text":line.strip()[:240]} for i,line in enumerate(lines) if pattern.search(line)]
+              if matches: found.append({"path":str(path.relative_to(root)),"matches":matches[:80]})
+          print({"app_maplibre_call_sites":found,"call_site_count":sum(len(x["matches"]) for x in found)})
+          PY
+
       - name: Inventory vendor libraries and map rendering assets in the artifact
         shell: bash
         env:
