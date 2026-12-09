@@ -348,24 +348,42 @@ jobs:
               print("\\n".join(f"{i+1}: {line}" for i,line in enumerate(lines[:500])))
           PY
 
-      - name: Inspect exact vendored PMTiles protocol API
+      - name: Inspect vendored PMTiles exports and protocol method signatures
         shell: bash
         env:
           RUNNER_TEMP: ${{ runner.temp }}
         run: |
           set -euo pipefail
-          python - <<'PY'
-          import os,re
-          from pathlib import Path
-          path=Path(os.environ["RUNNER_TEMP"])/"chiba-artifact"/"vendor"/"pmtiles.js"
-          lines=path.read_text(encoding="utf-8").splitlines()
-          patterns=re.compile(r"class Protocol|class PMTiles|add\(|tile\s*\(|getBytes\s*\(|getHeader\s*\(|getZxy\s*\(|getMetadata\s*\(")
-          for i,line in enumerate(lines,1):
-              if patterns.search(line):
-                  lo=max(1,i-2); hi=min(len(lines),i+6)
-                  print(f"--- {lo}-{hi} ---")
-                  for n in range(lo,hi+1): print(f"{n}: {lines[n-1][:260]}")
-          PY
+          node - "$RUNNER_TEMP/chiba-artifact/vendor/pmtiles.js" <<'NODE'
+          const fs = require("node:fs");
+          const vm = require("node:vm");
+          const file = process.argv[2];
+          const moduleObject = { exports: {} };
+          const sandbox = { module: moduleObject, exports: moduleObject.exports, console, setTimeout, clearTimeout,
+            URL, URLSearchParams, TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, DataView, Map, Set, Promise,
+            Blob, File, Response, Request, Headers, AbortController, AbortSignal, DOMException,
+            fetch, performance, crypto: globalThis.crypto };
+          sandbox.window = sandbox; sandbox.self = sandbox;
+          vm.createContext(sandbox);
+          vm.runInContext(fs.readFileSync(file,"utf8"),sandbox,{filename:file,timeout:10000});
+          const globals = Object.keys(sandbox).filter(k => /pm.?tiles/i.test(k));
+          const exported = moduleObject.exports;
+          const candidates = [exported, sandbox.pmtiles, sandbox.PMTiles, sandbox.default];
+          const lib = candidates.find(v => v && (typeof v.PMTiles==="function" || typeof v.Protocol==="function" || typeof v.default?.PMTiles==="function"));
+          function methodInfo(value) {
+            if (!value) return null;
+            return { keys:Object.keys(value), prototypes:Object.getOwnPropertyNames(Object.getPrototypeOf(value)||{}),
+              methods:Object.getOwnPropertyNames(Object.getPrototypeOf(value)||{}).filter(k=>typeof value[k]==="function") };
+          }
+          const PMTiles = lib?.PMTiles || lib?.default?.PMTiles;
+          const Protocol = lib?.Protocol;
+          const report = {globals,exportKeys:Object.keys(exported||{}),libKeys:Object.keys(lib||{}),
+            pmtilesClass:typeof PMTiles,protocolClass:typeof Protocol,
+            pmtilesPrototype:PMTiles?Object.getOwnPropertyNames(PMTiles.prototype):[],
+            protocolPrototype:Protocol?Object.getOwnPropertyNames(Protocol.prototype):[]};
+          try { if(PMTiles && Protocol) { const protocol=new Protocol(); report.protocolInstance=methodInfo(protocol); report.protocolTileType=typeof protocol.tile; } } catch(error) { report.protocolConstructError=String(error); }
+          console.log(JSON.stringify(report,null,2));
+          NODE
 
       - name: Inventory PMTiles-related files in the artifact
         shell: bash
