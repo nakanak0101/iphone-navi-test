@@ -27,7 +27,7 @@ testFn("HTTP range reader validates only requested byte spans",async()=>{
   for(let i=0;i<payload.length;i++)payload[i]=i&255;
   const fetched=[];
   const fetch=async(_url,{headers})=>{
-    const m=/^bytes=(\\d+)-(\\d+)$/.exec(headers.Range);
+    const m=/^bytes=(\d+)-(\d+)$/.exec(headers.Range);
     const start=Number(m[1]),end=Number(m[2]);fetched.push([start,end]);
     const body=payload.slice(start,end+1);
     return {status:206,headers:{"content-range":`bytes ${start}-${end}/${ARCHIVE_SIZE}`,etag,"content-encoding":"identity"},
