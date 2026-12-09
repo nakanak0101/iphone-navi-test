@@ -76,7 +76,7 @@ async function main() {
           res.writeHead(503,{"Cache-Control":"no-store"}).end("Offline render must not access archive network ranges");
           return;
         }
-        const match = /^bytes=(\\d+)-(\\d+)$/.exec(req.headers.range || "");
+        const match = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range || "");
         if (!match) { res.writeHead(400).end("A single HTTP byte Range is required"); return; }
         const start=Number(match[1]), end=Number(match[2]);
         if (!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end<start||end>=archiveStat.size) {
