@@ -10,6 +10,7 @@ on:
       expected_sha256:
         description: Expected SHA-256 of chiba.pmtiles (from integrity audit)
         required: true
+        default: "PUT_AUDITED_PMtiles_SHA256_HERE"
 
 permissions:
   actions: read
@@ -38,11 +39,23 @@ jobs:
         shell: bash
         env:
           EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+          RUNNER_TEMP: ${{ runner.temp }}
         run: |
           set -euo pipefail
           ROOT="$RUNNER_TEMP/chiba-artifact"
           PMTILES="$ROOT/data/regions/chiba/chiba.pmtiles"
           test -s "$PMTILES"
+          test "$EXPECTED_SHA256" != "PUT_AUDITED_PMtiles_SHA256_HERE"
+          AUDIT="$ROOT/data/regions/chiba/integrity-audit.json"
+          test -s "$AUDIT"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          audit=json.loads(Path(os.environ["RUNNER_TEMP"],"chiba-artifact/data/regions/chiba/integrity-audit.json").read_text())
+          row=next((x for x in audit.get("files",[]) if x.get("name")=="chiba.pmtiles"),None)
+          if not row or row.get("sha256") != os.environ["EXPECTED_SHA256"]:
+              raise SystemExit("Expected PMTiles SHA-256 does not match the downloaded artifact audit")
+          PY
           ACTUAL="$(sha256sum "$PMTILES" | awk '{print $1}')"
           test "$ACTUAL" = "$EXPECTED_SHA256"
           go version
