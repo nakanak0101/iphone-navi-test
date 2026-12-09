@@ -212,7 +212,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python tests/test_offline_map_runtime_contracts.py
+          MAP_APP="$RUNNER_TEMP/chiba-map-runtime"
+          mkdir -p "$MAP_APP"
+          unzip -q "$RUNNER_TEMP/chiba-offline-package.zip" -d "$MAP_APP"
+          python tests/test_offline_map_runtime_contracts.py --app-dir "$MAP_APP"
 
       - name: Run Python, syntax and static checks
         shell: bash
