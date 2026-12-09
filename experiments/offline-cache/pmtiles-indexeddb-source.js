@@ -86,7 +86,7 @@
       if(cached){
         const data=asArrayBuffer(cached.data);
         if(data.byteLength===length&&cached.archiveKey===archiveKey&&
-           (etag==null||cached.etag==null||cached.etag===etag)){
+           (etag==null?true:(cached.etag!=null&&cached.etag===etag))){
           counters.idbHits++;
           counters.bytesFromIDB+=data.byteLength;
           return {data,etag:cached.etag||undefined,expires:cached.expires,cacheControl:cached.cacheControl};
