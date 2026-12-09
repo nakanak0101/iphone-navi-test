@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Chiba MapLibre PMTiles offline render smoke</title>
+  <link rel="stylesheet" href="/vendor/maplibre-gl.css">
+  <style>
+    html,body,#map{margin:0;width:100%;height:100%;overflow:hidden}
+    #result{position:absolute;z-index:10;left:8px;top:8px;max-width:90vw;
+      background:#fff;color:#111;padding:8px;font:12px/1.45 monospace;white-space:pre-wrap}
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <pre id="result">RUNNING</pre>
+  <script src="/vendor/maplibre-gl.js"></script>
+  <script src="/vendor/pmtiles.js"></script>
+  <script src="/vendor/basemaps.js"></script>
+  <script src="/experiments/offline-cache/pmtiles-indexeddb-source.js"></script>
+  <script>
+  (async function(){
+    const output=document.getElementById("result");
+    const query=new URLSearchParams(location.search);
+    const mode=query.get("mode");
+    const archiveSha=query.get("archiveSha");
+    const archiveSize=Number(query.get("archiveSize"));
+    const archiveKey="sha256:"+archiveSha;
+    const dbName="chiba-maplibre-offline-"+archiveSha.slice(0,16);
+    const z=Number(query.get("z")),x=Number(query.get("x")),y=Number(query.get("y"));
+    const errors=[];
+    let map=null,source=null;
+    function finish(value){
+      output.textContent=JSON.stringify(value,null,2);
+      window.mapSmokeResult=value;
+    }
+    try{
+      if(!window.maplibregl?.Map)throw new Error("Vendored MapLibre GL JS unavailable");
+      if(!window.pmtiles?.PMTiles||!window.pmtiles?.Protocol)throw new Error("Vendored PMTiles Protocol unavailable");
+      if(!window.basemaps?.layers||!window.basemaps?.namedFlavor)throw new Error("Protomaps basemaps unavailable");
+      const onlineSource=mode==="online"?{
+        getKey:()=>"chiba-artifact:"+archiveSha,
+        async getBytes(offset,length,signal,etag){
+          const response=await fetch("/chiba.pmtiles",{
+            headers:{Range:"bytes="+offset+"-"+(offset+length-1)},
+            cache:"no-store",signal
+          });
+          if(response.status!==206)throw new Error("Expected HTTP 206; got "+response.status);
+          const contentRange=response.headers.get("content-range")||"";
+          const expected="bytes "+offset+"-"+(offset+length-1)+"/"+archiveSize;
+          if(contentRange!==expected)throw new Error("Incorrect Content-Range "+contentRange);
+          const responseEtag=response.headers.get("etag");
+          if(!responseEtag||(etag&&etag!==responseEtag))throw new Error("Missing or changed ETag");
+          const bytes=await response.arrayBuffer();
+          if(bytes.byteLength!==length)throw new Error("PMTiles range length mismatch");
+          return {data:bytes,etag:responseEtag};
+        }
+      }:null;
+      source=window.NaviPMTilesIndexedDBSource.createIndexedDBRangeSource({
+        indexedDB,dbName,archiveKey,onlineSource
+      });
+      const archive=new window.pmtiles.PMTiles(source);
+      const header=await archive.getHeader();
+      const metadata=await archive.getMetadata();
+      if(header.specVersion!==3)throw new Error("Expected PMTiles spec v3");
+      const protocol=new window.pmtiles.Protocol();
+      protocol.add(archive);
+      window.maplibregl.addProtocol("pmtiles",protocol.tile);
+      let center=[140.3107247,35.5017401];
+      const style={
+        version:8,
+        glyphs:new URL("/assets/protomaps/fonts/{fontstack}/{range}.pbf",location.origin).href,
+        sprite:new URL("/assets/protomaps/sprites/current/dark",location.origin).href,
+        sources:{
+          offline:{type:"vector",url:"pmtiles://chiba.pmtiles",
+            attribution:"© OpenStreetMap contributors · Protomaps"}
+        },
+        layers:window.basemaps.layers("offline",window.basemaps.namedFlavor("dark"),{lang:"ja"})
+      };
+      const tile=await archive.getZxy(z,x,y);
+      if(!tile?.data)throw new Error("Selected Chiba tile is not present in archive");
+      map=new window.maplibregl.Map({
+        container:"map",style,center,zoom:z-1,pitch:0,bearing:0,
+        attributionControl:true,fadeDuration:0
+      });
+      const mapErrors=[];
+      map.on("error",event=>{
+        const message=String(event?.error?.message||event?.error||"MapLibre error");
+        mapErrors.push(message);
+      });
+      await new Promise((resolve,reject)=>{
+        const timeout=setTimeout(()=>reject(new Error("MapLibre load timeout")),90000);
+        map.once("load",()=>{clearTimeout(timeout);resolve();});
+        map.once("error",event=>{
+          if(event?.error){clearTimeout(timeout);reject(event.error);}
+        });
+      });
+      const stats=source.stats();
+      if(mode==="online"&&stats.bytesFromOnline<=0)throw new Error("MapLibre did not cause online PMTiles range reads");
+      if(mode==="offline"&&(stats.onlineMisses!==0||stats.idbHits<=0))throw new Error("MapLibre offline render missed IndexedDB ranges");
+      finish({
+        status:"PASS",mode,renderer:"MapLibre GL JS + vendored PMTiles Protocol + Protomaps Basemaps",
+        pmtilesVersion:header.specVersion,center,zoom:z-1,selectedTile:{z,x,y,bytes:tile.data.byteLength},
+        mapLoaded:true,styleLayerCount:style.layers.length,metadataKeys:Object.keys(metadata||{}),
+        onlineRangeBytes:stats.bytesFromOnline,offlineRangeBytes:stats.bytesFromIDB,
+        indexedDBHits:stats.idbHits,onlineMisses:stats.onlineMisses,
+        mapErrors
+      });
+    }catch(error){
+      finish({status:"FAIL",mode,error:String(error?.stack||error)});
+    }finally{
+      window.mapSmokeCleanup=async()=>{if(map)map.remove();if(source)await source.close();};
+    }
+  })();
+  </script>
+</body>
+</html>
