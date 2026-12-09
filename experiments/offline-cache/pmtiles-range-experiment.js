@@ -30,7 +30,7 @@
     const version=bytes[7];
     if(version!==3)throw new Error("Unsupported PMTiles version");
     const header={
-      version,
+      version,archiveSize,
       rootDirectoryOffset:readU64(v,8),
       rootDirectoryLength:readU64(v,16),
       jsonMetadataOffset:readU64(v,24),
@@ -62,6 +62,15 @@
     if(header.minZoom>header.maxZoom||header.maxZoom>30)throw new Error("Invalid PMTiles zoom range");
     if(header.minLonE7>header.maxLonE7||header.minLatE7>header.maxLatE7)throw new Error("Invalid PMTiles bounds");
     return Object.freeze(header);
+  }
+  function resolveDirectoryEntry(entry,header){
+    if(!entry||!header)throw new TypeError("Directory entry and header are required");
+    if(entry.runLength===0){
+      const offset=header.leafDirectoryOffset+entry.offset;
+      return Object.freeze({kind:"leaf",range:safeRange(offset,entry.length,header.archiveSize)});
+    }
+    const offset=header.tileDataOffset+entry.offset;
+    return Object.freeze({kind:"tile",range:safeRange(offset,entry.length,header.archiveSize)});
   }
   function readVarint(bytes,state){
     let value=0n,shift=0n;
@@ -131,5 +140,5 @@
     }
     return Object.freeze({read});
   }
-  return Object.freeze({HEADER_BYTES,parseHeader,parseDirectory,classifyRangeResponse,createRangeReader,safeRange});
+  return Object.freeze({HEADER_BYTES,parseHeader,parseDirectory,resolveDirectoryEntry,classifyRangeResponse,createRangeReader,safeRange});
 });
