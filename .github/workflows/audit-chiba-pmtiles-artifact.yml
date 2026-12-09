@@ -252,7 +252,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npm install --no-save --no-package-lock fake-indexeddb@6.2.9
+          npm install --no-save --no-package-lock fake-indexeddb@6.2.9 playwright@1.65.2
 
       - name: Resolve an actual Chiba Z/X/Y tile and verify offline IndexedDB replay
         shell: bash
@@ -261,6 +261,20 @@ jobs:
         run: |
           set -euo pipefail
           node experiments/offline-cache/pmtiles-artifact-reader-smoke.cjs "$RUNNER_TEMP/chiba-artifact/vendor/pmtiles.js" "$RUNNER_TEMP/chiba-artifact/data/regions/chiba/chiba.pmtiles"
+
+      - name: Install pinned Playwright WebKit runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx playwright install --with-deps webkit
+
+      - name: Verify native WebKit IndexedDB persistence across page reload and offline tile replay
+        shell: bash
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          node experiments/offline-cache/pmtiles-webkit-browser-smoke.cjs "$RUNNER_TEMP/chiba-artifact/vendor/pmtiles.js" "$RUNNER_TEMP/chiba-artifact/data/regions/chiba/chiba.pmtiles" experiments/offline-cache/pmtiles-webkit-smoke.html
 
       - name: Inventory PMTiles-related files in the artifact
         shell: bash
