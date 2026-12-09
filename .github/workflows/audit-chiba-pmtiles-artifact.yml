@@ -79,7 +79,14 @@ jobs:
                       if not chunk:
                           break
                       out.write(chunk)
-              actual = hashlib.sha256(archive.read_bytes()).hexdigest()
+              hasher = hashlib.sha256()
+              with archive.open("rb") as source:
+                  while True:
+                      chunk = source.read(4 * 1024 * 1024)
+                      if not chunk:
+                          break
+                      hasher.update(chunk)
+              actual = hasher.hexdigest()
               if actual != expected:
                   raise SystemExit(f"{name} ZIP digest mismatch: {actual} != {expected}")
               target = temp / folder
@@ -108,12 +115,12 @@ jobs:
           if len(audit_files) != 1:
               raise SystemExit(f"Expected one integrity-audit.json, found {len(audit_files)}")
           audit = json.loads(audit_files[0].read_text())
+          if not isinstance(audit, dict):
+              raise SystemExit("Integrity audit JSON must be an object")
           if audit.get("region") != "chiba":
               raise SystemExit("Independent integrity audit region is not chiba")
           if not isinstance(audit.get("version"), str) or not audit["version"]:
               raise SystemExit("Independent integrity audit has no version")
-          if not isinstance(audit, dict):
-              raise SystemExit("Integrity audit JSON must be an object")
 
           def rows_from(obj):
               for key in ("files", "artifacts", "payloads"):
