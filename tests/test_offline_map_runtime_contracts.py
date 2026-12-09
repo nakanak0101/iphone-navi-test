@@ -78,13 +78,18 @@ class OfflineMapRuntimeContractTests(unittest.TestCase):
     def test_chiba_region_payload_is_present(self) -> None:
         self.assertTrue((APP_DIR / "data/regions/chiba/chiba.pmtiles").is_file())
         self.assertTrue((APP_DIR / "data/regions/chiba/chiba-routing.json.gz").is_file())
+        self.assertTrue((INTEGRATION_DIR / "iphone_navi_v1_6.zip").is_file())
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app-dir", type=Path, default=ROOT)
+    parser.add_argument("--integration-dir", type=Path, default=ROOT)
     args, unittest_args = parser.parse_known_args()
     if not args.app_dir.is_dir():
         parser.error(f"app directory does not exist: {args.app_dir}")
+    if not args.integration_dir.is_dir():
+        parser.error(f"integration source directory does not exist: {args.integration_dir}")
     APP_DIR = args.app_dir.resolve()
+    INTEGRATION_DIR = args.integration_dir.resolve()
     unittest.main(argv=[__file__, *unittest_args], verbosity=2)
