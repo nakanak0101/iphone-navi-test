@@ -36,10 +36,7 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run offline cache recovery contract tests
+      - name: Run offline cache recovery and Safari package profile tests
         run: node --test tests/offline-cache/*.test.js
-
-      - name: Run iPhone Safari-oriented package memory and storage tests
-        run: node --test tests/offline-cache/safari-package-profile.test.js
       - name: Run catalog PMTiles SHA-256 patcher regression
         run: python tests/test_catalog_integrity_patcher.py tools/apply_catalog_integrity_patch.py
