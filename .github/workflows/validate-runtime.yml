@@ -210,21 +210,30 @@ jobs:
 
       - name: Verify offline MapLibre and PMTiles runtime contracts
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           MAP_APP="$RUNNER_TEMP/chiba-map-runtime"
+          RUNS_JSON="$RUNNER_TEMP/chiba-map-runs.json"
           ARTIFACT_JSON="$RUNNER_TEMP/chiba-map-artifacts.json"
           mkdir -p "$MAP_APP"
           curl --fail --silent --show-error --location \
-            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/47813640581/artifacts" \
-            -o "$ARTIFACT_JSON"
-          ARTIFACT_ID="$(python -c 'import json,sys; d=json.load(open(sys.argv[1])); xs=[x for x in d["artifacts"] if x["name"]=="iphone-navi-chiba-offline-package" and not x["expired"]]; assert len(xs)==1, f"expected one current offline package artifact, found {len(xs)}"; print(xs[0]["id"])' "$ARTIFACT_JSON")"
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=900c0276d174dde10689cdde43467421659fab39&event=push&per_page=100" \
+            -o "$RUNS_JSON"
+          RUN_ID="$(python -c 'import json,sys; d=json.load(open(sys.argv[1])); xs=[x for x in d["workflow_runs"] if x["name"]=="V1.6.2 Chiba offline build and validation" and x["conclusion"]=="success" and any(p.get("number")==2 for p in x.get("pull_requests",[]))]; assert xs, "no successful Chiba build exists for PR #2 head"; xs.sort(key=lambda x:x["run_started_at"],reverse=True); print(xs[0]["id"])' "$RUNS_JSON")"
           curl --fail --silent --show-error --location \
-            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}/zip" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/$RUN_ID/artifacts" \
+            -o "$ARTIFACT_JSON"
+          ARTIFACT_ID="$(python -c 'import json,sys; d=json.load(open(sys.argv[1])); xs=[x for x in d["artifacts"] if x["name"]=="iphone-navi-chiba-offline-package" and not x["expired"]]; assert len(xs)==1, f"expected one offline package artifact, found {len(xs)}"; print(xs[0]["id"])' "$ARTIFACT_JSON")"
+          curl --fail --silent --show-error --location \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/$ARTIFACT_ID/zip" \
             -o "$RUNNER_TEMP/chiba-offline-package.zip"
           unzip -tq "$RUNNER_TEMP/chiba-offline-package.zip"
           unzip -q "$RUNNER_TEMP/chiba-offline-package.zip" -d "$MAP_APP"
