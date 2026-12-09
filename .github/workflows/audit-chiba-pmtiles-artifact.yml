@@ -22,6 +22,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install pinned PMTiles JS package for range verification
+        run: npm install --no-save --ignore-scripts pmtiles@4.3.0
+
       - name: Download artifacts and verify GitHub ZIP digests
         id: artifacts
         shell: bash
@@ -181,28 +184,49 @@ jobs:
           print(json.dumps({"pmtiles_structure_verified":True,"header":h,"metadata_keys":sorted(m)},indent=2))
           PY
 
-      - name: Inspect vendored PMTiles browser runtime
+      - name: Verify official PMTiles reader against real Chiba z/x/y tiles
         shell: bash
         env:
           RUNNER_TEMP: ${{ runner.temp }}
         run: |
           set -euo pipefail
-          python - <<'PY'
-          import json, os
-          from pathlib import Path
-          root=Path(os.environ["RUNNER_TEMP"])/"chiba-artifact"
-          matches=[]
-          for path in root.rglob("*"):
-              if not path.is_file() or path.suffix.lower() not in {".js",".mjs",".json",".html"}:
-                  continue
-              try:
-                  source=path.read_text(encoding="utf-8")
-              except (UnicodeDecodeError,OSError):
-                  continue
-              if "pmtiles" in path.name.lower() or ("FileSource" in source and "getBytes" in source):
-                  matches.append({"path":str(path.relative_to(root)),"bytes":path.stat().st_size,
-                                  "hasSourceGetBytes":"getBytes" in source,"hasFileSource":"FileSource" in source})
-          if not matches:
-              raise SystemExit("Could not identify vendored PMTiles JS runtime; do not substitute another dependency")
-          print(json.dumps(matches,ensure_ascii=False,indent=2))
-          PY
+          PMTILES="$RUNNER_TEMP/chiba-artifact/data/regions/chiba/chiba.pmtiles"
+          node --input-type=module - "$PMTILES" <<'JS'
+          import fs from "node:fs/promises";
+          import { PMTiles, FileSource } from "pmtiles";
+          import assert from "node:assert/strict";
+
+          const path = process.argv[2];
+          const file = new FileSource(await fs.open(path, "r").then(async handle => {
+            const stat = await handle.stat();
+            const bytes = new Uint8Array(stat.size);
+            let offset = 0;
+            while (offset < bytes.length) {
+              const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+              if (!bytesRead) break;
+              offset += bytesRead;
+            }
+            await handle.close();
+            return new Blob([bytes], { type: "application/vnd.pmtiles" });
+          }));
+          const pm = new PMTiles(file);
+          const header = await pm.getHeader();
+          const metadata = await pm.getMetadata();
+          assert.equal(header.specVersion, 3, "Expected PMTiles v3");
+          const stats = { archiveBytes: (await fs.stat(path)).size, header, metadata };
+          // Chiba region center and a small nearby fixed tile set. PMTiles handles
+          // z/x/y resolution; null is allowed where the chosen tile has no coverage.
+          const samples = [
+            { z: 12, x: 3630, y: 1615 },
+            { z: 12, x: 3631, y: 1615 },
+            { z: 12, x: 3630, y: 1616 },
+            { z: 12, x: 3631, y: 1616 }
+          ];
+          const results = [];
+          for (const tile of samples) {
+            const data = await pm.getZxy(tile.z, tile.x, tile.y);
+            results.push({ ...tile, found: !!data, bytes: data?.data?.byteLength ?? 0 });
+          }
+          console.log(JSON.stringify({ pmtilesOfficialReader: "pmtiles@4.3.0", ...stats, samples: results }, null, 2));
+          assert.ok(results.some(r => r.found), "No sampled z/x/y tile resolved; inspect Chiba tile coverage before proceeding");
+          JS
