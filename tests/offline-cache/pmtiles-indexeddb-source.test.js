@@ -81,3 +81,27 @@ testFn("cached range with a requested ETag requires an exact stored ETag match",
   );
   await offline.close();
 });
+
+testFn("PMTiles protocol key is the MapLibre URL key while ranges remain isolated by archive identity",async()=>{
+  const indexedDB=new IDBFactory(),name=dbName();
+  const archiveKey="sha256:"+"a".repeat(64);
+  const onlineSource={async getBytes(offset,length){
+    const payload=bytes(offset,length);
+    return {data:payload.buffer.slice(payload.byteOffset,payload.byteOffset+payload.byteLength),etag:'"archive-v1"'};
+  }};
+  const source=RangeSource.createIndexedDBRangeSource({
+    indexedDB,dbName:name,archiveKey,protocolKey:"chiba.pmtiles",onlineSource
+  });
+  assert.equal(source.getKey(),"chiba.pmtiles");
+  const first=await source.getBytes(0,12);
+  await source.close();
+
+  const offline=RangeSource.createIndexedDBRangeSource({
+    indexedDB,dbName:name,archiveKey,protocolKey:"chiba.pmtiles"
+  });
+  assert.equal(offline.getKey(),"chiba.pmtiles");
+  const second=await offline.getBytes(0,12);
+  assert.deepEqual([...new Uint8Array(second.data)],[...new Uint8Array(first.data)]);
+  assert.equal(offline.stats().idbHits,1);
+  await offline.close();
+});
