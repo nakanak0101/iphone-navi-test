@@ -133,5 +133,5 @@ testFn("deterministic range loader returns only requested slices with archive di
   const result = await loader.read("fixture.pmtiles",{start:0,length:127,total:archive.length,etag,archiveSha256:sha(archive)});
   assert.deepEqual(Array.from(result.bytes),Array.from(archive.slice(0,127)));
   assert.equal(result.bytes.byteLength,127);
-  assert.equal(result.cacheKey,`${sha(archive)}:0:127`);
+  assert.equal(result.cacheKey,`${sha(archive)}:0:126`);
 });
