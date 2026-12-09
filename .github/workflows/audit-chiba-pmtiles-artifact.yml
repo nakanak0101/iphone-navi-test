@@ -298,6 +298,31 @@ jobs:
           print(json.dumps({"vendor_exists":vendor.exists(),"vendor_files":files},ensure_ascii=False,indent=2))
           PY
 
+      - name: Inspect existing MapLibre and PMTiles integration points
+        shell: bash
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])/"chiba-artifact"
+          patterns=re.compile(r"addProtocol|pmtiles://|new maplibregl\\.Map|new maplibre\\.Map|new pmtiles\\.PMTiles|protocol\\s*:",re.I)
+          results=[]
+          for path in root.rglob("*"):
+              if not path.is_file() or path.suffix.lower() not in {".js",".mjs",".html"}:
+                  continue
+              try: text=path.read_text(encoding="utf-8")
+              except (UnicodeDecodeError,OSError): continue
+              matches=[]
+              for n,line in enumerate(text.splitlines(),1):
+                  if patterns.search(line): matches.append({"line":n,"text":line.strip()[:240]})
+              if matches: results.append({"path":str(path.relative_to(root)),"matches":matches[:100]})
+          preferred=[item for item in results if "data-manager-pmtiles.test.js" in item["path"] or "map.js" in item["path"] or "main.js" in item["path"]]
+          print(json.dumps({"preferred":preferred,"all_matches":results[:100]},ensure_ascii=False,indent=2))
+          PY
+
       - name: Inventory PMTiles-related files in the artifact
         shell: bash
         env:
