@@ -65,3 +65,11 @@ Existing `tests/graph-memory-benchmark.js` measures synthetic graph conversion a
 - The existing Blob helper still retains all chunks and assembles a full-file buffer for Web Crypto; no streaming digest or IndexedDB Blob persistence is implemented by that helper.
 - PMTiles rebuild run #48251351295 failed before the build step could finish because GitHub Actions could not connect to download.geofabrik.de. PMTiles validation and artifact audit steps were skipped; this is not a PMTiles parser failure.
 - iPhone Safari device measurements remain outstanding.
+
+## 5. Prefer the official PMTiles JavaScript reader
+
+The PMTiles JS package already defines a Source interface with `getBytes(offset, length, signal, etag)`, a browser `FileSource` that uses `File.slice()` and `Blob.arrayBuffer()`, and a `FetchSource` that uses HTTP range requests. The official reader parses the PMTiles header and directories and resolves individual z/x/y tile requests. Do not duplicate this format implementation in the app.
+
+Next code experiment: load the exact pinned PMTiles JS dependency already vendored in the V1.6.1 archive, inspect its version and API, and create a separate adapter whose `getBytes` reads ranges from Blob.slice() or the experimental IndexedDB range store. Inject that Source into PMTiles and verify that a scripted set of z/x/y requests touches only the header/root/directory/tile byte ranges required. Pin the dependency version; do not fetch a floating latest version during runtime. Verify whether the vendored MapLibre protocol adapter can use a custom PMTiles instance/source before wiring it to the map.
+
+The standalone `pmtiles-range-experiment.js` is currently a test harness for our range transport contract only. It is not intended to replace the official PMTiles parser and should be removed or retained only as a test fixture after the official Source adapter is proven.
