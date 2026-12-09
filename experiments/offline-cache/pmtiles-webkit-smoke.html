@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Chiba PMTiles WebKit IndexedDB smoke test</title>
+</head>
+<body>
+  <pre id="result">RUNNING</pre>
+  <script src="/vendor/pmtiles.js"></script>
+  <script src="/experiments/offline-cache/pmtiles-indexeddb-source.js"></script>
+  <script>
+  (async function () {
+    const output = document.getElementById("result");
+    const query = new URLSearchParams(location.search);
+    const mode = query.get("mode");
+    const archiveSha = query.get("archiveSha");
+    const expectedTileSha = query.get("expectedTileSha");
+    const z = Number(query.get("z"));
+    const x = Number(query.get("x"));
+    const y = Number(query.get("y"));
+    const dbName = "chiba-pmtiles-webkit-" + archiveSha.slice(0, 16);
+    const fail = (error) => {
+      const value = { status: "FAIL", mode, error: String(error && error.stack || error) };
+      output.textContent = JSON.stringify(value, null, 2);
+      window.smokeResult = value;
+    };
+    try {
+      if (!window.NaviPMTilesIndexedDBSource) throw new Error("IndexedDB Source adapter not loaded");
+      if (!window.pmtiles || typeof window.pmtiles.PMTiles !== "function") {
+        throw new Error("Vendored PMTiles browser global was not exposed as window.pmtiles.PMTiles");
+      }
+      if (typeof indexedDB === "undefined") throw new Error("Native browser IndexedDB is unavailable");
+      const archiveKey = "sha256:" + archiveSha;
+      const onlineSource = mode === "online" ? {
+        getKey: () => "http://127.0.0.1:4178/chiba.pmtiles",
+        async getBytes(offset, length, signal, etag) {
+          const response = await fetch("/chiba.pmtiles", {
+            headers: { Range: "bytes=" + offset + "-" + (offset + length - 1) },
+            cache: "no-store",
+            signal
+          });
+          if (response.status !== 206) throw new Error("Expected HTTP 206, received " + response.status);
+          const contentRange = response.headers.get("content-range") || "";
+          if (contentRange !== "bytes " + offset + "-" + (offset + length - 1) + "/" + query.get("archiveSize")) {
+            throw new Error("Incorrect Content-Range: " + contentRange);
+          }
+          const responseEtag = response.headers.get("etag");
+          if (!responseEtag || (etag && etag !== responseEtag)) throw new Error("Missing or changed ETag");
+          const data = await response.arrayBuffer();
+          if (data.byteLength !== length) throw new Error("Range body length mismatch");
+          return { data, etag: responseEtag, cacheControl: response.headers.get("cache-control") || undefined };
+        }
+      } : null;
+      const source = window.NaviPMTilesIndexedDBSource.createIndexedDBRangeSource({
+        indexedDB, dbName, archiveKey, onlineSource
+      });
+      const reader = new window.pmtiles.PMTiles(source);
+      const tile = await reader.getZxy(z, x, y);
+      if (!tile || !tile.data) throw new Error("PMTiles reader returned no tile");
+      const tileBytes = tile.data instanceof ArrayBuffer ? new Uint8Array(tile.data) :
+        ArrayBuffer.isView(tile.data) ? new Uint8Array(tile.data.buffer, tile.data.byteOffset, tile.data.byteLength) :
+        null;
+      if (!tileBytes || !tileBytes.byteLength) throw new Error("Tile payload is empty or not byte-addressable");
+      const digest = await crypto.subtle.digest("SHA-256", tileBytes);
+      const tileSha = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+      if (mode === "offline" && tileSha !== expectedTileSha) throw new Error("Offline tile SHA-256 differs from online tile");
+      const stats = source.stats();
+      if (mode === "online" && (stats.bytesFromOnline <= 0 || stats.idbHits !== 0)) throw new Error("Online phase did not populate IndexedDB");
+      if (mode === "offline" && (stats.idbHits <= 0 || stats.bytesFromIDB <= 0 || stats.onlineMisses !== 0)) {
+        throw new Error("Offline phase did not serve all required ranges from IndexedDB");
+      }
+      await source.close();
+      const value = {
+        status: "PASS", mode, indexedDBKind: "native WebKit IndexedDB",
+        tile: { z, x, y }, tileBytes: tileBytes.byteLength, tileSha256: tileSha,
+        rangeRequests: stats.requests, indexedDBHits: stats.idbHits,
+        onlineMisses: stats.onlineMisses, bytesFromIndexedDB: stats.bytesFromIDB,
+        bytesFromOnline: stats.bytesFromOnline
+      };
+      output.textContent = JSON.stringify(value, null, 2);
+      window.smokeResult = value;
+    } catch (error) { fail(error); }
+  })();
+  </script>
+</body>
+</html>
