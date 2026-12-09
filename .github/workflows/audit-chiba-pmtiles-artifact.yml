@@ -310,6 +310,8 @@ jobs:
               raise SystemExit("IndexedDB PMTiles Source does not expose the configured Protocol key")
           if 'protocolKey:"chiba.pmtiles"' not in page:
               raise SystemExit("MapLibre smoke must register its archive under chiba.pmtiles")
+          if 'getKey:()=>"chiba-artifact:"+archiveSha' in page:
+              raise SystemExit("Online transport must not override the PMTiles protocol identity")
           if 'url:"pmtiles://chiba.pmtiles"' not in page:
               raise SystemExit("MapLibre style URL and Protocol registry key do not match")
           print("PMTiles Protocol key contract: PASS (chiba.pmtiles)")
