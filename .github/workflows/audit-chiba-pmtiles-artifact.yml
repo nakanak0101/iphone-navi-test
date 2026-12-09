@@ -388,6 +388,14 @@ jobs:
           console.log(JSON.stringify(report,null,2));
           NODE
 
+      - name: Verify MapLibre Canvas drawing from PMTiles and offline IndexedDB reload
+        shell: bash
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          node experiments/offline-cache/pmtiles-maplibre-canvas-smoke.cjs "$RUNNER_TEMP/chiba-artifact/vendor" "$RUNNER_TEMP/chiba-artifact/data/regions/chiba/chiba.pmtiles" experiments/offline-cache/pmtiles-maplibre-canvas-smoke.html
+
       - name: Inventory PMTiles-related files in the artifact
         shell: bash
         env:
