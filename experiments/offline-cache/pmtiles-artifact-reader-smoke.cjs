@@ -181,6 +181,9 @@ async function main() {
     networkOrFileSourceUsedDuringOfflinePass: false
   };
   console.log(JSON.stringify(report, null, 2));
+  if (process.env.PMTILES_SMOKE_REPORT) {
+    await fs.writeFile(process.env.PMTILES_SMOKE_REPORT, JSON.stringify(report, null, 2));
+  }
 }
 main().catch(error => {
   console.error(error && error.stack || error);
