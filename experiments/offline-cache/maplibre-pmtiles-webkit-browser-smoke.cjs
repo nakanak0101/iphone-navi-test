@@ -97,7 +97,7 @@ async function main() {
         });
         res.end(body); return;
       }
-      const relative = decodeURIComponent(url.pathname.replace(/^\//,""));
+      const relative = decodeURIComponent(url.pathname.slice(1));
       const candidate = path.resolve(artifactRoot,relative);
       if (!candidate.startsWith(artifactRoot + path.sep)) {
         res.writeHead(403).end("Path traversal rejected"); return;
