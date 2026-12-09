@@ -1,27 +1,28 @@
-"""Static contract checks for the production offline MapLibre/PMTiles runtime.
+"""Static contract checks for the generated offline MapLibre/PMTiles app.
 
-These checks verify source wiring and packaged local dependencies. They do not
-claim browser rendering, device performance, or iOS Safari validation.
+These source checks validate wiring and packaged local dependencies. They do not
+claim browser rendering, iOS Safari behavior, or device performance.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+APP_DIR = ROOT
 
 
 def read_text(path: str) -> str:
-    return (ROOT / path).read_text(encoding="utf-8")
+    return (APP_DIR / path).read_text(encoding="utf-8")
 
 
 class OfflineMapRuntimeContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        # CI applies deterministic patches to this V1.6.1 application tree.
         cls.adapter = read_text("js/maplibre-adapter.js")
         cls.app = read_text("js/app.js")
         cls.sw = read_text("sw.js")
@@ -41,7 +42,7 @@ class OfflineMapRuntimeContractTests(unittest.TestCase):
 
     def test_saved_chiba_region_restores_through_maplibre_path(self) -> None:
         self.assertIn('await loadOfflineRegion("chiba")', self.app)
-        self.assertIn('NaviMapLibre.init(region,tileBlob)', self.app)
+        self.assertIn("NaviMapLibre.init(region,tileBlob)", self.app)
         self.assertIn("NaviMapLibre.setRoute", self.app)
         self.assertIn("NaviMapLibre.setGps", self.app)
 
@@ -75,4 +76,10 @@ class OfflineMapRuntimeContractTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--app-dir", type=Path, default=ROOT)
+    args, unittest_args = parser.parse_known_args()
+    if not args.app_dir.is_dir():
+        parser.error(f"app directory does not exist: {args.app_dir}")
+    APP_DIR = args.app_dir.resolve()
+    unittest.main(argv=[__file__, *unittest_args], verbosity=2)
