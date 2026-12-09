@@ -175,12 +175,12 @@ test("quota failure preserves the previously active package and exposes a typed 
   const {repository}=harness();
   const originalBytes=makeBytes(128*1024,5);
   const original=Recovery.createIntegrityManifest({region:"chiba",version:"stable-v1",files:[
-    {key:"routing",size:originalBytes.byteLength,sha256:digest(originalBytes)}
+    {key:"routing",path:"routing.bin",size:originalBytes.byteLength,sha256:digest(originalBytes)}
   ]});
   await repository.stageAndCommit(original,"stable-generation",async()=>originalBytes);
   const nextBytes=makeBytes(256*1024,8);
   const next=Recovery.createIntegrityManifest({region:"chiba",version:"next-v2",files:[
-    {key:"routing",size:nextBytes.byteLength,sha256:digest(nextBytes)}
+    {key:"routing",path:"routing.bin",size:nextBytes.byteLength,sha256:digest(nextBytes)}
   ]});
   const fakeQuotaError=new DOMException("simulated storage limit","QuotaExceededError");
   await assert.rejects(repository.stageAndCommit(next,"next-generation",async()=>{throw fakeQuotaError;}),error=>
