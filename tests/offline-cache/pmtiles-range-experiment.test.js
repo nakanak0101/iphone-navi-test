@@ -15,10 +15,10 @@ testFn("Range response enforces exact inclusive range length, origin, total, ide
     {"content-range":`bytes 0-125/${ARCHIVE_SIZE}`,etag:'"v1"'},
     {"content-range":`bytes 0-126/${ARCHIVE_SIZE+1}`,etag:'"v1"'},
     {"content-range":`bytes 0-126/${ARCHIVE_SIZE}`,etag:'W/"v1"'},
-    {"content-range":`bytes 0-126/${archive.length}`,etag:'"v1"',"content-encoding":"gzip"}
+    {"content-range":`bytes 0-126/${ARCHIVE_SIZE}`,etag:'"v1"',"content-encoding":"gzip"}
   ];
   for(const headers of bads) assert.equal(PMTilesExperiment.classifyRangeResponse({status:206,headers},RANGE).ok,false);
-  assert.equal(PMTilesExperiment.classifyRangeResponse({status:200,headers:{}},{start:0,length:127,end:126,total:archive.length}).ok,false);
+  assert.equal(PMTilesExperiment.classifyRangeResponse({status:200,headers:{}},{start:0,length:127,end:126,total:ARCHIVE_SIZE}).ok,false);
 });
 
 testFn("HTTP range reader validates only requested byte spans",async()=>{
