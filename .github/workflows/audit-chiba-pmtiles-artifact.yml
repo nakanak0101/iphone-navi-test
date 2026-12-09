@@ -6,6 +6,8 @@ on:
       - experiment/offline-cache-recovery-20261208
     paths:
       - ".github/workflows/audit-chiba-pmtiles-artifact.yml"
+      - "experiments/offline-cache/**"
+      - "tests/offline-cache/**"
   workflow_dispatch:
     inputs:
       source_run_id:
