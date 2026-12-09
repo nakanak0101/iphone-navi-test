@@ -96,6 +96,10 @@ testFn("PMTiles root directory parser resolves one tile's data range", () => {
   assert.equal(entries.length, 1);
   assert.equal(entries[0].runLength, 1);
   assert.equal(entries[0].length, 4);
+  const tileRange = PMTilesExperiment.resolveDirectoryEntry(entries[0], header);
+  assert.equal(tileRange.kind, "tile");
+  assert.equal(tileRange.range.length, 4);
+  assert.equal(tileRange.range.start, header.tileDataOffset);
 });
 
 testFn("range response rejects incorrect Content-Range and representation", () => {
