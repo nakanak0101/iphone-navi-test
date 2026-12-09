@@ -35,9 +35,9 @@ function fixtureArchive() {
   view.setUint16(8, 1, true);
   view.setUint16(10, 1, true);
   view.setUint8(12, 1);
-  view.setUint8(13, 0);
-  view.setUint8(14, 0);
-  view.setUint8(15, 0);
+  view.setUint8(13, 1);
+  view.setUint8(14, 1);
+  view.setUint8(15, 1);
   view.setUint8(16, 0);
   view.setUint8(17, 0);
   view.setUint8(18, 0);
@@ -50,17 +50,22 @@ function fixtureArchive() {
   const metadataOffset = rootOffset + root.length;
   const tileOffset = metadataOffset + metadata.length;
   const set64 = (offset, value) => view.setBigUint64(offset, BigInt(value), true);
-  set64(24, rootOffset); set64(32, root.length);
-  set64(40, metadataOffset); set64(48, metadata.length);
+  set64(8, rootOffset); set64(16, root.length);
+  set64(24, metadataOffset); set64(32, metadata.length);
+  set64(40, 0); set64(48, 0);
   set64(56, 0); set64(64, 0);
-  set64(72, 0); set64(80, 0);
-  set64(88, 0); set64(96, 0);
-  view.setUint8(104, 0);
-  view.setUint8(105, 0);
-  view.setUint8(106, 0);
-  set64(107, 1);
-  set64(115, 1);
-  view.setUint32(123, 0, true);
+  set64(72, 1); set64(80, 1);
+  view.setUint8(88, 1);
+  view.setUint8(89, 1);
+  view.setUint8(90, 1);
+  view.setUint8(91, 1);
+  view.setUint8(92, 0);
+  view.setUint8(93, 0);
+  view.setInt32(94, -1800000000, true);
+  view.setInt32(98, -850000000, true);
+  view.setInt32(102, 1800000000, true);
+  view.setInt32(106, 850000000, true);
+  view.setUint32(110, 0, true);
   // Tile offset is encoded by the directory fixture's offset field.
   const rootWithTile = directory([{id:0,runLength:1,length:tile.length,offset:0}]);
   const archive = new Uint8Array(header.length + rootWithTile.length + metadata.length + tile.length);
@@ -69,7 +74,7 @@ function fixtureArchive() {
   archive.set(metadata, metadataOffset);
   archive.set(tile, metadataOffset + metadata.length);
   // Rewrite root length because its varint representation can differ by the payload size only.
-  view.setBigUint64(32, BigInt(rootWithTile.length), true);
+  view.setBigUint64(16, BigInt(rootWithTile.length), true);
   return archive;
 }
 
