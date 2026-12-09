@@ -28,7 +28,7 @@
     const archiveKey="sha256:"+archiveSha;
     const dbName="chiba-maplibre-offline-"+archiveSha.slice(0,16);
     const z=Number(query.get("z")),x=Number(query.get("x")),y=Number(query.get("y"));
-    let map=null,source=null,stage="dependency-check";
+    let map=null,source=null,stage="dependency-check",mapErrors=[];
     function finish(value){
       output.textContent=JSON.stringify(value,null,2);
       window.mapSmokeResult=value;
@@ -91,11 +91,16 @@
         container:"map",style,center,zoom:z,pitch:0,bearing:0,
         attributionControl:true,fadeDuration:0
       });
-      const mapErrors=[];
       stage="wait-maplibre-load";
       map.on("error",event=>{
-        const message=String(event?.error?.message||event?.error||"MapLibre error");
-        mapErrors.push(message);
+        const error=event?.error;
+        mapErrors.push({
+          message:String(error?.message||error||"MapLibre error"),
+          stack:error?.stack||null,
+          sourceId:event?.sourceId||null,
+          sourceType:event?.sourceType||null,
+          tile:event?.tile?{z:event.tile.tileID?.overscaledZ,x:event.tile.tileID?.canonical?.x,y:event.tile.tileID?.canonical?.y}:null
+        });
       });
       await new Promise((resolve,reject)=>{
         const timeout=setTimeout(()=>reject(new Error("MapLibre load timeout")),90000);
@@ -137,7 +142,7 @@
         mapErrors
       });
     }catch(error){
-      finish({status:"FAIL",mode,stage,error:String(error?.stack||error),mapErrors:typeof mapErrors!=="undefined"?mapErrors:[]});
+      finish({status:"FAIL",mode,stage,error:{message:String(error?.message||error),stack:error?.stack||null},mapErrors});
     }finally{
       window.mapSmokeCleanup=async()=>{if(map)map.remove();if(source)await source.close();};
     }
