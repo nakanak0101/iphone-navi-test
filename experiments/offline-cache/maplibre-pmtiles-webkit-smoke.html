@@ -75,8 +75,8 @@
       const center=[lon,lat];
       const style={
         version:8,
-        glyphs:new URL("/assets/protomaps/fonts/{fontstack}/{range}.pbf",location.origin).href,
-        sprite:new URL("/assets/protomaps/sprites/current/dark",location.origin).href,
+        glyphs:location.origin+"/assets/protomaps/fonts/{fontstack}/{range}.pbf",
+        sprite:location.origin+"/assets/protomaps/sprites/current/dark",
         sources:{
           offline:{type:"vector",url:"pmtiles://chiba.pmtiles",
             attribution:"© OpenStreetMap contributors · Protomaps"}
