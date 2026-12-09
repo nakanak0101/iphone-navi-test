@@ -208,6 +208,12 @@ jobs:
           set -euo pipefail
           python tests/test_v163_routing_contracts.py
 
+      - name: Verify offline MapLibre and PMTiles runtime contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_offline_map_runtime_contracts.py
+
       - name: Run Python, syntax and static checks
         shell: bash
         run: |
