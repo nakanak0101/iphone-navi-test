@@ -356,6 +356,15 @@ jobs:
             "experiments/offline-cache/maplibre-pmtiles-webkit-smoke.html" \
             "$RUNNER_TEMP/pmtiles-smoke-report.json"
 
+      - name: Verify production app IndexedDB restore through MapLibre FileSource in WebKit
+        shell: bash
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          node --check experiments/offline-cache/app-maplibre-blob-webkit-smoke.cjs
+          node experiments/offline-cache/app-maplibre-blob-webkit-smoke.cjs "$RUNNER_TEMP/chiba-artifact"
+
       - name: Locate actual app MapLibre initialization call sites
         shell: bash
         env:
