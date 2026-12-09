@@ -298,7 +298,7 @@ jobs:
                  "sprite_files":[p for p in files if p.startswith("sprites/current/dark")]})
           PY
 
-      - name: Render real Chiba PMTiles through MapLibre and replay offline in WebKit
+      - name: Render real Chiba PMTiles through MapLibre and replay offline in WebKit (fixed Range parser)
         shell: bash
         env:
           RUNNER_TEMP: ${{ runner.temp }}
