@@ -51,41 +51,14 @@
     if(header.minLonE7>header.maxLonE7||header.minLatE7>header.maxLatE7)throw new Error("Invalid PMTiles bounds");
     return Object.freeze(header);
   }
-  function readVarint(bytes,state){
-    let value=0n,shift=0n;
-    while(state.offset<bytes.length&&shift<=63n){
-      const b=bytes[state.offset++];
-      value|=BigInt(b&127)<<shift;
-      if((b&128)===0){
-        if(value>BigInt(Number.MAX_SAFE_INTEGER))throw new RangeError("Directory integer exceeds safe range");
-        return Number(value);
-      }
-      shift+=7n;
+  function resolveDirectoryEntry(entry,header){
+    if(!entry||!header)throw new TypeError("Directory entry and header are required");
+    if(entry.runLength===0){
+      const offset=header.leafDirectoryOffset+entry.offset;
+      return Object.freeze({kind:"leaf",range:safeRange(offset,entry.length,header.archiveSize)});
     }
-    throw new Error("Malformed PMTiles directory varint");
-  }
-  function parseDirectory(input){
-    const bytes=bytesOf(input),state={offset:0};
-    const count=readVarint(bytes,state);
-    if(count>1e6)throw new Error("PMTiles directory entry count exceeds limit");
-    const ids=Array.from({length:count},()=>readVarint(bytes,state));
-    const runs=Array.from({length:count},()=>readVarint(bytes,state));
-    const lengths=Array.from({length:count},()=>readVarint(bytes,state));
-    const offsets=[];
-    let last=0;
-    for(let i=0;i<count;i++){
-      const encoded=readVarint(bytes,state);
-      const offset=encoded===0?last:encoded-1;
-      offsets.push(offset);last=offset;
-    }
-    if(state.offset!==bytes.length)throw new Error("Trailing PMTiles directory bytes");
-    const out=ids.map((tileId,i)=>{
-      if(i&&tileId<=ids[i-1])throw new Error("PMTiles directory IDs must be strictly increasing");
-      if(runs[i]===0&&lengths[i]===0)throw new Error("Invalid PMTiles directory entry");
-      if(lengths[i]<=0)throw new Error("PMTiles directory entry length must be positive");
-      return Object.freeze({tileId,runLength:runs[i],length:lengths[i],offset:offsets[i]});
-    });
-    return Object.freeze(out);
+    const offset=header.tileDataOffset+entry.offset;
+    return Object.freeze({kind:"tile",range:safeRange(offset,entry.length,header.archiveSize)});
   }
   function classifyRangeResponse(response,expected){
     const h=response&&response.headers||{};
