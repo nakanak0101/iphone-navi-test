@@ -298,6 +298,23 @@ jobs:
                  "sprite_files":[p for p in files if p.startswith("sprites/current/dark")]})
           PY
 
+      - name: Verify PMTiles Source key matches MapLibre protocol URL
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          source=Path("experiments/offline-cache/pmtiles-indexeddb-source.js").read_text()
+          page=Path("experiments/offline-cache/maplibre-pmtiles-webkit-smoke.html").read_text()
+          if "getKey:()=>protocolKey" not in source:
+              raise SystemExit("IndexedDB PMTiles Source does not expose the configured Protocol key")
+          if 'protocolKey:"chiba.pmtiles"' not in page:
+              raise SystemExit("MapLibre smoke must register its archive under chiba.pmtiles")
+          if 'url:"pmtiles://chiba.pmtiles"' not in page:
+              raise SystemExit("MapLibre style URL and Protocol registry key do not match")
+          print("PMTiles Protocol key contract: PASS (chiba.pmtiles)")
+          PY
+
       - name: Render real Chiba PMTiles through MapLibre and replay offline in WebKit (fixed Range parser)
         shell: bash
         env:
