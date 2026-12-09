@@ -70,8 +70,8 @@
       protocol.add(archive);
       window.maplibregl.addProtocol("pmtiles",protocol.tile);
       const scale=2**z;
-      const lon=x/scale*360-180;
-      const n=Math.PI-2*Math.PI*y/scale;
+      const lon=(x+0.5)/scale*360-180;
+      const n=Math.PI-2*Math.PI*(y+0.5)/scale;
       const lat=Math.atan(Math.sinh(n))*180/Math.PI;
       const center=[lon,lat];
       const style={
