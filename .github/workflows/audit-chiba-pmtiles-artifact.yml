@@ -10,7 +10,7 @@ on:
       expected_sha256:
         description: Expected SHA-256 of chiba.pmtiles (from integrity audit)
         required: true
-        default: "PUT_AUDITED_PMtiles_SHA256_HERE"
+        default: "1fbf8b1614a4cd9976b6983b010ce6a8c57e90b2904d030cd144b73b64281730"
 
 permissions:
   actions: read
@@ -45,7 +45,8 @@ jobs:
           ROOT="$RUNNER_TEMP/chiba-artifact"
           PMTILES="$ROOT/data/regions/chiba/chiba.pmtiles"
           test -s "$PMTILES"
-          test "$EXPECTED_SHA256" != "PUT_AUDITED_PMtiles_SHA256_HERE"
+          test "$(stat -c %s "$PMTILES")" -eq "98901147"
+          test "$EXPECTED_SHA256" = "1fbf8b1614a4cd9976b6983b010ce6a8c57e90b2904d030cd144b73b64281730"
           AUDIT="$ROOT/data/regions/chiba/integrity-audit.json"
           test -s "$AUDIT"
           python - <<'PY'
