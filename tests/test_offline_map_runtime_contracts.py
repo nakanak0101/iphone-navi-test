@@ -49,7 +49,7 @@ class OfflineMapRuntimeContractTests(unittest.TestCase):
 
     def test_map_container_is_sized_and_hidden_state_is_explicit(self) -> None:
         self.assertIn('<div id="mapLibre" hidden></div>', self.html)
-        self.assertRegex(self.css, r"#mapLibre\\s*\\{[^}]*position:absolute[^}]*inset:0")
+        self.assertRegex(self.css, r"#mapLibre\s*\{[^}]*position:absolute[^}]*inset:0")
         self.assertIn("#mapLibre[hidden]{display:none}", self.css)
 
     def test_service_worker_caches_required_map_runtime(self) -> None:
