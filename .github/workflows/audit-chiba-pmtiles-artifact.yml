@@ -108,6 +108,10 @@ jobs:
           if len(audit_files) != 1:
               raise SystemExit(f"Expected one integrity-audit.json, found {len(audit_files)}")
           audit = json.loads(audit_files[0].read_text())
+          if audit.get("region") != "chiba":
+              raise SystemExit("Independent integrity audit region is not chiba")
+          if not isinstance(audit.get("version"), str) or not audit["version"]:
+              raise SystemExit("Independent integrity audit has no version")
           if not isinstance(audit, dict):
               raise SystemExit("Integrity audit JSON must be an object")
 
@@ -118,6 +122,11 @@ jobs:
               raise SystemExit("No files array found in integrity audit")
 
           rows = rows_from(audit)
+          expected_names = {"chiba-routing.json.gz", "chiba-poi.json.gz",
+                            "chiba-addresses.json.gz", "chiba.pmtiles"}
+          actual_names = {r.get("name") for r in rows if isinstance(r, dict)}
+          if actual_names != expected_names:
+              raise SystemExit(f"Independent audit file set mismatch: {sorted(actual_names)}")
           def row_for(name):
               hits = [r for r in rows if isinstance(r, dict) and
                       (r.get("name") == name or str(r.get("path", "")).endswith("/" + name))]
