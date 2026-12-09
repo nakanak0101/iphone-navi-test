@@ -63,10 +63,12 @@
     const opts=options||{};
     const idb=opts.indexedDB||(typeof indexedDB!=="undefined"?indexedDB:null);
     const archiveKey=opts.archiveKey;
+    const protocolKey=opts.protocolKey==null?"pmtiles-idb:"+archiveKey:opts.protocolKey;
     const dbName=opts.dbName||"iphone-navi-pmtiles-ranges-experiment";
     const onlineSource=opts.onlineSource||null;
     if(!idb||typeof idb.open!=="function")throw new TypeError("IndexedDB implementation is required");
     if(typeof archiveKey!=="string"||archiveKey.length<8)throw new TypeError("Stable archive identity is required");
+    if(typeof protocolKey!=="string"||protocolKey.length===0)throw new TypeError("PMTiles Protocol key is required");
     if(onlineSource&&typeof onlineSource.getBytes!=="function")throw new TypeError("Online source must implement getBytes");
 
     let dbPromise=null,closed=false;
@@ -112,7 +114,7 @@
       return {data,etag:record.etag||undefined,expires:record.expires||undefined,cacheControl:record.cacheControl||undefined};
     }
     return Object.freeze({
-      getKey:()=> "pmtiles-idb:"+archiveKey,
+      getKey:()=>protocolKey,
       getBytes,
       stats:()=>Object.freeze({...counters}),
       close:async()=>{closed=true;if(dbPromise){const connection=await dbPromise;connection.close();}}
