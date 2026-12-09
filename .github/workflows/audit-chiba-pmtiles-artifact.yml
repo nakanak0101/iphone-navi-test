@@ -181,6 +181,41 @@ jobs:
           print(json.dumps({"pmtiles_structure_verified":True,"header":h,"metadata_keys":sorted(m)},indent=2))
           PY
 
+      - name: Validate real Chiba gzip payloads and PMTiles v3 header
+        shell: bash
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import gzip, json, os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])/"chiba-artifact"/"data"/"regions"/"chiba"
+          reports=[]
+          for name in ("chiba-routing.json.gz","chiba-poi.json.gz","chiba-addresses.json.gz"):
+              path=root/name
+              with gzip.open(path,"rb") as stream:
+                  prefix=stream.read(2)
+              if len(prefix)!=2:
+                  raise SystemExit(f"Cannot decompress payload: {name}")
+              reports.append({"payload":name,"gzip_stream_readable":True,"first_two_decompressed_bytes":list(prefix)})
+          pmtiles=root/"chiba.pmtiles"
+          with pmtiles.open("rb") as stream:
+              header=stream.read(127)
+          if len(header)!=127 or header[:7]!=b"PMTiles" or header[7]!=3:
+              raise SystemExit("PMTiles v3 header check failed")
+          version=header[7]
+          root_offset=int.from_bytes(header[8:16],"little")
+          root_length=int.from_bytes(header[16:24],"little")
+          archive_size=pmtiles.stat().st_size
+          if root_length<=0 or root_offset+root_length>archive_size:
+              raise SystemExit("PMTiles root directory range is invalid")
+          reports.append({"payload":"chiba.pmtiles","header_bytes":127,"version":version,
+                          "archive_bytes":archive_size,"root_directory_offset":root_offset,
+                          "root_directory_length":root_length,"root_range_in_bounds":True})
+          print(json.dumps(reports,ensure_ascii=False,indent=2))
+          PY
+
       - name: Inventory PMTiles-related files in the artifact
         shell: bash
         env:
