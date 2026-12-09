@@ -8,7 +8,7 @@ on:
         required: true
         default: "48167490739"
       expected_sha256:
-        description: Expected SHA-256 of chiba.pmtiles (from integrity audit)
+        description: Audited SHA-256 of chiba.pmtiles
         required: true
         default: "1fbf8b1614a4cd9976b6983b010ce6a8c57e90b2904d030cd144b73b64281730"
 
@@ -26,7 +26,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download existing Chiba artifact
+      - name: Download existing Chiba package artifact
         uses: actions/download-artifact@v4
         with:
           name: chiba-experiment-package
@@ -35,7 +35,7 @@ jobs:
           run-id: ${{ inputs.source_run_id }}
           github-token: ${{ github.token }}
 
-      - name: Verify package inventory and PMTiles v3 structure
+      - name: Verify PMTiles size and immutable SHA-256
         shell: bash
         env:
           EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
@@ -47,36 +47,86 @@ jobs:
           test -s "$PMTILES"
           test "$(stat -c %s "$PMTILES")" -eq "98901147"
           test "$EXPECTED_SHA256" = "1fbf8b1614a4cd9976b6983b010ce6a8c57e90b2904d030cd144b73b64281730"
-          AUDIT="$ROOT/data/regions/chiba/integrity-audit.json"
-          test -s "$AUDIT"
+          ACTUAL="$(sha256sum "$PMTILES" | awk '{print $1}')"
+          test "$ACTUAL" = "$EXPECTED_SHA256"
           python - <<'PY'
           import json, os
           from pathlib import Path
-          audit=json.loads(Path(os.environ["RUNNER_TEMP"],"chiba-artifact/data/regions/chiba/integrity-audit.json").read_text())
-          row=next((x for x in audit.get("files",[]) if x.get("name")=="chiba.pmtiles"),None)
-          if not row or row.get("sha256") != os.environ["EXPECTED_SHA256"]:
-              raise SystemExit("Expected PMTiles SHA-256 does not match the downloaded artifact audit")
+          root=Path(os.environ["RUNNER_TEMP"])/"chiba-artifact"
+          catalog=json.loads((root/"data/catalog.json").read_text())
+          report=json.loads((root/"data/regions/chiba/build-report.json").read_text())
+          expected={"chiba-routing.json.gz","chiba-poi.json.gz","chiba-addresses.json.gz","chiba.pmtiles"}
+          region=catalog["regions"]["chiba"]
+          if region.get("status")!="ready":
+              raise SystemExit("Chiba catalog is not ready")
+          if {f["name"] for f in region["files"]}!=expected:
+              raise SystemExit("Unexpected Chiba catalog payload inventory")
+          if {f["name"] for f in report["files"]}!=expected:
+              raise SystemExit("Unexpected build report payload inventory")
+          rows=[]
+          for name in sorted(expected):
+              path=root/"data/regions/chiba"/name
+              if not path.is_file():
+                  raise SystemExit(f"Missing payload: {name}")
+              size=path.stat().st_size
+              import hashlib
+              digest=hashlib.sha256(path.read_bytes()).hexdigest()
+              c=next(f for f in region["files"] if f["name"]==name)
+              r=next(f for f in report["files"] if f["name"]==name)
+              if c.get("bytes")!=size or r.get("bytes")!=size:
+                  raise SystemExit(f"Size mismatch: {name}")
+              if c.get("sha256")!=digest or r.get("sha256")!=digest:
+                  raise SystemExit(f"Digest mismatch: {name}")
+              rows.append({"name":name,"bytes":size,"sha256":digest})
+          print(json.dumps({"chiba_payloads_verified":rows},indent=2))
           PY
-          ACTUAL="$(sha256sum "$PMTILES" | awk '{print $1}')"
-          test "$ACTUAL" = "$EXPECTED_SHA256"
-          go version
+
+      - name: Verify PMTiles archive structure and metadata
+        shell: bash
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          PMTILES="$RUNNER_TEMP/chiba-artifact/data/regions/chiba/chiba.pmtiles"
           go install github.com/protomaps/go-pmtiles@v1.31.2
-          "$(go env GOPATH)/bin/go-pmtiles" verify "$PMTILES"
-          "$(go env GOPATH)/bin/go-pmtiles" show "$PMTILES" --header-json > "$RUNNER_TEMP/header.json"
-          "$(go env GOPATH)/bin/go-pmtiles" show "$PMTILES" --metadata > "$RUNNER_TEMP/metadata.json"
+          PMTILES_CLI="$(go env GOPATH)/bin/go-pmtiles"
+          "$PMTILES_CLI" verify "$PMTILES"
+          "$PMTILES_CLI" show "$PMTILES" --header-json > "$RUNNER_TEMP/header.json"
+          "$PMTILES_CLI" show "$PMTILES" --metadata > "$RUNNER_TEMP/metadata.json"
           python - <<'PY'
           import json, os
           from pathlib import Path
           root=Path(os.environ["RUNNER_TEMP"])
           h=json.loads((root/"header.json").read_text())
           m=json.loads((root/"metadata.json").read_text())
-          p=Path(os.environ["RUNNER_TEMP"])/"chiba-artifact/data/regions/chiba/chiba.pmtiles"
-          print(json.dumps({
-            "pmtiles_bytes": p.stat().st_size,
-            "pmtiles_sha256": os.environ["EXPECTED_SHA256"],
-            "header_version": h.get("specVersion", h.get("version")),
-            "metadata_keys": sorted(m.keys()),
-            "vector_layers": len(m.get("vector_layers", [])),
-            "pmtiles_structure_verified": True
-          }, ensure_ascii=False, indent=2))
+          if not isinstance(h,dict) or not isinstance(m,dict) or not m:
+              raise SystemExit("PMTiles header/metadata parse failed")
+          print(json.dumps({"pmtiles_structure_verified":True,"header":h,"metadata_keys":sorted(m)},indent=2))
+          PY
+
+      - name: Inspect vendored PMTiles browser runtime
+        shell: bash
+        env:
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/chiba-artifact"
+          python - <<'PY'
+          import json, re
+          from pathlib import Path
+          root=Path(__import__("os").environ["RUNNER_TEMP"])/"chiba-artifact"
+          matches=[]
+          for path in root.rglob("*"):
+              if not path.is_file() or path.suffix.lower() not in {".js",".mjs",".json",".html"}:
+                  continue
+              try:
+                  text=path.read_text(encoding="utf-8")
+              except (UnicodeDecodeError, OSError):
+                  continue
+              if "pmtiles" in path.name.lower() or ("FileSource" in text and "getBytes" in text):
+                  matches.append({"path":str(path.relative_to(root)),"bytes":path.stat().st_size,
+                                  "hasSourceGetBytes":"getBytes" in text,"hasFileSource":"FileSource" in text})
+          if not matches:
+              raise SystemExit("Could not identify vendored PMTiles JS runtime; stop before inventing a dependency")
+          print(json.dumps(matches,ensure_ascii=False,indent=2))
           PY
