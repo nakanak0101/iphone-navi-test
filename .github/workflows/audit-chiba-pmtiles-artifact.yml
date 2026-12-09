@@ -260,9 +260,7 @@ jobs:
           RUNNER_TEMP: ${{ runner.temp }}
         run: |
           set -euo pipefail
-          node experiments/offline-cache/pmtiles-artifact-reader-smoke.cjs \\
-            "$RUNNER_TEMP/chiba-artifact/vendor/pmtiles.js" \\
-            "$RUNNER_TEMP/chiba-artifact/data/regions/chiba/chiba.pmtiles"
+          node experiments/offline-cache/pmtiles-artifact-reader-smoke.cjs "$RUNNER_TEMP/chiba-artifact/vendor/pmtiles.js" "$RUNNER_TEMP/chiba-artifact/data/regions/chiba/chiba.pmtiles"
 
       - name: Inventory PMTiles-related files in the artifact
         shell: bash
