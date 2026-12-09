@@ -92,5 +92,5 @@
     }
     return Object.freeze({read});
   }
-  return Object.freeze({HEADER_BYTES,parseHeader,parseDirectory,resolveDirectoryEntry,classifyRangeResponse,createRangeReader,safeRange});
+  return Object.freeze({safeRange,classifyRangeResponse,createRangeReader});
 });
