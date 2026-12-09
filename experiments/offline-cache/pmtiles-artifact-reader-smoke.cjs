@@ -159,7 +159,7 @@ async function main() {
   const offlineBytes = bufferFromData(offlineTile.data);
   if (!offlineBytes.equals(selected.data)) throw new Error("Offline tile bytes differ from online tile bytes");
   const offlineStats = offlineSource.stats();
-  if (offlineStats.idbHits <= 0 || offlineStats.bytesFromIDB <= 0 || offlineStats.onlineMisses !== offlineStats.idbHits) {
+  if (offlineStats.idbHits <= 0 || offlineStats.bytesFromIDB <= 0 || offlineStats.onlineMisses !== 0) {
     throw new Error("Offline pass unexpectedly missed the persisted range cache");
   }
   await offlineSource.close();
