@@ -314,7 +314,9 @@ jobs:
               raise SystemExit("Online transport must not override the PMTiles protocol identity")
           if 'url:"pmtiles://chiba.pmtiles"' not in page:
               raise SystemExit("MapLibre style URL and Protocol registry key do not match")
-          print("PMTiles Protocol key contract: PASS (chiba.pmtiles)")
+          if "sourceId:event?.sourceId" not in page or 'message:String(error?.message||error||"MapLibre error")' not in page:
+              raise SystemExit("MapLibre smoke does not preserve detailed source/tile error diagnostics")
+          print("PMTiles Protocol key and MapLibre error-diagnostic contract: PASS")
           PY
 
       - name: Render real Chiba PMTiles through MapLibre and replay offline in WebKit (fixed Range parser)
