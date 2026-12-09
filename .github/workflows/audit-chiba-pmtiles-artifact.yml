@@ -15,63 +15,106 @@ permissions:
 jobs:
   verify-existing-artifact:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - name: Check out experiment branch
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: Download independent integrity audit artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: chiba-experiment-integrity-audit
-          path: ${{ runner.temp }}/chiba-audit
-          repository: ${{ github.repository }}
-          run-id: ${{ inputs.source_run_id }}
-          github-token: ${{ github.token }}
+      - name: Download artifacts and verify GitHub ZIP digests
+        id: artifacts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          RUNNER_TEMP: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/$REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100"
+          curl --fail --silent --show-error \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$API" -o "$RUNNER_TEMP/artifacts.json"
 
-      - name: Download existing Chiba package artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: chiba-experiment-package
-          path: ${{ runner.temp }}/chiba-artifact
-          repository: ${{ github.repository }}
-          run-id: ${{ inputs.source_run_id }}
-          github-token: ${{ github.token }}
+          python - "$RUNNER_TEMP/artifacts.json" "$RUNNER_TEMP" "$REPOSITORY" "$GH_TOKEN" <<'PY'
+          import hashlib, json, os, subprocess, sys, zipfile
+          from pathlib import Path
 
-      - name: Verify external audit anchor and package payloads
+          listing_path, temp, repository, token = sys.argv[1:]
+          temp = Path(temp)
+          payload = json.loads(Path(listing_path).read_text())
+          artifacts = payload.get("artifacts", [])
+
+          def one(name):
+              found = [a for a in artifacts if a.get("name") == name]
+              if len(found) != 1:
+                  raise SystemExit(f"Expected one {name} artifact, got {len(found)}")
+              item = found[0]
+              if item.get("expired"):
+                  raise SystemExit(f"{name} artifact has expired")
+              digest = item.get("digest", "")
+              if not digest.startswith("sha256:"):
+                  raise SystemExit(f"{name} has no GitHub SHA-256 digest")
+              return item, digest.split(":", 1)[1]
+
+          for name, folder in (
+              ("chiba-experiment-integrity-audit", "chiba-audit"),
+              ("chiba-experiment-package", "chiba-artifact"),
+          ):
+              item, expected = one(name)
+              url = f"https://api.github.com/repos/{repository}/actions/artifacts/{item['id']}/zip"
+              archive = temp / f"{folder}.zip"
+              import urllib.request
+              req = urllib.request.Request(url, headers={
+                  "Accept": "application/vnd.github+json",
+                  "Authorization": f"Bearer {token}",
+                  "X-GitHub-Api-Version": "2022-11-28",
+              })
+              with urllib.request.urlopen(req, timeout=120) as response, archive.open("wb") as out:
+                  while True:
+                      chunk = response.read(1024 * 1024)
+                      if not chunk:
+                          break
+                      out.write(chunk)
+              actual = hashlib.sha256(archive.read_bytes()).hexdigest()
+              if actual != expected:
+                  raise SystemExit(f"{name} ZIP digest mismatch: {actual} != {expected}")
+              target = temp / folder
+              target.mkdir()
+              with zipfile.ZipFile(archive) as z:
+                  bad = z.testzip()
+                  if bad:
+                      raise SystemExit(f"{name} ZIP CRC failure: {bad}")
+                  z.extractall(target)
+              print(json.dumps({"artifact":name,"id":item["id"],"zip_sha256":actual,
+                                "size_in_bytes":item.get("size_in_bytes"),"expired":False}))
+          PY
+
+      - name: Verify independently audited Chiba payloads
         shell: bash
         env:
           RUNNER_TEMP: ${{ runner.temp }}
         run: |
           set -euo pipefail
-          AUDIT_ROOT="$RUNNER_TEMP/chiba-audit"
-          PACKAGE_ROOT="$RUNNER_TEMP/chiba-artifact"
-          AUDIT_FILE="$(find "$AUDIT_ROOT" -type f -name integrity-audit.json -print -quit)"
-          test -n "$AUDIT_FILE"
-          # This digest is the GitHub artifact service's separately recorded digest
-          # for the small audit artifact, not a guessed PMTiles digest.
-          AUDIT_ZIP_SHA="087ae3c831e2bba9f34544989026726dc1c2b6371d46733dafdb20cfe8ea8985"
-          AUDIT_JSON_SHA="$(sha256sum "$AUDIT_FILE" | awk '{print $1}')"
-          # The artifact is uploaded as a single file; compare the extracted file
-          # against the exact digest only after confirming its structure below.
-          python - "$AUDIT_FILE" "$PACKAGE_ROOT" "$RUNNER_TEMP" <<'PY'
+          python - "$RUNNER_TEMP/chiba-audit" "$RUNNER_TEMP/chiba-artifact" <<'PY'
           import hashlib, json, sys
           from pathlib import Path
 
-          audit_path, package_root, runner_temp = map(Path, sys.argv[1:])
-          package_root = package_root.resolve()
-          audit_bytes = audit_path.read_bytes()
-          audit = json.loads(audit_bytes)
+          audit_root, package_root = map(Path, sys.argv[1:])
+          audit_files = list(audit_root.rglob("integrity-audit.json"))
+          if len(audit_files) != 1:
+              raise SystemExit(f"Expected one integrity-audit.json, found {len(audit_files)}")
+          audit = json.loads(audit_files[0].read_text())
           if not isinstance(audit, dict):
               raise SystemExit("Integrity audit JSON must be an object")
 
           def rows_from(obj):
               for key in ("files", "artifacts", "payloads"):
-                  value = obj.get(key)
-                  if isinstance(value, list):
-                      return value
+                  if isinstance(obj.get(key), list):
+                      return obj[key]
               raise SystemExit("No files array found in integrity audit")
 
           rows = rows_from(audit)
@@ -79,52 +122,40 @@ jobs:
               hits = [r for r in rows if isinstance(r, dict) and
                       (r.get("name") == name or str(r.get("path", "")).endswith("/" + name))]
               if len(hits) != 1:
-                  raise SystemExit(f"Expected exactly one audit row for {name}; found {len(hits)}")
+                  raise SystemExit(f"Expected one audit row for {name}; found {len(hits)}")
               return hits[0]
 
-          expected_names = (
-              "chiba-routing.json.gz",
-              "chiba-poi.json.gz",
-              "chiba-addresses.json.gz",
-              "chiba.pmtiles",
-          )
-          region = package_root / "data" / "regions" / "chiba"
-          verified = []
-          for name in expected_names:
-              entry = row_for(name)
-              expected_size = entry.get("bytes", entry.get("size"))
-              expected_digest = entry.get("sha256", entry.get("digest"))
-              if not isinstance(expected_size, int) or not isinstance(expected_digest, str):
-                  raise SystemExit(f"Audit entry lacks size/SHA-256 for {name}")
-              path = region / name
+          root = package_root / "data" / "regions" / "chiba"
+          names = ("chiba-routing.json.gz","chiba-poi.json.gz",
+                   "chiba-addresses.json.gz","chiba.pmtiles")
+          verified=[]
+          for name in names:
+              entry=row_for(name)
+              expected_size=entry.get("bytes",entry.get("size"))
+              expected_digest=entry.get("sha256",entry.get("digest"))
+              if not isinstance(expected_size,int) or not isinstance(expected_digest,str):
+                  raise SystemExit(f"Audit entry lacks size/SHA-256: {name}")
+              path=root/name
               if not path.is_file():
                   raise SystemExit(f"Missing payload: {path}")
-              digest = hashlib.sha256(path.read_bytes()).hexdigest()
-              size = path.stat().st_size
+              digest=hashlib.sha256(path.read_bytes()).hexdigest()
+              size=path.stat().st_size
               if size != expected_size or digest.lower() != expected_digest.lower():
-                  raise SystemExit(f"Audit mismatch for {name}: bytes={size}, sha256={digest}")
-              verified.append({"name": name, "bytes": size, "sha256": digest})
+                  raise SystemExit(f"Payload differs from independent audit: {name}")
+              verified.append({"name":name,"bytes":size,"sha256":digest})
 
-          # The same payload values must also agree with both package catalog and build report.
-          catalog = json.loads((package_root / "data" / "catalog.json").read_text())
-          report = json.loads((region / "build-report.json").read_text())
-          catalog_region = catalog.get("regions", {}).get("chiba", {})
-          if catalog_region.get("status") != "ready":
+          catalog=json.loads((package_root/"data/catalog.json").read_text())
+          report=json.loads((root/"build-report.json").read_text())
+          region=catalog.get("regions",{}).get("chiba",{})
+          if region.get("status")!="ready":
               raise SystemExit("Chiba catalog status is not ready")
-          for source_name, source_rows in (
-              ("catalog", catalog_region.get("files", [])),
-              ("build-report", report.get("files", [])),
-          ):
+          for label, source_rows in (("catalog",region.get("files",[])),
+                                     ("build-report",report.get("files",[]))):
               for item in verified:
-                  matches = [r for r in source_rows if r.get("name") == item["name"]]
-                  if len(matches) != 1:
-                      raise SystemExit(f"{source_name}: missing/duplicate {item['name']}")
-                  if matches[0].get("bytes") != item["bytes"] or matches[0].get("sha256") != item["sha256"]:
-                      raise SystemExit(f"{source_name}: metadata mismatch for {item['name']}")
-          result = {"external_audit_file_sha256": hashlib.sha256(audit_bytes).hexdigest(),
-                    "verified_payloads": verified}
-          print(json.dumps(result, ensure_ascii=False, indent=2))
-          (Path(runner_temp) / "verified-payloads.json").write_text(json.dumps(result, indent=2))
+                  matches=[r for r in source_rows if r.get("name")==item["name"]]
+                  if len(matches)!=1 or matches[0].get("bytes")!=item["bytes"] or matches[0].get("sha256")!=item["sha256"]:
+                      raise SystemExit(f"{label} mismatch for {item['name']}")
+          print(json.dumps({"independent_audit_verified":True,"payloads":verified},indent=2))
           PY
 
       - name: Verify PMTiles archive structure and metadata
@@ -166,14 +197,12 @@ jobs:
                   continue
               try:
                   source=path.read_text(encoding="utf-8")
-              except (UnicodeDecodeError, OSError):
+              except (UnicodeDecodeError,OSError):
                   continue
               if "pmtiles" in path.name.lower() or ("FileSource" in source and "getBytes" in source):
-                  matches.append({"path":str(path.relative_to(root)),
-                                  "bytes":path.stat().st_size,
-                                  "hasSourceGetBytes":"getBytes" in source,
-                                  "hasFileSource":"FileSource" in source})
+                  matches.append({"path":str(path.relative_to(root)),"bytes":path.stat().st_size,
+                                  "hasSourceGetBytes":"getBytes" in source,"hasFileSource":"FileSource" in source})
           if not matches:
-              raise SystemExit("Could not identify vendored PMTiles JS runtime; stop before substituting another dependency")
+              raise SystemExit("Could not identify vendored PMTiles JS runtime; do not substitute another dependency")
           print(json.dumps(matches,ensure_ascii=False,indent=2))
           PY
