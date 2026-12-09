@@ -66,9 +66,16 @@
       const protocol=new window.pmtiles.Protocol();
       protocol.add(archive);
       window.maplibregl.addProtocol("pmtiles",protocol.tile);
-      let center=[140.3107247,35.5017401];
+      const scale=2**z;
+      const lon=x/scale*360-180;
+      const n=Math.PI-2*Math.PI*y/scale;
+      const lat=Math.atan(Math.sinh(n))*180/Math.PI;
+      const center=[lon,lat];
+      const assets=new URL("/assets/protomaps/",location.origin).toString();
       const style={
         version:8,
+        glyphs:assets+"fonts/{fontstack}/{range}.pbf",
+        sprite:assets+"sprites/current/dark",
         glyphs:new URL("/assets/protomaps/fonts/{fontstack}/{range}.pbf",location.origin).href,
         sprite:new URL("/assets/protomaps/sprites/current/dark",location.origin).href,
         sources:{
@@ -95,13 +102,20 @@
           if(event?.error){clearTimeout(timeout);reject(event.error);}
         });
       });
+      await new Promise(resolve=>{
+        if(map.areTilesLoaded?.()) return resolve();
+        map.once("idle",resolve);
+        setTimeout(resolve,30000);
+      });
+      const renderedFeatures=map.queryRenderedFeatures();
+      if(!renderedFeatures.length)throw new Error("MapLibre loaded but rendered no vector features at the selected Chiba tile");
       const stats=source.stats();
       if(mode==="online"&&stats.bytesFromOnline<=0)throw new Error("MapLibre did not cause online PMTiles range reads");
       if(mode==="offline"&&(stats.onlineMisses!==0||stats.idbHits<=0))throw new Error("MapLibre offline render missed IndexedDB ranges");
       finish({
         status:"PASS",mode,renderer:"MapLibre GL JS + vendored PMTiles Protocol + Protomaps Basemaps",
         pmtilesVersion:header.specVersion,center,zoom:z-1,selectedTile:{z,x,y,bytes:tile.data.byteLength},
-        mapLoaded:true,styleLayerCount:style.layers.length,metadataKeys:Object.keys(metadata||{}),
+        mapLoaded:true,renderedFeatureCount:renderedFeatures.length,styleLayerCount:style.layers.length,metadataKeys:Object.keys(metadata||{}),
         onlineRangeBytes:stats.bytesFromOnline,offlineRangeBytes:stats.bytesFromIDB,
         indexedDBHits:stats.idbHits,onlineMisses:stats.onlineMisses,
         mapErrors
