@@ -39,7 +39,6 @@
       if(!window.basemaps?.layers||!window.basemaps?.namedFlavor)throw new Error("Protomaps basemaps unavailable");
       stage="create-range-source";
       const onlineSource=mode==="online"?{
-        getKey:()=>"chiba-artifact:"+archiveSha,
         async getBytes(offset,length,signal,etag){
           const response=await fetch("/chiba.pmtiles",{
             headers:{Range:"bytes="+offset+"-"+(offset+length-1)},
