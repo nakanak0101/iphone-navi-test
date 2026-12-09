@@ -314,6 +314,8 @@ jobs:
               raise SystemExit("MapLibre smoke must register its archive under chiba.pmtiles")
           if 'getKey:()=>"chiba-artifact:"+archiveSha' in page:
               raise SystemExit("Online transport must not override the PMTiles protocol identity")
+          if 'glyphs:"/assets/protomaps/fonts/{fontstack}/{range}.pbf"' not in page:
+              raise SystemExit("MapLibre glyph URL tokens must remain literal")
           if 'url:"pmtiles://chiba.pmtiles"' not in page:
               raise SystemExit("MapLibre style URL and Protocol registry key do not match")
           if "sourceId:event?.sourceId" not in page or 'message:String(error?.message||error||"MapLibre error")' not in page:
