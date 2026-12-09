@@ -213,7 +213,20 @@ jobs:
         run: |
           set -euo pipefail
           MAP_APP="$RUNNER_TEMP/chiba-map-runtime"
+          ARTIFACT_JSON="$RUNNER_TEMP/chiba-map-artifacts.json"
           mkdir -p "$MAP_APP"
+          curl --fail --silent --show-error --location \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/47813640581/artifacts" \
+            -o "$ARTIFACT_JSON"
+          ARTIFACT_ID="$(python -c 'import json,sys; d=json.load(open(sys.argv[1])); xs=[x for x in d["artifacts"] if x["name"]=="iphone-navi-chiba-offline-package" and not x["expired"]]; assert len(xs)==1, f"expected one current offline package artifact, found {len(xs)}"; print(xs[0]["id"])' "$ARTIFACT_JSON")"
+          curl --fail --silent --show-error --location \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}/zip" \
+            -o "$RUNNER_TEMP/chiba-offline-package.zip"
+          unzip -tq "$RUNNER_TEMP/chiba-offline-package.zip"
           unzip -q "$RUNNER_TEMP/chiba-offline-package.zip" -d "$MAP_APP"
           python tests/test_offline_map_runtime_contracts.py --app-dir "$MAP_APP"
 
