@@ -31,46 +31,25 @@
     if(version!==3)throw new Error("Unsupported PMTiles version");
     const header={
       version,archiveSize,
-      rootDirectoryOffset:readU64(v,8),
-      rootDirectoryLength:readU64(v,16),
-      jsonMetadataOffset:readU64(v,24),
-      jsonMetadataLength:readU64(v,32),
-      leafDirectoryOffset:readU64(v,40),
-      leafDirectoryLength:readU64(v,48),
-      tileDataOffset:readU64(v,56),
-      tileDataLength:readU64(v,64),
-      addressedTiles:readU64(v,72),
-      tileEntries:readU64(v,80),
-      clustered:bytes[88]===1,
-      internalCompression:bytes[89],
-      tileCompression:bytes[90],
-      tileType:bytes[91],
-      minZoom:bytes[92],
-      maxZoom:bytes[93],
-      minLonE7:v.getInt32(94,true),
-      minLatE7:v.getInt32(98,true),
-      maxLonE7:v.getInt32(102,true),
-      maxLatE7:v.getInt32(106,true)
+      rootDirectoryOffset:readU64(v,8),rootDirectoryLength:readU64(v,16),
+      jsonMetadataOffset:readU64(v,24),jsonMetadataLength:readU64(v,32),
+      leafDirectoryOffset:readU64(v,40),leafDirectoryLength:readU64(v,48),
+      tileDataOffset:readU64(v,56),tileDataLength:readU64(v,64),
+      addressedTiles:readU64(v,72),tileEntries:readU64(v,80),tileContents:readU64(v,88),
+      clustered:bytes[96]===1,internalCompression:bytes[97],tileCompression:bytes[98],tileType:bytes[99],
+      minZoom:bytes[100],maxZoom:bytes[101],
+      minLonE7:v.getInt32(102,true),minLatE7:v.getInt32(106,true),
+      maxLonE7:v.getInt32(110,true),maxLatE7:v.getInt32(114,true),
+      centerZoom:bytes[118],centerLonE7:v.getInt32(119,true),centerLatE7:v.getInt32(123,true)
     };
     if(!Number.isSafeInteger(archiveSize)||archiveSize<=0)throw new TypeError("Archive size is required");
-    const ranges=[
-      safeRange(header.rootDirectoryOffset,header.rootDirectoryLength,archiveSize),
-      safeRange(header.jsonMetadataOffset,Math.max(header.jsonMetadataLength,1),archiveSize),
-    ];
+    safeRange(header.rootDirectoryOffset,header.rootDirectoryLength,archiveSize);
+    if(header.jsonMetadataLength)safeRange(header.jsonMetadataOffset,header.jsonMetadataLength,archiveSize);
     if(header.leafDirectoryLength)safeRange(header.leafDirectoryOffset,header.leafDirectoryLength,archiveSize);
     if(header.tileDataLength)safeRange(header.tileDataOffset,header.tileDataLength,archiveSize);
     if(header.minZoom>header.maxZoom||header.maxZoom>30)throw new Error("Invalid PMTiles zoom range");
     if(header.minLonE7>header.maxLonE7||header.minLatE7>header.maxLatE7)throw new Error("Invalid PMTiles bounds");
     return Object.freeze(header);
-  }
-  function resolveDirectoryEntry(entry,header){
-    if(!entry||!header)throw new TypeError("Directory entry and header are required");
-    if(entry.runLength===0){
-      const offset=header.leafDirectoryOffset+entry.offset;
-      return Object.freeze({kind:"leaf",range:safeRange(offset,entry.length,header.archiveSize)});
-    }
-    const offset=header.tileDataOffset+entry.offset;
-    return Object.freeze({kind:"tile",range:safeRange(offset,entry.length,header.archiveSize)});
   }
   function readVarint(bytes,state){
     let value=0n,shift=0n;
