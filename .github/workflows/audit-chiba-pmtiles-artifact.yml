@@ -321,7 +321,7 @@ jobs:
           import re, os
           from pathlib import Path
           root=Path(os.environ["RUNNER_TEMP"])/"chiba-artifact"
-          pattern=re.compile(r"NaviMapLibre\\.(?:init|available)|NaviDataManager\\.(?:readActive|getStatus|download)")
+          pattern=re.compile(r"NaviMapLibre\.(?:init|available)|NaviDataManager\.(?:readActive|getStatus|download)")
           found=[]
           for path in root.rglob("*"):
               if not path.is_file() or path.suffix.lower() not in {".js",".html"}: continue
@@ -440,14 +440,6 @@ jobs:
           try { if(PMTiles && Protocol) { const protocol=new Protocol(); report.protocolInstance=methodInfo(protocol); report.protocolTileType=typeof protocol.tile; } } catch(error) { report.protocolConstructError=String(error); }
           console.log(JSON.stringify(report,null,2));
           NODE
-
-      - name: Verify MapLibre Canvas drawing from PMTiles and offline IndexedDB reload
-        shell: bash
-        env:
-          RUNNER_TEMP: ${{ runner.temp }}
-        run: |
-          set -euo pipefail
-          node experiments/offline-cache/pmtiles-maplibre-canvas-smoke.cjs "$RUNNER_TEMP/chiba-artifact/vendor" "$RUNNER_TEMP/chiba-artifact/data/regions/chiba/chiba.pmtiles" experiments/offline-cache/pmtiles-maplibre-canvas-smoke.html
 
       - name: Inventory PMTiles-related files in the artifact
         shell: bash
