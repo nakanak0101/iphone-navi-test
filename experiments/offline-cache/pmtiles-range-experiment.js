@@ -98,7 +98,7 @@
     const etag=get("etag"),encoding=(get("content-encoding")||"identity").toLowerCase();
     const valid=response&&response.status===206&&match&&
       Number(match[1])===expected.start&&Number(match[2])===expected.end&&
-      Number(match[3])===expected.total&&encoding==="identity"&&
+      Number(match[3])===expected.total&&Number(match[2])-Number(match[1])+1===expected.length&&encoding==="identity"&&
       typeof etag==="string"&&/^"[^"\r\n]*"$/.test(etag)&&(!expected.etag||etag===expected.etag);
     return Object.freeze({ok:!!valid,etag:valid?etag:null,reason:valid?null:"range-response-validation-failed"});
   }
