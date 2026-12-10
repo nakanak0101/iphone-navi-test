@@ -4,93 +4,77 @@ Last checked: 2026-12-10
 
 ## Verified account/project state
 
-The owner verified these facts in Firebase Cloud Shell:
-
 - Firebase project ID: `iphone-navi`
 - Firebase project number: `750641898048`
 - Firebase project lifecycle state: `ACTIVE`
 - Firebase Hosting site ID: `iphone-navi`
 - Default Hosting URL: `https://iphone-navi.web.app`
-- Firebase CLI login completed successfully for the account shown in Cloud Shell.
+- Firebase CLI login completed successfully in Cloud Shell.
 
 The Hosting site already exists. It does not need to be provisioned again.
 
-## Why the previous command failed
-
-The command:
-
-```sh
-firebase hosting:channel:list --site iphone-navi --project iphone-navi
-```
-
-returned:
-
-```
-Error: Not in a Firebase app directory (could not locate firebase.json)
-```
-
-This is a local working-directory/configuration error. The CLI was running from the Cloud Shell home directory, where there was no `firebase.json`. It does not mean the Firebase project or Hosting site is missing.
-
-This branch adds:
-
-- `firebase.json`: points Firebase Hosting at the generated static output directory `_site`.
-- `.firebaserc`: sets `iphone-navi` as the default Firebase project alias.
-
-The existing build workflow already assembles the static website into `_site` on its GitHub Actions runner. The repository root itself is not the generated website.
-
 ## Deployment safety
 
-No deployment is performed by this configuration or documentation change.
+No deployment is performed by this configuration.
 
-Do not add a live-channel deploy step or deploy on merge. The intended first milestone is a manually gated Firebase Hosting **preview channel** only, after the preview workflow and credentials have been reviewed and explicitly approved. The workflow input defaults to `false`, the preview step is restricted to branch `docs/firebase-hosting-iphone-only-setup-20261210`, and the channel is fixed to `iphone-navi-preview` (never `live`).
+- PR #2, #6 and #7 remain Draft and unmerged.
+- Firebase deployment is manual opt-in only.
+- The preview channel is fixed to `iphone-navi-preview` and expires after 3 days.
+- No live-channel deployment is configured.
+- GitHub Pages steps remain restricted to pushes to `main`.
+- Dispatch only from branch `docs/firebase-hosting-iphone-only-setup-20261210`; do not dispatch this workflow from `main`.
 
-The existing PR #2 and PR #6 must remain Draft and unmerged. Do not publish GitHub Pages or deploy Firebase Hosting from either PR.
+## Authentication design: Workload Identity Federation
 
-## Preview workflow behavior
+This branch uses GitHub OIDC with Google Workload Identity Federation (WIF), not a downloadable service-account JSON key.
 
-The existing `.github/workflows/deploy-chiba.yml` is reused so the validated Chiba build and its generated `_site` directory are not duplicated.
+Benefits:
+- No long-lived private key is created or stored in GitHub.
+- GitHub receives short-lived credentials for the approved workflow invocation.
+- The provider admission condition restricts the repository, branch, and manual workflow event.
+- The Google service account receives only the Firebase Hosting deployment and Service Usage roles needed by this static Hosting preview.
 
-- The `workflow_dispatch` input `deploy_firebase_preview` is Boolean and defaults to `false`.
-- Firebase deployment runs only when the event is manual, the input is explicitly `true`, the ref is exactly `docs/firebase-hosting-iphone-only-setup-20261210`, and the repository secret is present.
-- The action is pinned to the verified Firebase action commit `500ac625ca2dd40cbd15f7659af953801858032a` (release v0.11.0).
-- The channel is hard-coded to `iphone-navi-preview`, expires after 3 days, and PR auto-comments are disabled.
-- No `repoToken` is supplied. The URL is recorded in the workflow summary.
-- Firebase preview URLs are public to anyone who has the URL and the preview serves the real Firebase project backend. Do not put private content in the preview. The current app is static; review backend interactions if Firebase services are added later.
-- The existing GitHub Pages steps in the integration workflow remain restricted to pushes to `main`; this PR branch's manual run does not meet those conditions.
+The workflow uses the Google-maintained `google-github-actions/auth@v3` action pinned to commit `7c6bc770dae815cd3e89ee6cdf493a5fab2cc093`. Firebase CLI runs with Application Default Credentials, which Firebase recommends for CI.
 
-Important: the repository's current **main-branch** copy of `deploy-chiba.yml` predates this guarded configuration and has unconditional GitHub Pages steps for `workflow_dispatch`. When manually running this workflow, select the branch `docs/firebase-hosting-iphone-only-setup-20261210` in the GitHub Actions branch selector. **Never select `main`** for this workflow; that would run the old main-branch workflow and publish GitHub Pages.
+## One-time Google Cloud setup
 
-## Authentication approach
+Run the following script in Google Cloud Shell while signed into the Google account that owns project `iphone-navi`:
 
-Firebase's official GitHub integration documentation describes `firebase init hosting:github`. It creates a deploy-capable service account, stores its JSON key as a GitHub repository secret, and generates workflow files. The generated workflow must be reviewed before use: its optional live deployment behavior must remain disabled for this project.
+```bash
+bash tools/setup_firebase_wif.sh
+```
 
-For a manual static Hosting preview deployment, the documented service-account roles are:
+The script is idempotent: it creates the WIF pool, OIDC provider, and deploy service account only if missing; applies the repository/branch/event restriction; grants the minimum configured roles; and prints the two GitHub repository variables required below. It does not create or export a service-account key and does not deploy the site.
 
-- Firebase Hosting Admin: `roles/firebasehosting.admin`
-- Firebase Authentication Admin: `roles/firebaseauth.admin` (the action may add preview domains to Auth authorized domains)
-- Service Usage API Keys Viewer: `roles/serviceusage.apiKeysViewer`
-- Service Usage Consumer: `roles/serviceusage.serviceUsageConsumer` (needed by current firebase-tools releases to verify that the Hosting API is enabled before deployment).
+If Cloud Shell is not already in the repository, first open the repository branch in GitHub and use Cloud Shell's editor/terminal to obtain this branch. Do not run a similarly named script downloaded from an untrusted source.
 
-The upstream action's older service-account guide does not yet list Service Usage Consumer, but an open upstream issue reports that firebase-tools 15.34.1 and later require it for deploys. We include it to avoid a predictable 403 with the action's default `firebaseToolsVersion: latest`.
+## One-time GitHub repository variables
 
-Do not grant Cloud Run Viewer (`roles/run.viewer`) unless the Hosting configuration later adds rewrites to Cloud Run or Cloud Functions; the current static site has no such rewrite.
+Open [GitHub Actions variables](https://github.com/nakanak0101/iphone-navi-test/settings/variables/actions) and create these **repository variables** (not secrets):
 
-The service-account JSON key is a long-lived secret. Never commit it, paste it into chat, or put it in a repository file. Store it only as the GitHub repository Actions secret `FIREBASE_SERVICE_ACCOUNT_IPHONE_NAVI`. If the CLI setup is used, let Firebase CLI write the secret directly to GitHub. If creating it manually, copy the JSON directly into that GitHub secret field and then remove the downloaded key file from the iPhone's Downloads/Files location when it is no longer needed.
+- `GCP_WIF_PROVIDER`: the full provider resource name printed by the setup script.
+- `GCP_WIF_SERVICE_ACCOUNT`: the service-account email printed by the setup script.
 
-Workload Identity Federation is generally preferable to long-lived service-account keys for Google Cloud, but the Firebase Hosting deploy action's documented setup currently uses a service-account JSON key. Do not switch authentication methods without verifying that the exact Firebase deploy action supports the chosen method.
+These are resource identifiers, not credentials. Do not create `FIREBASE_SERVICE_ACCOUNT_IPHONE_NAVI`; the WIF workflow does not use it.
 
-## Remaining gates
+## Manual preview deployment
 
-1. Confirm this branch's `firebase.json` and `.firebaserc` are accepted by Firebase CLI from the repository root.
-2. Review the manually gated preview step and run static workflow validation.
-3. Create and register the least-privilege service-account secret `FIREBASE_SERVICE_ACCOUNT_IPHONE_NAVI`; the key must never be committed or pasted into chat.
-4. Do not configure live-channel deployment.
-5. Only after explicit approval, dispatch the workflow from branch `docs/firebase-hosting-iphone-only-setup-20261210` with `deploy_firebase_preview=true`. Do not dispatch from `main`.
-6. Open the preview URL on iPhone Safari and validate the PWA shell, map assets, offline install behavior, and memory constraints. A successful deployment alone is not proof of iPhone compatibility.
+After the Google setup and repository variables are complete, open the Actions workflow, select branch `docs/firebase-hosting-iphone-only-setup-20261210`, choose `deploy_firebase_preview=true`, and run it only after explicitly deciding to publish a temporary public preview.
+
+The workflow builds the Chiba package, authenticates through GitHub OIDC, and deploys only to `iphone-navi-preview`. The preview URL is public to anyone who knows it and uses the real Firebase project resources. Do not put private content in the preview.
+
+## Remaining verification
+
+- Run the setup script once in the intended Google Cloud project.
+- Confirm both GitHub repository variables are present.
+- Run CI/static checks.
+- Only after explicit approval, manually dispatch the preview workflow from the allowlisted branch.
+- Open the resulting preview URL in iPhone Safari and verify PWA behavior, MapLibre/PMTiles rendering, offline storage, and memory use.
+
+A successful deployment is not proof of successful offline navigation on an actual iPhone.
 
 ## Official references
 
-- Firebase Hosting GitHub integration: https://firebase.google.com/docs/hosting/github-integration
-- Firebase CLI reference: https://firebase.google.com/docs/cli/
-- Firebase Hosting deploy action service-account setup: https://github.com/FirebaseExtended/action-hosting-deploy/blob/main/docs/service-account.md
-- Pinned action release: https://github.com/FirebaseExtended/action-hosting-deploy/releases/tag/v0.11.0
+- [Firebase CLI: Application Default Credentials in CI](https://firebase.google.com/docs/cli#use-the-cli-with-ci-systems)
+- [Google GitHub Actions Auth: Workload Identity Federation](https://github.com/google-github-actions/auth)
+- [Firebase Hosting preview channels](https://firebase.google.com/docs/hosting/test-preview-deploy)
