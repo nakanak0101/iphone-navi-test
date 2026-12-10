@@ -311,7 +311,7 @@ jobs:
           LOG="$RUNNER_TEMP/firebase-preview-deploy.log"
           npx --yes firebase-tools@15.34.1 hosting:channel:deploy iphone-navi-preview \
             --site iphone-navi --project iphone-navi --expires 3d --non-interactive 2>&1 | tee "$LOG"
-          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\\.web\\.app' "$LOG" | tail -n 1 || true)"
+          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.web\.app' "$LOG" | tail -n 1 || true)"
           test -n "$PREVIEW_URL" || { echo "::error::Firebase CLI completed without a detectable preview URL."; exit 1; }
           echo "preview_url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
 
