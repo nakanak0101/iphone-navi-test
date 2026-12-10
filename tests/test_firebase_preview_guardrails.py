@@ -41,8 +41,11 @@ assert "FIREBASE_SERVICE_ACCOUNT_IPHONE_NAVI" not in workflow
 assert "channelId: live" not in workflow
 assert f"if: {preview_condition}" in workflow
 
-assert "assertion.repository == 'nakanak0101/iphone-navi-test'" in setup
-assert "assertion.ref == 'refs/heads/docs/firebase-hosting-iphone-only-setup-20261210'" in setup
+assert 'REPO="nakanak0101/iphone-navi-test"' in setup
+assert 'BRANCH="docs/firebase-hosting-iphone-only-setup-20261210"' in setup
+assert "--attribute-condition=" in setup
+assert "assertion.repository == '$REPO'" in setup
+assert "assertion.ref == 'refs/heads/$BRANCH'" in setup
 assert "assertion.event_name == 'workflow_dispatch'" in setup
 assert "roles/firebasehosting.admin" in setup
 assert "roles/serviceusage.serviceUsageConsumer" in setup
