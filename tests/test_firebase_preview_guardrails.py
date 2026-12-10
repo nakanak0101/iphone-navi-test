@@ -55,7 +55,7 @@ assert "roles/firebasehosting.admin" in setup
 assert "roles/serviceusage.serviceUsageConsumer" in setup
 assert "iam.workloadIdentityUser" in setup
 assert "iam.serviceAccountKeys.create" not in setup
-assert "FIREBASE_SERVICE_ACCOUNT_IPHONE_NAVI" not in docs
+assert "Do not create `FIREBASE_SERVICE_ACCOUNT_IPHONE_NAVI`" in docs
 assert "git clone --depth 1 --branch" in docs
 assert f"Branch: `{branch}`" in docs
 assert "Workflow file: `.github/workflows/deploy-chiba.yml`" in docs
