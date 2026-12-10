@@ -42,10 +42,6 @@ assert "FIREBASE_SERVICE_ACCOUNT_IPHONE_NAVI" not in workflow
 assert "channelId: live" not in workflow
 assert f"if: {preview_condition}" in workflow
 
-workflow_ref = (
-    "nakanak0101/iphone-navi-test/.github/workflows/deploy-chiba.yml"
-    f"@refs/heads/{branch}"
-)
 assert 'REPO="nakanak0101/iphone-navi-test"' in setup
 assert f'BRANCH="{branch}"' in setup
 assert 'WORKFLOW_PATH=".github/workflows/deploy-chiba.yml"' in setup
@@ -61,7 +57,8 @@ assert "iam.workloadIdentityUser" in setup
 assert "iam.serviceAccountKeys.create" not in setup
 assert "FIREBASE_SERVICE_ACCOUNT_IPHONE_NAVI" not in docs
 assert "git clone --depth 1 --branch" in docs
-assert workflow_ref in docs
+assert f"Branch: `{branch}`" in docs
+assert "Workflow file: `.github/workflows/deploy-chiba.yml`" in docs
 
 for step_name in (
     "Configure GitHub Pages",
