@@ -69,6 +69,9 @@ For a manual static Hosting preview deployment, the documented service-account r
 - Firebase Hosting Admin: `roles/firebasehosting.admin`
 - Firebase Authentication Admin: `roles/firebaseauth.admin` (the action may add preview domains to Auth authorized domains)
 - Service Usage API Keys Viewer: `roles/serviceusage.apiKeysViewer`
+- Service Usage Consumer: `roles/serviceusage.serviceUsageConsumer` (needed by current firebase-tools releases to verify that the Hosting API is enabled before deployment).
+
+The upstream action's older service-account guide does not yet list Service Usage Consumer, but an open upstream issue reports that firebase-tools 15.34.1 and later require it for deploys. We include it to avoid a predictable 403 with the action's default `firebaseToolsVersion: latest`.
 
 Do not grant Cloud Run Viewer (`roles/run.viewer`) unless the Hosting configuration later adds rewrites to Cloud Run or Cloud Functions; the current static site has no such rewrite.
 
