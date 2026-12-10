@@ -42,9 +42,22 @@ The existing build workflow already assembles the static website into `_site` on
 
 No deployment is performed by this configuration or documentation change.
 
-Do not add a live-channel deploy step or deploy on merge. The intended first milestone is a manually gated Firebase Hosting **preview channel** only, after the preview workflow and credentials have been reviewed and explicitly approved.
+Do not add a live-channel deploy step or deploy on merge. The intended first milestone is a manually gated Firebase Hosting **preview channel** only, after the preview workflow and credentials have been reviewed and explicitly approved. The workflow input defaults to `false`, the preview step is restricted to branch `docs/firebase-hosting-iphone-only-setup-20261210`, and the channel is fixed to `iphone-navi-preview` (never `live`).
 
 The existing PR #2 and PR #6 must remain Draft and unmerged. Do not publish GitHub Pages or deploy Firebase Hosting from either PR.
+
+## Preview workflow behavior
+
+The existing `.github/workflows/deploy-chiba.yml` is reused so the validated Chiba build and its generated `_site` directory are not duplicated.
+
+- The `workflow_dispatch` input `deploy_firebase_preview` is Boolean and defaults to `false`.
+- Firebase deployment runs only when the event is manual, the input is explicitly `true`, the ref is exactly `docs/firebase-hosting-iphone-only-setup-20261210`, and the repository secret is present.
+- The action is pinned to the verified Firebase action commit `500ac625ca2dd40cbd15f7659af953801858032a` (release v0.11.0).
+- The channel is hard-coded to `iphone-navi-preview`, expires after 3 days, and PR auto-comments are disabled.
+- No `repoToken` is supplied. The URL is recorded in the workflow summary.
+- The existing GitHub Pages steps in the integration workflow remain restricted to pushes to `main`; this PR branch's manual run does not meet those conditions.
+
+Important: the repository's current **main-branch** copy of `deploy-chiba.yml` predates this guarded configuration and has unconditional GitHub Pages steps for `workflow_dispatch`. When manually running this workflow, select the branch `docs/firebase-hosting-iphone-only-setup-20261210` in the GitHub Actions branch selector. **Never select `main`** for this workflow; that would run the old main-branch workflow and publish GitHub Pages.
 
 ## Authentication approach
 
@@ -57,10 +70,10 @@ Workload Identity Federation is generally preferable to long-lived service-accou
 ## Remaining gates
 
 1. Confirm this branch's `firebase.json` and `.firebaserc` are accepted by Firebase CLI from the repository root.
-2. Design a separate manual-only preview workflow that builds the Chiba site into `_site` and deploys only to a named preview channel.
-3. Add a fail-closed guard: no Firebase deploy unless a manual input explicitly requests preview deployment and the required GitHub secret is present.
+2. Review the manually gated preview step and run static workflow validation.
+3. Create and register the least-privilege service-account secret `FIREBASE_SERVICE_ACCOUNT_IPHONE_NAVI`; the key must never be committed or pasted into chat.
 4. Do not configure live-channel deployment.
-5. Run static validation first; only after explicit approval run a preview deployment.
+5. Only after explicit approval, dispatch the workflow from branch `docs/firebase-hosting-iphone-only-setup-20261210` with `deploy_firebase_preview=true`. Do not dispatch from `main`.
 6. Open the preview URL on iPhone Safari and validate the PWA shell, map assets, offline install behavior, and memory constraints. A successful deployment alone is not proof of iPhone compatibility.
 
 ## Official references
@@ -68,3 +81,4 @@ Workload Identity Federation is generally preferable to long-lived service-accou
 - Firebase Hosting GitHub integration: https://firebase.google.com/docs/hosting/github-integration
 - Firebase CLI reference: https://firebase.google.com/docs/cli/
 - Firebase Hosting deploy action service-account setup: https://github.com/FirebaseExtended/action-hosting-deploy/blob/main/docs/service-account.md
+- Pinned action release: https://github.com/FirebaseExtended/action-hosting-deploy/releases/tag/v0.11.0
