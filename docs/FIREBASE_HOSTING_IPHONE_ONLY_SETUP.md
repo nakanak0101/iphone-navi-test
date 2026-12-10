@@ -55,6 +55,7 @@ The existing `.github/workflows/deploy-chiba.yml` is reused so the validated Chi
 - The action is pinned to the verified Firebase action commit `500ac625ca2dd40cbd15f7659af953801858032a` (release v0.11.0).
 - The channel is hard-coded to `iphone-navi-preview`, expires after 3 days, and PR auto-comments are disabled.
 - No `repoToken` is supplied. The URL is recorded in the workflow summary.
+- Firebase preview URLs are public to anyone who has the URL and the preview serves the real Firebase project backend. Do not put private content in the preview. The current app is static; review backend interactions if Firebase services are added later.
 - The existing GitHub Pages steps in the integration workflow remain restricted to pushes to `main`; this PR branch's manual run does not meet those conditions.
 
 Important: the repository's current **main-branch** copy of `deploy-chiba.yml` predates this guarded configuration and has unconditional GitHub Pages steps for `workflow_dispatch`. When manually running this workflow, select the branch `docs/firebase-hosting-iphone-only-setup-20261210` in the GitHub Actions branch selector. **Never select `main`** for this workflow; that would run the old main-branch workflow and publish GitHub Pages.
@@ -63,7 +64,15 @@ Important: the repository's current **main-branch** copy of `deploy-chiba.yml` p
 
 Firebase's official GitHub integration documentation describes `firebase init hosting:github`. It creates a deploy-capable service account, stores its JSON key as a GitHub repository secret, and generates workflow files. The generated workflow must be reviewed before use: its optional live deployment behavior must remain disabled for this project.
 
-The service-account JSON key is a long-lived secret. Never commit it, paste it into chat, or put it in a repository file. If the CLI setup is used, let Firebase CLI write the secret directly to GitHub. Limit the service account to the permissions required for Hosting preview deployment.
+For a manual static Hosting preview deployment, the documented service-account roles are:
+
+- Firebase Hosting Admin: `roles/firebasehosting.admin`
+- Firebase Authentication Admin: `roles/firebaseauth.admin` (the action may add preview domains to Auth authorized domains)
+- Service Usage API Keys Viewer: `roles/serviceusage.apiKeysViewer`
+
+Do not grant Cloud Run Viewer (`roles/run.viewer`) unless the Hosting configuration later adds rewrites to Cloud Run or Cloud Functions; the current static site has no such rewrite.
+
+The service-account JSON key is a long-lived secret. Never commit it, paste it into chat, or put it in a repository file. Store it only as the GitHub repository Actions secret `FIREBASE_SERVICE_ACCOUNT_IPHONE_NAVI`. If the CLI setup is used, let Firebase CLI write the secret directly to GitHub. If creating it manually, copy the JSON directly into that GitHub secret field and then remove the downloaded key file from the iPhone's Downloads/Files location when it is no longer needed.
 
 Workload Identity Federation is generally preferable to long-lived service-account keys for Google Cloud, but the Firebase Hosting deploy action's documented setup currently uses a service-account JSON key. Do not switch authentication methods without verifying that the exact Firebase deploy action supports the chosen method.
 
