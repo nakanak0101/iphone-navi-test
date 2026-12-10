@@ -2,6 +2,12 @@ name: Build and publish iPhone NAVI Chiba offline package
 
 on:
   workflow_dispatch:
+    inputs:
+      deploy_firebase_preview:
+        description: "Deploy the completed build to the fixed Firebase preview channel (never live)"
+        required: false
+        type: boolean
+        default: false
   pull_request:
     branches:
       - main
@@ -268,6 +274,54 @@ jobs:
             ${{ runner.temp }}/navi-source/iphone_navi_v1_6/data/regions/chiba/build-report.json
           if-no-files-found: ignore
           retention-days: 14
+
+      # Firebase preview deployment is explicitly opt-in and restricted to this review branch.
+      # Do not remove the non-live channel ID or the branch guard.
+      - name: Validate Firebase preview deployment gate
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_firebase_preview == true
+        shell: bash
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_IPHONE_NAVI }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/heads/docs/firebase-hosting-iphone-only-setup-20261210" ]]; then
+            echo "::error::Firebase preview deployment is allowed only from docs/firebase-hosting-iphone-only-setup-20261210."
+            exit 1
+          fi
+          if [[ -z "${FIREBASE_SERVICE_ACCOUNT:-}" ]]; then
+            echo "::error::Missing repository secret FIREBASE_SERVICE_ACCOUNT_IPHONE_NAVI."
+            exit 1
+          fi
+          echo "Preview deployment gate passed. Destination channel: iphone-navi-preview."
+
+      - name: Deploy to Firebase Hosting preview channel
+        id: firebase_preview
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_firebase_preview == true && github.ref == 'refs/heads/docs/firebase-hosting-iphone-only-setup-20261210'
+        uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_IPHONE_NAVI }}
+          projectId: iphone-navi
+          channelId: iphone-navi-preview
+          expires: 3d
+          entryPoint: .
+          disableComment: true
+
+      - name: Record Firebase preview URL
+        if: steps.firebase_preview.outcome == 'success'
+        shell: bash
+        env:
+          PREVIEW_URL: ${{ steps.firebase_preview.outputs.details_url }}
+          EXPIRES_AT: ${{ steps.firebase_preview.outputs.expire_time_formatted }}
+        run: |
+          set -euo pipefail
+          test -n "$PREVIEW_URL"
+          {
+            echo "## Firebase Hosting preview"
+            echo
+            echo "- URL: $PREVIEW_URL"
+            echo "- Expires: $EXPIRES_AT"
+            echo "- Channel: iphone-navi-preview"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Configure GitHub Pages
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
