@@ -40,14 +40,14 @@ if gcloud iam workload-identity-pools providers describe "$PROVIDER_ID" --projec
   # Update existing providers too, so reruns repair stale or overly broad trust conditions.
   gcloud iam workload-identity-pools providers update-oidc "$PROVIDER_ID" \
     --project="$PROJECT_ID" --location="$LOCATION" --workload-identity-pool="$POOL_ID" \
-    --display-name="iphone-navi-test restricted GitHub workflow" \
+    --display-name="iPhone NAVI GitHub OIDC" \
     --issuer-uri="$ISSUER_URI" \
     --attribute-mapping="$ATTRIBUTE_MAPPING" \
     --attribute-condition="$ATTRIBUTE_CONDITION"
 else
   gcloud iam workload-identity-pools providers create-oidc "$PROVIDER_ID" \
     --project="$PROJECT_ID" --location="$LOCATION" --workload-identity-pool="$POOL_ID" \
-    --display-name="iphone-navi-test restricted GitHub workflow" \
+    --display-name="iPhone NAVI GitHub OIDC" \
     --issuer-uri="$ISSUER_URI" \
     --attribute-mapping="$ATTRIBUTE_MAPPING" \
     --attribute-condition="$ATTRIBUTE_CONDITION"
