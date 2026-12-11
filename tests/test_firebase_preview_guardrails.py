@@ -49,6 +49,7 @@ assert "attribute.workflow_ref=assertion.workflow_ref" in setup
 assert "assertion.workflow_ref == '$WORKFLOW_REF'" in setup
 assert "providers update-oidc" in setup, "Existing providers must be tightened on rerun"
 assert "providers create-oidc" in setup
+assert all(len(name) <= 32 for name in re.findall(r'--display-name="([^"]+)"', setup))
 assert "PROJECT_NUMBER" in setup and "ACTUAL_PROJECT_NUMBER" in setup
 assert "gcloud services enable iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com firebasehosting.googleapis.com" in setup
 assert "roles/firebasehosting.admin" in setup
