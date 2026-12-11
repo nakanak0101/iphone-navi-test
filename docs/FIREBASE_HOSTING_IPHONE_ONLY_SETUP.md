@@ -1,0 +1,101 @@
+# Firebase Hosting: iPhone-only setup notes
+
+Last checked: 2026-12-11
+
+## Verified account/project state
+
+- Firebase project ID: `iphone-navi`
+- Firebase project number: `750641898048`
+- Firebase project lifecycle state: `ACTIVE`
+- Firebase Hosting site ID: `iphone-navi`
+- Default Hosting URL: `https://iphone-navi.web.app`
+- Firebase CLI login was previously completed successfully in Cloud Shell.
+
+The Hosting site already exists. It does not need to be provisioned again.
+
+## Deployment safety
+
+No deployment is performed by the setup script.
+
+- PR #2, #6 and #7 remain Draft and unmerged.
+- Firebase preview deployment is manual opt-in only.
+- The preview channel is fixed to `iphone-navi-preview` and expires after 3 days.
+- No live-channel deployment is configured.
+- GitHub Pages steps remain restricted to pushes to `main`.
+- Dispatch only from branch `docs/firebase-hosting-iphone-only-setup-20261210`; do not dispatch this workflow from `main`.
+
+## Authentication design: Workload Identity Federation
+
+This branch uses GitHub OIDC with Google Workload Identity Federation (WIF), not a downloadable service-account JSON key.
+
+The trust condition requires all of the following:
+- Repository: `nakanak0101/iphone-navi-test`
+- Branch: `docs/firebase-hosting-iphone-only-setup-20261210`
+- Event: `workflow_dispatch`
+- Workflow file: `.github/workflows/deploy-chiba.yml`
+
+The setup script also updates an existing OIDC provider, rather than leaving an earlier, broader condition in place.
+
+Benefits:
+- No long-lived private key is created or stored in GitHub.
+- GitHub receives short-lived credentials for the approved workflow invocation.
+- The service account is granted the Firebase Hosting product role and Service Usage Consumer role.
+- Firebase Hosting currently does not support custom roles, so the predefined Hosting Admin role is broader than a single preview channel. The workflow itself limits its deployment command to the named non-live preview channel; keep the workflow branch and provider condition protected.
+
+The workflow uses the Google-maintained `google-github-actions/auth@v3` action pinned to commit `7c6bc770dae815cd3e89ee6cdf493a5fab2cc093`. Firebase CLI runs with Application Default Credentials.
+
+## One-time Google Cloud setup (iPhone steps)
+
+Use Safari and sign in to the Google account that has permission to create IAM resources in project `iphone-navi`.
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/?project=iphone-navi).
+2. Open Cloud Shell (terminal icon near the top of the page) and wait until the terminal is ready.
+3. Paste this single command into Cloud Shell:
+
+```bash
+git clone --depth 1 --branch docs/firebase-hosting-iphone-only-setup-20261210 https://github.com/nakanak0101/iphone-navi-test.git iphone-navi-wif && cd iphone-navi-wif && bash tools/setup_firebase_wif.sh
+```
+
+Before accepting any permission prompt, confirm the project shown is `iphone-navi`. The script independently checks both the project ID and project number `750641898048`, and stops if they do not match.
+
+The script:
+- Enables the required IAM, IAM Credentials, Security Token Service, and Firebase Hosting APIs.
+- Creates the Workload Identity Pool and deploy service account if they are missing.
+- Creates or updates the GitHub OIDC provider with the repository, branch, manual-event, and exact-workflow restrictions.
+- Grants the service-account federation binding and the required project roles.
+- Prints the two GitHub repository variables needed below.
+
+This changes Google Cloud IAM/API configuration. It does **not** create or export a service-account key, deploy Firebase Hosting, publish GitHub Pages, or merge a pull request. The active Google account needs permission to enable APIs and administer IAM. Re-running the script is supported; it refreshes the OIDC provider restrictions.
+
+## One-time GitHub repository variables
+
+Open [GitHub Actions variables](https://github.com/nakanak0101/iphone-navi-test/settings/variables/actions) in Safari and create these **repository variables** (not secrets), using the exact values printed by Cloud Shell:
+
+- `GCP_WIF_PROVIDER`: the full provider resource name.
+- `GCP_WIF_SERVICE_ACCOUNT`: the deploy service-account email.
+
+These are resource identifiers, not credentials. Do not create `FIREBASE_SERVICE_ACCOUNT_IPHONE_NAVI`; the WIF workflow does not use it.
+
+## Manual preview deployment (separate approval step)
+
+Do not do this as part of the initial IAM setup.
+
+Only after the setup is complete and you explicitly decide to publish a temporary public preview:
+1. Open the repository's Actions tab.
+2. Select `Build and publish iPhone NAVI Chiba offline package`.
+3. Select branch `docs/firebase-hosting-iphone-only-setup-20261210`.
+4. Set `deploy_firebase_preview` to `true`.
+5. Start the run.
+
+The workflow builds the Chiba package, authenticates through GitHub OIDC, and deploys only to `iphone-navi-preview`. The preview URL is public to anyone who knows it and uses the real Firebase project resources. Do not put private content in the preview.
+
+A successful deployment is not proof of successful offline navigation on an actual iPhone. iPhone Safari checks for PWA behavior, MapLibre/PMTiles rendering, offline storage, and memory use remain a separate test.
+
+## Official references
+
+- [Firebase CLI: Application Default Credentials in CI](https://firebase.google.com/docs/cli#use-the-cli-with-ci-systems)
+- [Google GitHub Actions Auth: Workload Identity Federation](https://github.com/google-github-actions/auth)
+- [Firebase Hosting preview channels](https://firebase.google.com/docs/hosting/test-preview-deploy)
+- [Firebase IAM permissions and Hosting role limitations](https://firebase.google.com/docs/projects/iam/permissions)
+- [Google Cloud: Workload Identity Federation provider management](https://docs.cloud.google.com/iam/docs/manage-workload-identity-pools-providers)
+- [Google Cloud Shell terminal](https://docs.cloud.google.com/shell/docs/use-cloud-shell-terminal)

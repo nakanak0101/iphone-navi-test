@@ -2,6 +2,12 @@ name: Build and publish iPhone NAVI Chiba offline package
 
 on:
   workflow_dispatch:
+    inputs:
+      deploy_firebase_preview:
+        description: "Deploy the completed build to the fixed Firebase preview channel (never live)"
+        required: false
+        type: boolean
+        default: false
   pull_request:
     branches:
       - main
@@ -268,6 +274,63 @@ jobs:
             ${{ runner.temp }}/navi-source/iphone_navi_v1_6/data/regions/chiba/build-report.json
           if-no-files-found: ignore
           retention-days: 14
+
+      # Firebase preview deployment is explicitly opt-in and restricted to this review branch.
+      # Do not remove the non-live channel ID or the branch guard.
+      - name: Validate Firebase preview deployment gate
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_firebase_preview == true
+        shell: bash
+        env:
+          WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          WIF_SERVICE_ACCOUNT: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/heads/docs/firebase-hosting-iphone-only-setup-20261210" ]]; then
+            echo "::error::Firebase preview deployment is allowed only from docs/firebase-hosting-iphone-only-setup-20261210."
+            exit 1
+          fi
+          test -n "${WIF_PROVIDER:-}" || { echo "::error::Missing repository variable GCP_WIF_PROVIDER."; exit 1; }
+          test -n "${WIF_SERVICE_ACCOUNT:-}" || { echo "::error::Missing repository variable GCP_WIF_SERVICE_ACCOUNT."; exit 1; }
+          echo "WIF configuration present. Destination channel: iphone-navi-preview."
+
+      - name: Authenticate to Google Cloud with Workload Identity Federation
+        id: google_auth
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_firebase_preview == true && github.ref == 'refs/heads/docs/firebase-hosting-iphone-only-setup-20261210'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: iphone-navi
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+
+      - name: Deploy to Firebase Hosting preview channel
+        id: firebase_preview
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_firebase_preview == true && github.ref == 'refs/heads/docs/firebase-hosting-iphone-only-setup-20261210'
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/firebase-preview-deploy.log"
+          npx --yes firebase-tools@15.34.1 hosting:channel:deploy iphone-navi-preview \
+            --site iphone-navi --project iphone-navi --expires 3d --non-interactive 2>&1 | tee "$LOG"
+          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.web\.app' "$LOG" | tail -n 1 || true)"
+          test -n "$PREVIEW_URL" || { echo "::error::Firebase CLI completed without a detectable preview URL."; exit 1; }
+          echo "preview_url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Record Firebase preview URL
+        if: steps.firebase_preview.outcome == 'success'
+        shell: bash
+        env:
+          PREVIEW_URL: ${{ steps.firebase_preview.outputs.preview_url }}
+        run: |
+          set -euo pipefail
+          test -n "$PREVIEW_URL"
+          {
+            echo "## Firebase Hosting preview"
+            echo
+            echo "- URL: $PREVIEW_URL"
+            echo "- Channel: iphone-navi-preview"
+            echo "- Expiry: 3 days"
+            echo "- Authentication: GitHub OIDC / Google Workload Identity Federation"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Configure GitHub Pages
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

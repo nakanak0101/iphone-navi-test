@@ -4,8 +4,12 @@ on:
   push:
     branches:
       - integrate/v1.6.2-source-20261205
+      - docs/firebase-hosting-iphone-only-setup-20261210
     paths:
       - "iphone_navi_v1_6.zip"
+      - ".github/workflows/deploy-chiba.yml"
+      - "firebase.json"
+      - ".firebaserc"
       - "tools/**"
       - "tests/**"
       - "experiments/**"
@@ -215,4 +219,5 @@ jobs:
           python -m unittest discover -s "$APP_DIR/tests" -p 'routing_rules_test.py' -v
           python -m py_compile "$APP_DIR"/tools/*.py "$APP_DIR"/tests/*.py tools/*.py tests/*.py
           python tests/test_mobile_payload_report.py
-          bash -n "$APP_DIR"/tools/build_chiba.sh "$APP_DIR"/tools/vendor_assets.sh
+          bash -n "$APP_DIR"/tools/build_chiba.sh "$APP_DIR"/tools/vendor_assets.sh tools/setup_firebase_wif.sh
+          python tests/test_firebase_preview_guardrails.py
