@@ -58,6 +58,24 @@ if ! gcloud iam service-accounts describe "$SERVICE_ACCOUNT_ID@$PROJECT_ID.iam.g
 fi
 
 SA="$SERVICE_ACCOUNT_ID@$PROJECT_ID.iam.gserviceaccount.com"
+
+# Newly created service accounts can take 60 seconds or more to become visible.
+# Poll with bounded backoff before granting project-level roles.
+echo "Waiting for service account visibility: $SA"
+visible=false
+for delay in 5 10 15 20 20 20; do
+  if gcloud iam service-accounts describe "$SA" --project="$PROJECT_ID" >/dev/null 2>&1; then
+    visible=true
+    break
+  fi
+  echo "Service account not visible yet; retrying in ${delay}s..."
+  sleep "$delay"
+done
+[[ "$visible" == true ]] || {
+  echo "Service account is still not visible. Wait a minute and rerun this script."
+  exit 1
+}
+
 POOL_NAME="projects/$PROJECT_NUMBER/locations/$LOCATION/workloadIdentityPools/$POOL_ID"
 PROVIDER_NAME="$POOL_NAME/providers/$PROVIDER_ID"
 MEMBER="principalSet://iam.googleapis.com/$POOL_NAME/attribute.repository/$REPO"
