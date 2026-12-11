@@ -51,6 +51,8 @@ assert "providers update-oidc" in setup, "Existing providers must be tightened o
 assert "providers create-oidc" in setup
 assert all(len(name) <= 32 for name in re.findall(r'--display-name="([^"]+)"', setup))
 assert "PROJECT_NUMBER" in setup and "ACTUAL_PROJECT_NUMBER" in setup
+assert "Waiting for service account visibility" in setup
+assert "sleep \"$delay\"" in setup
 assert "gcloud services enable iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com firebasehosting.googleapis.com" in setup
 assert "roles/firebasehosting.admin" in setup
 assert "roles/serviceusage.serviceUsageConsumer" in setup
