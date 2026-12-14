@@ -245,6 +245,7 @@ jobs:
           mkdir -p "$SITE"
           cp -a index.html manifest.webmanifest sw.js css js vendor assets data "$SITE/"
           touch "$SITE/.nojekyll"
+          python "$GITHUB_WORKSPACE/tools/validate_pwa_package.py" --root "$SITE"
 
           SITE_BYTES="$(du -sb "$SITE" | awk '{print $1}')"
           echo "Static site size: $SITE_BYTES bytes"
