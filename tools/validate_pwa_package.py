@@ -102,10 +102,10 @@ def validate(root: Path) -> dict[str, int]:
 
     if "function buildNodeSpatialIndex(graph)" not in osm_graph or "function buildSegmentIndex(graph)" not in osm_graph:
         fail("OSM spatial indexes are not lazy-built after routing graph conversion")
-    if "graph.segments || buildSegmentIndex(graph)" not in osm_graph:
-        fail("GPS segment index is not built on demand")
-    if "graph.spatial || buildNodeSpatialIndex(graph)" not in osm_graph:
-        fail("Node spatial index is not built on demand")
+    if "buildSegmentIndex(graph)" not in osm_graph or "graph.segments = buildSegmentIndex(graph)" not in osm_graph:
+        fail("GPS segment index is not built and cached on demand")
+    if "buildNodeSpatialIndex(graph)" not in osm_graph or "graph.spatial = buildNodeSpatialIndex(graph)" not in osm_graph:
+        fail("Node spatial index is not built and cached on demand")
 
     return {
         "shell_files": len(shell),
