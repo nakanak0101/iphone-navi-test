@@ -11,6 +11,7 @@ firebase = json.loads((ROOT / "firebase.json").read_text(encoding="utf-8"))
 firebaserc = json.loads((ROOT / ".firebaserc").read_text(encoding="utf-8"))
 setup = (ROOT / "tools/setup_firebase_wif.sh").read_text(encoding="utf-8")
 docs = (ROOT / "docs/FIREBASE_HOSTING_IPHONE_ONLY_SETUP.md").read_text(encoding="utf-8")
+runtime_workflow = (ROOT / ".github/workflows/validate-runtime.yml").read_text(encoding="utf-8")
 
 assert firebase["hosting"]["public"] == "_site"
 assert firebaserc["projects"]["default"] == "iphone-navi"
@@ -91,6 +92,7 @@ assert 'test "${PREVIEW_ENVIRONMENT_READY:-}" = "true"' in preview_job
 assert "Configure the firebase-preview protection rules first" in preview_job
 assert "automatically creates an Environment" in docs
 assert "FIREBASE_PREVIEW_ENVIRONMENT_READY=true" in docs
+assert '"docs/**"' in runtime_workflow
 assert "protected: false" in docs
 
 # Authentication-only path must use the already allowlisted workflow and never deploy.
