@@ -125,3 +125,10 @@ The WIF verification mode also calls Cloud Resource Manager `projects.testIamPer
 The check fails if any permission is missing. It deliberately does not request destructive `firebasehosting.sites.delete` permission or attempt to create a Hosting site/channel, upload a version, create a release, or deploy content.
 
 A successful result confirms that the service account has the required Hosting read/update permission set at the project level. Firebase documents the Hosting Admin role as full read/write access to Hosting resources and lists the `firebasehosting.sites.*` permissions; preview channel creation/deployment itself is a separate API operation. Therefore this read-only check is strong IAM evidence, but it is not a live end-to-end deployment test. No Hosting publication is performed by this verification path.
+
+
+## GitHub Actions permission boundaries
+
+The workflow keeps the default token scope at `contents: read`. The Chiba build/test job receives only `contents: read`; it does not receive Pages write permission or the GitHub OIDC token permission. Firebase preview publishing is a separate job, gated to the manual dispatch, the named review branch, and the explicit preview input; only that job receives `id-token: write`. GitHub Pages publishing is another separate job, gated to a push on `main`; only that job receives `pages: write` and `id-token: write`. The prepared static site is passed between jobs as a one-day Actions artifact.
+
+This separation reduces the impact of code executed during pull-request build/test runs: those runs do not inherit the publishing job permissions. Google WIF still independently checks repository, branch, event, and exact workflow reference before allowing service-account impersonation.
