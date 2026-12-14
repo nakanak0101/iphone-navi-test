@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+from apply_lazy_spatial_indexes_patch import patch_graph
+
+
+class LazySpatialIndexPatchTests(unittest.TestCase):
+    def test_defers_both_indexes_until_first_query(self):
+        source = (ROOT / "tools" / "fixtures" / "osm-graph-spatial-fixture.js").read_text(encoding="utf-8")
+        patched = patch_graph(source)
+        self.assertIn("spatial = null, segments = null", patched)
+        self.assertIn("function buildNodeSpatialIndex(graph)", patched)
+        self.assertIn("function buildSegmentIndex(graph)", patched)
+        self.assertIn("graph.spatial || buildNodeSpatialIndex(graph)", patched)
+        self.assertIn("graph.segments || buildSegmentIndex(graph)", patched)
+        self.assertNotIn("spatial[key] || (spatial[key] = [])).push(id)", patched)
+        self.assertNotIn("const minLon = Math.min(a.lon, b.lon), maxLon", patched)
+        self.assertEqual(patch_graph(patched), patched)
+
+    def test_unknown_source_fails_closed(self):
+        with self.assertRaises(ValueError):
+            patch_graph("window.NaviOSMGraph = (() => {})();")
+
+
+if __name__ == "__main__":
+    unittest.main()
