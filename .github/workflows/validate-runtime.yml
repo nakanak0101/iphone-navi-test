@@ -273,6 +273,12 @@ jobs:
           set -euo pipefail
           python tests/test_v163_routing_contracts.py
 
+      - name: Parse deployment workflow YAML
+        shell: bash
+        run: |
+          set -euo pipefail
+          ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/deploy-chiba.yml"); puts "deploy-chiba.yml YAML syntax: PASS"'
+
       - name: Run Python, syntax and static checks
         shell: bash
         run: |
