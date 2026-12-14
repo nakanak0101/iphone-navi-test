@@ -121,6 +121,9 @@ assert "gcloud services enable iam.googleapis.com iamcredentials.googleapis.com 
 assert "roles/firebasehosting.admin" in setup
 assert "firebasehosting.sites.create" in docs and "firebasehosting.sites.delete" in docs
 assert "residual risk" in docs
+assert "Offline PWA source package audit" in docs
+assert "1,024 PBF files" in docs
+assert "full Chiba regional data build" in docs
 assert "roles/serviceusage.serviceUsageConsumer" in setup
 assert "iam.workloadIdentityUser" in setup
 assert "iam.serviceAccountKeys.create" not in setup
