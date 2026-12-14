@@ -80,7 +80,7 @@ assert "      id-token: write" in preview_job
 assert "      pages: write" not in preview_job
 pages_job = workflow.split("  deploy-github-pages:", 1)[1]
 assert "    if: github.event_name == 'push' && github.ref == 'refs/heads/main'" in pages_job
-assert "      pages: write\n      id-token: write" in pages_job
+assert "      contents: read\n      pages: write\n      id-token: write" in pages_job
 assert "needs: build-and-deploy" in pages_job
 assert "iphone-navi-static-site" in workflow
 assert "include-hidden-files: true" in workflow
