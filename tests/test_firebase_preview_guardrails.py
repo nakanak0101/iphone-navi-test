@@ -209,7 +209,7 @@ assert "No Firebase Hosting resource was created or modified; no deployment was 
 assert "firebasehosting.sites.delete" not in workflow
 assert "firebasehosting.sites.create" not in workflow
 assert "verify-firebase-wif" in workflow
-assert "if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.verify_firebase_wif == true) }}" in workflow
+assert "if: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_firebase_wif == true }}" in workflow
 assert "hosting:channel:deploy iphone-navi-preview" in workflow
 assert "deploy_firebase_preview == true" in workflow
 
