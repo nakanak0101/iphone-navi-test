@@ -89,6 +89,9 @@ assert "url: ${{ steps.firebase_preview.outputs.preview_url }}" in preview_job
 assert "FIREBASE_PREVIEW_ENVIRONMENT_READY" in preview_job
 assert 'test "${PREVIEW_ENVIRONMENT_READY:-}" = "true"' in preview_job
 assert "Configure the firebase-preview protection rules first" in preview_job
+assert "automatically creates an Environment" in docs
+assert "FIREBASE_PREVIEW_ENVIRONMENT_READY=true" in docs
+assert "protected: false" in docs
 
 # Authentication-only path must use the already allowlisted workflow and never deploy.
 assert re.search(
