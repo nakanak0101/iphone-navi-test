@@ -16,6 +16,7 @@ PATCHERS = (
     "apply_storage_preflight_patch.py",
     "apply_storage_persistence_patch.py",
     "apply_pwa_ready_status_patch.py",
+    "apply_vendor_assets_pin_patch.py",
 )
 
 
