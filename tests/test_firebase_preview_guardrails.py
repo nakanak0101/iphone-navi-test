@@ -159,6 +159,9 @@ assert "there is currently no separate human approval step" in docs
 assert "FIREBASE_PREVIEW_ENVIRONMENT_READY=true" in docs
 assert '"docs/**"' in runtime_workflow
 assert "protected: false" in docs
+assert "Known release blocker: routing JSON peak memory" in docs
+assert "does not remove the full-text/JSON-parse peak" in docs
+assert "not yet the production graph loader" in docs
 
 # Authentication-only path must use the already allowlisted workflow and never deploy.
 assert re.search(
