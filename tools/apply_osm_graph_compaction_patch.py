@@ -9,42 +9,40 @@ import sys
 
 NODE_OLD = "nodes[id] = { id, lon, lat, x: lon, y: lat };"
 NODE_NEW = "nodes[id] = { id, lon, lat };"
-SEGMENT_OLD = "const segment = { from: source.from, to: source.to, edge, minLon, maxLon, minLat, maxLat };"
-SEGMENT_NEW = "const segment = { from: source.from, to: source.to, edge };"
+SEGMENT_FOR_EAGER_OLD = "const segment = { from: source.from, to: source.to, edge, minLon, maxLon, minLat, maxLat };"
+SEGMENT_FOR_EAGER_NEW = "const segment = { from: source.from, to: source.to, edge };"
+SEGMENT_FOR_LAZY_OLD = "const segment = { from, to: edge.to, edge, minLon, maxLon, minLat, maxLat };"
+SEGMENT_FOR_LAZY_NEW = "const segment = { from, to: edge.to, edge };"
 
 def patch_text(source: str) -> str:
-    node_done = NODE_NEW in source
-    segment_done = SEGMENT_NEW in source
-    if node_done != segment_done:
-        raise ValueError("OSM graph compaction patch is only partially applied")
-    if node_done:
-        if NODE_OLD in source or SEGMENT_OLD in source:
-            raise ValueError("OSM graph compaction patch contains mixed old/new forms")
+    old_node_count = source.count(NODE_OLD)
+    new_node_count = source.count(NODE_NEW)
+    if old_node_count > 1 or new_node_count > 1 or (old_node_count and new_node_count):
+        raise ValueError("OSM graph node compaction source is duplicated or mixed")
+
+    segment_forms = (
+        (SEGMENT_FOR_EAGER_OLD, SEGMENT_FOR_EAGER_NEW),
+        (SEGMENT_FOR_LAZY_OLD, SEGMENT_FOR_LAZY_NEW),
+    )
+    present = [(old, new) for old, new in segment_forms if old in source or new in source]
+    if len(present) != 1:
+        raise ValueError("Expected exactly one known eager or lazy segment initializer")
+    old_segment, new_segment = present[0]
+    if source.count(old_segment) > 1 or source.count(new_segment) > 1 or (
+        old_segment in source and new_segment in source
+    ):
+        raise ValueError("OSM graph segment initializer is duplicated or mixed")
+
+    node_is_old = old_node_count == 1
+    node_is_new = new_node_count == 1
+    segment_is_old = old_segment in source
+    segment_is_new = new_segment in source
+    if node_is_new and segment_is_new:
         return source
+    if not node_is_old or not segment_is_old:
+        raise ValueError("OSM graph compaction patch is only partially applied or source is unknown")
 
-    # Some V1.6.2 source variants already omit segment bounds but still retain
-    # redundant node x/y coordinates. Treat each independently and fail only
-    # when neither target can be found or when a target is duplicated.
-    changes = 0
-    if NODE_OLD in source:
-        if source.count(NODE_OLD) != 1:
-            raise ValueError("Expected exactly one redundant node x/y field initializer")
-        source = source.replace(NODE_OLD, NODE_NEW, 1)
-        changes += 1
-    elif NODE_NEW not in source:
-        raise ValueError("Node coordinate initializer is neither known old nor known compact form")
-
-    if SEGMENT_OLD in source:
-        if source.count(SEGMENT_OLD) != 1:
-            raise ValueError("Expected exactly one unused segment bounding-box initializer")
-        source = source.replace(SEGMENT_OLD, SEGMENT_NEW, 1)
-        changes += 1
-    elif SEGMENT_NEW not in source:
-        raise ValueError("Segment initializer is neither known old nor known compact form")
-
-    if changes == 0:
-        return source
-    return source
+    return source.replace(NODE_OLD, NODE_NEW, 1).replace(old_segment, new_segment, 1)
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
