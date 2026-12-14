@@ -103,13 +103,11 @@ A successful deployment is not proof of successful offline navigation on an actu
 
 ## WIF authentication-only verification (no deployment)
 
-After both repository variables have been saved, the WIF trust setup can be checked without building map data or publishing a preview:
+The dedicated workflow file is intentionally the existing `.github/workflows/deploy-chiba.yml`, because the Google Workload Identity Provider trust condition is restricted to that exact workflow reference. No additional workflow file is needed.
 
 1. Open the repository's Actions tab.
-2. Select **Verify Firebase WIF authentication (no deploy)**.
+2. Select **Build and publish iPhone NAVI Chiba offline package**.
 3. Select branch `docs/firebase-hosting-iphone-only-setup-20261210`.
-4. Select **Run workflow**.
+4. Run workflow with `verify_firebase_wif=true` and `deploy_firebase_preview=false`.
 
-This workflow is manual-only and verifies the repository, branch, and event restrictions; checks that both repository variables exist; authenticates through GitHub OIDC and Google Workload Identity Federation; and checks the resulting short-lived external-account credential file.
-
-It does not invoke Firebase CLI, build map assets, deploy a Hosting preview, publish GitHub Pages, or modify Firebase Hosting content. A successful run confirms WIF authentication and service-account impersonation; it does not confirm Firebase Hosting deployment permissions or the iPhone app's runtime behavior.
+The verification path checks that the two repository variables exist, authenticates through GitHub OIDC and Google Workload Identity Federation, and validates the short-lived external-account credential file. It does not invoke Firebase CLI or deploy Hosting. The regular map build steps still run in this workflow; no preview deployment occurs unless the separate `deploy_firebase_preview` input is explicitly set to true. A successful auth-only check confirms WIF authentication and service-account impersonation, but does not verify Firebase Hosting deploy permissions or iPhone runtime behavior.
