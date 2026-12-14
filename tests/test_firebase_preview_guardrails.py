@@ -47,11 +47,25 @@ assert re.search(
     re.DOTALL,
 ), "Preview input must be Boolean and default to false"
 
+assert re.search(
+    r"build_device_package_only:\\s+"
+    r"description:.*?\\s+required: false\\s+type: boolean\\s+default: false",
+    workflow,
+    re.DOTALL,
+), "Device package input must be Boolean and default to false"
+assert "inputs.build_device_package_only == true" in workflow
+assert "if: ${{ github.event_name != 'workflow_dispatch' || (inputs.verify_firebase_wif != true && (inputs.build_device_package_only == true || inputs.deploy_firebase_preview == true)) }}" in workflow
+assert "Validate manual build mode" in workflow
+assert "Choose either build-device-package-only or deploy-firebase-preview, not both." in workflow
+assert "Device-test package build only. Firebase and Pages publishing will be skipped." in workflow
+assert "retention-days: 7" in workflow
+
 branch = "docs/firebase-hosting-iphone-only-setup-20261210"
 auth_sha = "7c6bc770dae815cd3e89ee6cdf493a5fab2cc093"
 preview_condition = (
     "github.event_name == 'workflow_dispatch' && "
     "inputs.deploy_firebase_preview == true && "
+    "inputs.build_device_package_only != true && "
     f"github.ref == 'refs/heads/{branch}'"
 )
 
