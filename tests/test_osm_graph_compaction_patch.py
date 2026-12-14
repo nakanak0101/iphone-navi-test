@@ -17,6 +17,16 @@ class OSMGraphCompactionPatchTests(unittest.TestCase):
         self.assertEqual(patched, "\n".join((NODE_NEW, SEGMENT_NEW)))
         self.assertEqual(patch_text(patched), patched)
 
+    def test_preexisting_compact_segment_is_supported_and_idempotent(self):
+        source = "\n".join((NODE_OLD, SEGMENT_NEW))
+        patched = patch_text(source)
+        self.assertEqual(patched, "\n".join((NODE_NEW, SEGMENT_NEW)))
+        self.assertEqual(patch_text(patched), patched)
+
+    def test_preexisting_compact_nodes_with_old_segment_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, "partially applied"):
+            patch_text("\n".join((NODE_NEW, SEGMENT_OLD)))
+
     def test_partial_patch_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "partially applied"):
             patch_text("\n".join((NODE_NEW, SEGMENT_OLD)))
