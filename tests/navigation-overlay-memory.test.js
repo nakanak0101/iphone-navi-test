@@ -51,7 +51,7 @@ assert.equal(Object.getPrototypeOf(routed.graph), base);
 assert.equal(Object.getPrototypeOf(routed.graph.nodes), base.nodes);
 assert.equal(Object.getPrototypeOf(routed.graph.adjacency), base.adjacency);
 assert.deepEqual(Object.keys(routed.graph.nodes).sort(), ["__nav_goal__", "__nav_start__"]);
-assert.deepEqual(Object.keys(routed.graph.adjacency).sort(), ["A", "B", "__nav_start__"]);
+assert.deepEqual(Object.keys(routed.graph.adjacency).sort(), ["B", "__nav_start__"]);\nassert.equal(routed.graph.adjacency.A, base.adjacency.A, "base adjacency A is inherited without copying");
 assert.equal(routed.graph.adjacency.A, beforeA);
 assert.notEqual(routed.graph.adjacency.B, beforeB,
   "only the goal-origin adjacency list is shadowed in the overlay");
