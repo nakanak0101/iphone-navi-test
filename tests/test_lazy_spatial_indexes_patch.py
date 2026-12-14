@@ -31,12 +31,14 @@ class LazySpatialIndexPatchTests(unittest.TestCase):
         source = (ROOT / "tools" / "fixtures" / "osm-graph-spatial-fixture.js").read_text(encoding="utf-8")
         start = source.index("      const a = nodes[source.from], b = nodes[source.to];")
         end = source.index("      if (consumeGraphInput) raw.edges[sourceIndex] = null;", start)
-        source = source[:start] + "      adjacency[edge.from].push(edge);\\n" + source[end:]
+        # The adjacency push above the start marker is part of graph conversion;
+        # remove only the eager segment/spatial-index block and retain adjacency.
+        source = source[:start] + source[end:]
         source = source.replace("const minLon = Math.min(a.lon, b.lon), maxLon = Math.max(a.lon, b.lon);", "")
         source = source.replace("const minLat = Math.min(a.lat, b.lat), maxLat = Math.max(a.lat, b.lat);", "")
         patched = patch_graph(source)
         self.assertIn("function buildSegmentIndex(graph)", patched)
-        self.assertIn("const segments = graph.segments || buildSegmentIndex(graph);", patched)
+        self.assertIn("graph.segments = buildSegmentIndex(graph)", patched)
         self.assertEqual(patch_graph(patched), patched)
 
     def test_unknown_source_fails_closed(self):
