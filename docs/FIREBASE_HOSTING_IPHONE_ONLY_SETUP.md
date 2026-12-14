@@ -134,6 +134,23 @@ The workflow keeps the default token scope at `contents: read`. The Chiba build/
 This separation reduces the impact of code executed during pull-request build/test runs: those runs do not inherit the publishing job permissions. Google WIF still independently checks repository, branch, event, and exact workflow reference before allowing service-account impersonation.
 
 
+## Offline PWA delivery and cache audit
+
+The Firebase Hosting target is `_site`. The build copies the app shell, service worker, local MapLibre/PMTiles runtime, local Protomaps glyph/sprite files, catalog and generated Chiba regional package into that directory. The release validator checks the Chiba package files, their byte counts and SHA-256 values for gzip payloads, verifies the PMTiles archive, and checks that every offline glyph/sprite manifest entry resolves to a non-empty local file.
+
+The deploy workflow now applies the same validated runtime patch set used by the runtime-validation workflow before creating `_site`: Japanese address/POI search, Service Worker regional-data cache isolation, graph conversion memory reductions, storage capacity preflight, storage-persistence status, and the Service Worker active/readiness status. The build then gives the Service Worker shell a per-run cache namespace. A guard test checks that the deploy build cannot silently omit this patch sequence.
+
+Firebase Hosting response headers are configured to avoid stale shell/runtime files and to prevent large regional data from being duplicated in the browser's HTTP cache:
+- `/sw.js` and `/index.html`: `no-cache, no-store, must-revalidate`.
+- `/manifest.webmanifest`, `/js/**`, `/css/**`, `/vendor/**`, `/assets/**`: `no-cache`.
+- `/data/catalog.json` and `/data/regions/**`: `no-store`.
+
+The Service Worker caches the app shell, local map runtime, and local glyph/sprite assets. Regional package files and the catalog use network-only requests from the Service Worker; the app's explicit offline region copy is stored in IndexedDB. The download path checks estimated storage capacity first and reports whether persistent storage was granted. Browser storage estimates and persistence grants are advisory and can vary by device/browser; they do not guarantee the data can never be evicted.
+
+The Protomaps font/sprite repository was previously fetched from its moving `main` branch. The deployment patcher now pins it to immutable commit `028c18f713baecad011301ff7a69acc39bcc2ae7` (commit date 2025-10-31) before building. The browser runtime versions remain pinned by the vendor script to MapLibre GL 5.6.2, PMTiles 4.3.0 and Protomaps Basemaps 5.7.2. The pinned asset tree contains 1,024 PBF glyph files (~11.5 MB) and 40 v3/v4 sprite files (~0.15 MB); only the v4 set is selected where present. The offline manifest is generated from the downloaded local files and checked before publishing.
+
+CI validation of these source/build contracts is not an iPhone Safari test. A real-device test is still required for installation, first-run cache population, regional download, offline relaunch, MapLibre/PMTiles rendering, route search, GPS tracking, browser storage eviction behavior, and memory pressure.
+
 ## Firebase preview Environment approval gate
 
 The `deploy-firebase-preview` job targets the GitHub Environment named `firebase-preview`. Configure this Environment in repository Settings before enabling the final readiness variable:
