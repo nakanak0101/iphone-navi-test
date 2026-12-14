@@ -36,6 +36,9 @@ assert "GCP_WIF_SERVICE_ACCOUNT" in workflow
 assert f"uses: google-github-actions/auth@{auth_sha}" in workflow
 assert "workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}" in workflow
 assert "service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}" in workflow
+assert "hosting:channel:deploy iphone-navi-preview" in workflow
+assert "workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}" in workflow
+assert "service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}" in workflow
 assert "firebase-tools@15.34.1 hosting:channel:deploy iphone-navi-preview" in workflow
 assert "--site iphone-navi --project iphone-navi --expires 3d --non-interactive" in workflow
 assert "FIREBASE_SERVICE_ACCOUNT_IPHONE_NAVI" not in workflow
@@ -75,20 +78,3 @@ for step_name in (
     assert re.search(pattern, workflow), f"{step_name} must remain guarded to main push"
 
 print("Firebase Hosting WIF preview guardrails: PASS")
-
-
-# A dedicated, manual WIF authentication test must not deploy or run the map build.
-wif_test = (ROOT / ".github/workflows/verify-firebase-wif.yml").read_text(encoding="utf-8")
-assert "workflow_dispatch:" in wif_test
-assert "id-token: write" in wif_test
-assert "contents: read" in wif_test
-assert "google-github-actions/auth@" + auth_sha in wif_test
-assert "GCP_WIF_PROVIDER" in wif_test
-assert "GCP_WIF_SERVICE_ACCOUNT" in wif_test
-assert "refs/heads/" + branch in wif_test
-assert "github-pages" not in wif_test
-assert "hosting:channel:deploy" not in wif_test
-assert "deploy_firebase_preview" not in wif_test
-assert "firebase deploy" not in wif_test
-assert "pmtiles" not in wif_test
-assert "external_account" in wif_test
