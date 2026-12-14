@@ -27,6 +27,10 @@ def local_path(root: Path, value: str, label: str) -> Path:
     target = (root / clean).resolve()
     if root.resolve() not in target.parents and target != root.resolve():
         fail(f"{label} escapes package root: {value}")
+    if clean in ("", "."):
+        if not target.is_dir():
+            fail(f"{label} package root is missing: {value}")
+        return target
     if not target.is_file() or target.stat().st_size <= 0:
         fail(f"{label} is missing or empty: {value}")
     return target
