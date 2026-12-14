@@ -308,7 +308,7 @@ jobs:
           service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
           create_credentials_file: true
 
-      - name: Verify WIF credentials without deployment
+      - name: Verify WIF credentials and Firebase Hosting permissions (read-only)
         if: steps.google_auth_verify_only.outcome == 'success'
         shell: bash
         run: |
@@ -321,7 +321,35 @@ jobs:
           assert data.get("type") == "external_account"
           assert data.get("service_account_impersonation_url")
           print("WIF authentication and service-account impersonation: PASS")
-          print("No Firebase Hosting command or deployment was executed.")
+          PY
+
+          # Resource Manager testIamPermissions is a read-only authorization check.
+          # It does not create a site/channel, upload a version, or publish a release.
+          ACCESS_TOKEN="$(gcloud auth print-access-token)"
+          RESPONSE="$(curl --fail --silent --show-error \
+            -X POST \
+            -H "Authorization: Bearer $ACCESS_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data '{"permissions":["firebasehosting.sites.get","firebasehosting.sites.list","firebasehosting.sites.update","serviceusage.services.use"]}' \
+            "https://cloudresourcemanager.googleapis.com/v1/projects/iphone-navi:testIamPermissions")"
+          printf '%s' "$RESPONSE" > "$RUNNER_TEMP/firebase-hosting-tested-permissions.json"
+          python - "$RUNNER_TEMP/firebase-hosting-tested-permissions.json" <<'PY'
+          import json, pathlib, sys
+          response = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          granted = set(response.get("permissions", []))
+          required = {
+              "firebasehosting.sites.get",
+              "firebasehosting.sites.list",
+              "firebasehosting.sites.update",
+              "serviceusage.services.use",
+          }
+          missing = sorted(required - granted)
+          for permission in sorted(required):
+              print(f"{'GRANTED' if permission in granted else 'MISSING'}: {permission}")
+          if missing:
+              raise SystemExit("Required Firebase Hosting preview permissions are missing: " + ", ".join(missing))
+          print("Firebase Hosting preview permission check (read-only): PASS")
+          print("No Firebase Hosting resource was created or modified; no deployment was performed.")
           PY
 
       - name: Validate Firebase preview deployment gate
