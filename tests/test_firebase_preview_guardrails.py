@@ -77,10 +77,10 @@ assert 'grep -Fq \'iphone-navi-shell-v163-offline\' "$APP_DIR/sw.js"' in workflo
 assert 'grep -Fq \'updateViaCache:"none"\' "$APP_DIR/js/app.js"' in workflow
 assert "028c18f713baecad011301ff7a69acc39bcc2ae7" in workflow
 assert "validate_pwa_package.py" in workflow
-assert "apply_navigation_overlay_memory_patch.py" in workflow
-assert "navigation-overlay-memory.test.js" in workflow
-assert "apply_lazy_spatial_indexes_patch.py" in workflow
-assert "lazy-spatial-indexes.test.js" in workflow
+assert "apply_navigation_overlay_memory_patch.py" in runtime_workflow
+assert "navigation-overlay-memory.test.js" in runtime_workflow
+assert "apply_lazy_spatial_indexes_patch.py" in runtime_workflow
+assert "test_lazy_spatial_indexes_patch.py" in runtime_workflow
 build_tests = workflow.split("      - name: Run software tests and static checks", 1)[1].split(
     "      - name: Build Chiba map", 1
 )[0]
