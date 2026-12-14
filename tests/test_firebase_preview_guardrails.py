@@ -77,4 +77,17 @@ for step_name in (
     )
     assert re.search(pattern, workflow), f"{step_name} must remain guarded to main push"
 
+# Authentication-only path must use the already allowlisted workflow and never deploy.
+assert re.search(
+    r"verify_firebase_wif:\\s+description:.*?\\s+required: false\\s+type: boolean\\s+default: false",
+    workflow,
+    re.DOTALL,
+), "WIF verification input must be Boolean and default false"
+assert "inputs.verify_firebase_wif == true" in workflow
+assert "id: google_auth_verify_only" in workflow
+assert "WIF authentication and service-account impersonation: PASS" in workflow
+assert "No Firebase Hosting command or deployment was executed." in workflow
+assert "hosting:channel:deploy iphone-navi-preview" in workflow
+assert "deploy_firebase_preview == true" in workflow
+
 print("Firebase Hosting WIF preview guardrails: PASS")
