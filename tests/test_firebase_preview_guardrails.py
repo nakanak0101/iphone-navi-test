@@ -77,6 +77,8 @@ assert 'grep -Fq \'iphone-navi-shell-v163-offline\' "$APP_DIR/sw.js"' in workflo
 assert 'grep -Fq \'updateViaCache:"none"\' "$APP_DIR/js/app.js"' in workflow
 assert "028c18f713baecad011301ff7a69acc39bcc2ae7" in workflow
 assert "validate_pwa_package.py" in workflow
+assert "apply_navigation_overlay_memory_patch.py" in workflow
+assert "navigation-overlay-memory.test.js" in workflow
 build_tests = workflow.split("      - name: Run software tests and static checks", 1)[1].split(
     "      - name: Build Chiba map", 1
 )[0]
@@ -95,6 +97,8 @@ for test_name in (
     "test_pwa_ready_status_patch.py",
     "test_runtime_patch_orchestrator.py",
     "test_vendor_assets_pin_patch.py",
+    "test_navigation_overlay_memory_patch.py",
+    "navigation-overlay-memory.test.js",
 ):
     assert test_name in build_tests, f"Firebase build must run {test_name}"
 
