@@ -27,6 +27,50 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  offline-pwa-source-review:
+    name: Package offline PWA source for deployment audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Extract app source and collect PWA files
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE_ROOT="$RUNNER_TEMP/navi-source-review"
+          APP="$SOURCE_ROOT/iphone_navi_v1_6"
+          OUT="$RUNNER_TEMP/offline-pwa-source-review"
+          test -s iphone_navi_v1_6.zip
+          unzip -tq iphone_navi_v1_6.zip
+          mkdir -p "$SOURCE_ROOT" "$OUT"
+          unzip -q iphone_navi_v1_6.zip -d "$SOURCE_ROOT"
+          test -f "$APP/index.html"
+          test -f "$APP/manifest.webmanifest"
+          test -f "$APP/sw.js"
+          cp "$APP/index.html" "$APP/manifest.webmanifest" "$APP/sw.js" "$APP/VERSION.txt" "$OUT/"
+          for directory in css js vendor assets data; do
+            if [ -d "$APP/$directory" ]; then cp -a "$APP/$directory" "$OUT/"; fi
+          done
+          cp firebase.json .firebaserc "$OUT/"
+          cp "$APP/tools/create_offline_asset_manifest.py" "$APP/tools/validate_release.py" "$OUT/"
+          find "$OUT" -type f -printf '%P\t%s bytes\n' | sort > "$OUT/FILE_INVENTORY.txt"
+          du -sh "$OUT" | tee "$OUT/TOTAL_SIZE.txt"
+
+      - name: Upload PWA source review artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: iphone-navi-pwa-source-review
+          path: ${{ runner.temp }}/offline-pwa-source-review/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 3
+
   runtime-validation:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
