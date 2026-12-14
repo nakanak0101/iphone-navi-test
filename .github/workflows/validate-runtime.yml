@@ -294,24 +294,27 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ruby <<'RUBY'
-          require "yaml"
-          path = ".github/workflows/deploy-chiba.yml"
-          begin
-            YAML.parse_file(path)
-            puts "deploy-chiba.yml YAML syntax: PASS"
-          rescue Psych::SyntaxError => error
-            mark = error.problem_mark
-            actual_line = mark ? mark.line + 1 : error.line
-            actual_column = mark ? mark.column + 1 : error.column
-            warn "YAML syntax error: line=#{actual_line} column=#{actual_column} problem=#{error.problem}"
-            lines = File.readlines(path)
-            first = [actual_line.to_i - 3, 0].max
-            last = [actual_line.to_i + 2, lines.length - 1].min
-            (first..last).each { |index| warn "%04d: %s" % [index + 1, lines[index]] }
-            raise
-          end
-          RUBY
+          python -m pip install --quiet pyyaml
+          python - <<'PY'
+          import pathlib
+          import sys
+          import yaml
+
+          path = pathlib.Path(".github/workflows/deploy-chiba.yml")
+          source = path.read_text(encoding="utf-8")
+          try:
+              yaml.safe_load(source)
+          except yaml.YAMLError as error:
+              mark = getattr(error, "problem_mark", None)
+              if mark is not None:
+                  lines = source.splitlines()
+                  line = mark.line + 1
+                  print(f"YAML syntax error at line {line}, column {mark.column + 1}: {error}", file=sys.stderr)
+                  for number in range(max(1, line - 3), min(len(lines), line + 2) + 1):
+                      print(f"{number:04d}: {lines[number - 1]}", file=sys.stderr)
+              raise
+          print("deploy-chiba.yml YAML syntax: PASS")
+          PY
 
       - name: Run Python, syntax and static checks
         shell: bash
