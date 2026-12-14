@@ -111,3 +111,17 @@ The dedicated workflow file is intentionally the existing `.github/workflows/dep
 4. Run workflow with `verify_firebase_wif=true` and `deploy_firebase_preview=false`.
 
 The verification path checks that the two repository variables exist, authenticates through GitHub OIDC and Google Workload Identity Federation, and validates the short-lived external-account credential file. It does not invoke Firebase CLI or deploy Hosting. The regular map build steps still run in this workflow; no preview deployment occurs unless the separate `deploy_firebase_preview` input is explicitly set to true. A successful auth-only check confirms WIF authentication and service-account impersonation, but does not verify Firebase Hosting deploy permissions or iPhone runtime behavior.
+
+
+## Read-only Firebase Hosting permission verification
+
+The WIF verification mode also calls Cloud Resource Manager `projects.testIamPermissions` as the impersonated deployment service account. It checks these project-level permissions without changing resources:
+
+- `firebasehosting.sites.get`
+- `firebasehosting.sites.list`
+- `firebasehosting.sites.update`
+- `serviceusage.services.use`
+
+The check fails if any permission is missing. It deliberately does not request destructive `firebasehosting.sites.delete` permission or attempt to create a Hosting site/channel, upload a version, create a release, or deploy content.
+
+A successful result confirms that the service account has the required Hosting read/update permission set at the project level. Firebase documents the Hosting Admin role as full read/write access to Hosting resources and lists the `firebasehosting.sites.*` permissions; preview channel creation/deployment itself is a separate API operation. Therefore this read-only check is strong IAM evidence, but it is not a live end-to-end deployment test. No Hosting publication is performed by this verification path.
