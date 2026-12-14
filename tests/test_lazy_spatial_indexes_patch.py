@@ -18,8 +18,9 @@ class LazySpatialIndexPatchTests(unittest.TestCase):
         self.assertIn("function buildSegmentIndex(graph)", patched)
         self.assertIn("graph.spatial || buildNodeSpatialIndex(graph)", patched)
         self.assertIn("graph.segments || buildSegmentIndex(graph)", patched)
-        self.assertNotIn("spatial[key] || (spatial[key] = [])).push(id)", patched)
-        self.assertNotIn("const minLon = Math.min(a.lon, b.lon), maxLon", patched)
+        graph_body = patched.split("function toGraph", 1)[1].split("function buildNodeSpatialIndex", 1)[0]
+        self.assertNotIn("spatial[key] || (spatial[key] = [])).push(id)", graph_body)
+        self.assertNotIn("const minLon = Math.min(a.lon, b.lon), maxLon", graph_body)
         self.assertEqual(patch_graph(patched), patched)
 
     def test_unknown_source_fails_closed(self):
