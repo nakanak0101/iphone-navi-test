@@ -1,6 +1,6 @@
 # Firebase Hosting: iPhone-only setup notes
 
-Last checked: 2026-12-11
+Last checked: 2026-12-14
 
 ## Verified account/project state
 
