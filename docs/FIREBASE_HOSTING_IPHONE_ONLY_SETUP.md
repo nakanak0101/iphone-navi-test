@@ -166,6 +166,23 @@ A prior Chiba build report (Run #8, source commit `0de7130a30dcff07ce762fdc13309
 The experimental `NAVICSR1` compiler and typed-array routing tests are not yet the production graph loader. They do not yet carry all road-name/route-instruction metadata required by the current navigation UI. Do not infer that the iPhone memory problem is solved by the current PWA/cache changes or by the experimental CSR tests. Before a public Preview is treated as an operational navigation build, validate download and route loading on the supported iPhone models, and either establish a safe measured memory budget for the JSON path or finish and differential-test a production-compatible compact graph path.
 
 
+## Build-only workflow for iPhone real-device preparation
+
+A dedicated manual input is available for producing the complete Chiba package without publishing it:
+
+1. Open **Actions → Build and publish iPhone NAVI Chiba offline package → Run workflow**.
+2. Select branch `docs/firebase-hosting-iphone-only-setup-20261210`.
+3. Set `Verify Google WIF authentication only` to **OFF**.
+4. Set `Build the complete Chiba iPhone test package and upload it as an artifact; never publish` to **ON**.
+5. Set `Deploy the completed build to the fixed Firebase preview channel (never live)` to **OFF**.
+6. Start the workflow.
+
+This mode applies the reviewed runtime patches, runs the regression and routing tests, builds the Chiba road graph, POI and address indexes, prepares `_site`, and uploads the complete static site as the `iphone-navi-static-site` Actions artifact for 7 days. It also uploads the Chiba build report and CI diagnostics.
+
+The workflow rejects selecting both build-only and Firebase Preview deployment. When build-only is selected, the Firebase Preview job is explicitly excluded; GitHub Pages deployment remains restricted to a push on `main`. The build job itself has only `contents: read`, with no OIDC or Pages publishing permission. This is the intended handoff point before iPhone Safari testing; download and inspect the artifact before putting it on a device.
+
+The build-only run is not a publication. It does not create a Firebase Hosting release, publish GitHub Pages, or merge PR #7.
+
 ## Firebase preview Environment protection
 
 The `deploy-firebase-preview` job targets the GitHub Environment named `firebase-preview`. The saved Environment settings were reviewed from the repository UI screenshots:
