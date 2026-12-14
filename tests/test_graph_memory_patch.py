@@ -68,6 +68,7 @@ class GraphMemoryPatchTests(unittest.TestCase):
         patched = patch_osm_graph(GRAPH_FIXTURE)
         self.assertIn("function toGraph(raw, options = {})", patched)
         self.assertIn("for (const id in raw.nodes)", patched)
+        self.assertIn("if (consumeGraphInput) raw.nodes[id] = null;", patched)
         self.assertNotIn("Object.entries(raw.nodes)", patched)
         self.assertIn("raw.edges[sourceIndex] = null", patched)
         self.assertIn("raw.nodes = null", patched)
