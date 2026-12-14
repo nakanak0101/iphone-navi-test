@@ -90,6 +90,8 @@ def patch_graph(source: str) -> str:
     if marker in source:
         required = (
             "  function buildNodeSpatialIndex(graph) {",
+            "if (graph.spatial && Object.keys(graph.spatial).length) return graph.spatial;",
+            "if (graph.segments && Object.keys(graph.segments).length) return graph.segments;",
             "const spatial = graph.spatial || buildNodeSpatialIndex(graph);",
             "const segments = graph.segments || buildSegmentIndex(graph);",
             "for (const s of segments[(cx + dx) + \":\" + (cy + dy)] || []) candidates.add(s);",
