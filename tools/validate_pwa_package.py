@@ -39,7 +39,7 @@ def local_path(root: Path, value: str, label: str) -> Path:
 def validate(root: Path) -> dict[str, int]:
     root = root.resolve()
     required = ("index.html", "manifest.webmanifest", "sw.js", "js/maplibre-adapter.js",
-                "vendor/maplibre-gl.js", "vendor/maplibre-gl.css",
+                "js/navigation.js", "vendor/maplibre-gl.js", "vendor/maplibre-gl.css",
                 "vendor/pmtiles.js", "vendor/basemaps.js",
                 "assets/protomaps/offline-assets.json")
     for item in required:
@@ -49,6 +49,7 @@ def validate(root: Path) -> dict[str, int]:
     manifest = json.loads((root / "manifest.webmanifest").read_text(encoding="utf-8"))
     sw = (root / "sw.js").read_text(encoding="utf-8")
     adapter = (root / "js/maplibre-adapter.js").read_text(encoding="utf-8")
+    navigation = (root / "js/navigation.js").read_text(encoding="utf-8")
 
     if manifest.get("start_url") != "./" or manifest.get("display") != "standalone":
         fail("PWA start_url/display must remain relative and standalone")
@@ -92,6 +93,11 @@ def validate(root: Path) -> dict[str, int]:
         fail("MapLibre sprite URL does not resolve to bundled sprites/current/dark")
     if 'new pmtiles.FileSource(file)' not in adapter or '"pmtiles://" + file.name' not in adapter:
         fail("MapLibre is not connected to the locally stored PMTiles FileSource")
+
+    if "const nodes = { ...graph.nodes }" in navigation or "adjacency = { ...graph.adjacency }" in navigation:
+        fail("Route search still clones the full regional node/adjacency maps")
+    if "Object.create(graph.nodes)" not in navigation or "Object.create(graph.adjacency)" not in navigation:
+        fail("Route search does not use sparse prototype overlays for virtual nodes")
 
     return {
         "shell_files": len(shell),
