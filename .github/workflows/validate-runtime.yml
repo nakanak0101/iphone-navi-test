@@ -277,7 +277,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/deploy-chiba.yml"); puts "deploy-chiba.yml YAML syntax: PASS"'
+          ruby <<'RUBY'
+          require "yaml"
+          path = ".github/workflows/deploy-chiba.yml"
+          begin
+            YAML.parse_file(path)
+            puts "deploy-chiba.yml YAML syntax: PASS"
+          rescue Psych::SyntaxError => error
+            warn "YAML syntax error: line=#{error.line} column=#{error.column} problem=#{error.problem}"
+            lines = File.readlines(path)
+            first = [error.line.to_i - 3, 0].max
+            last = [error.line.to_i + 2, lines.length - 1].min
+            (first..last).each { |index| warn "%04d: %s" % [index + 1, lines[index]] }
+            raise
+          end
+          RUBY
 
       - name: Run Python, syntax and static checks
         shell: bash
