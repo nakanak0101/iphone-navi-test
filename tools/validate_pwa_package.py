@@ -39,7 +39,7 @@ def local_path(root: Path, value: str, label: str) -> Path:
 def validate(root: Path) -> dict[str, int]:
     root = root.resolve()
     required = ("index.html", "manifest.webmanifest", "sw.js", "js/maplibre-adapter.js",
-                "js/navigation.js", "vendor/maplibre-gl.js", "vendor/maplibre-gl.css",
+                "js/navigation.js", "js/osm-graph.js", "vendor/maplibre-gl.js", "vendor/maplibre-gl.css",
                 "vendor/pmtiles.js", "vendor/basemaps.js",
                 "assets/protomaps/offline-assets.json")
     for item in required:
@@ -50,6 +50,7 @@ def validate(root: Path) -> dict[str, int]:
     sw = (root / "sw.js").read_text(encoding="utf-8")
     adapter = (root / "js/maplibre-adapter.js").read_text(encoding="utf-8")
     navigation = (root / "js/navigation.js").read_text(encoding="utf-8")
+    osm_graph = (root / "js/osm-graph.js").read_text(encoding="utf-8")
 
     if manifest.get("start_url") != "./" or manifest.get("display") != "standalone":
         fail("PWA start_url/display must remain relative and standalone")
@@ -98,6 +99,13 @@ def validate(root: Path) -> dict[str, int]:
         fail("Route search still clones the full regional node/adjacency maps")
     if "Object.create(graph.nodes)" not in navigation or "Object.create(graph.adjacency)" not in navigation:
         fail("Route search does not use sparse prototype overlays for virtual nodes")
+
+    if "function buildNodeSpatialIndex(graph)" not in osm_graph or "function buildSegmentIndex(graph)" not in osm_graph:
+        fail("OSM spatial indexes are not lazy-built after routing graph conversion")
+    if "graph.segments || buildSegmentIndex(graph)" not in osm_graph:
+        fail("GPS segment index is not built on demand")
+    if "graph.spatial || buildNodeSpatialIndex(graph)" not in osm_graph:
+        fail("Node spatial index is not built on demand")
 
     return {
         "shell_files": len(shell),
