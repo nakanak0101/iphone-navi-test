@@ -49,6 +49,7 @@ const fixture = {
 const clone = () => JSON.parse(JSON.stringify(fixture));
 const reference = load(referenceSource);
 const compact = load(source);
+const plain = value => JSON.parse(JSON.stringify(value));
 const referenceGraph = reference.toGraph(clone(), { consume: true });
 const compactRaw = clone();
 const compactGraph = compact.toGraph(compactRaw, { consume: true });
@@ -68,14 +69,14 @@ assert.deepEqual(
   ])
 );
 assert.deepEqual(
-  Object.keys(compactGraph.adjacency).sort().map(id => compactGraph.adjacency[id].map(e => [
+  plain(Object.keys(compactGraph.adjacency).sort().map(id => compactGraph.adjacency[id].map(e => [
     e.from, e.to, e.km, e.speed, e.way_id, e.edgeIndex
-  ])),
-  Object.keys(referenceGraph.adjacency).sort().map(id => referenceGraph.adjacency[id].map(e => [
+  ]))),
+  plain(Object.keys(referenceGraph.adjacency).sort().map(id => referenceGraph.adjacency[id].map(e => [
     e.from, e.to, e.km, e.speed, e.way_id, e.edgeIndex
-  ]))
+  ])))
 );
-assert.deepEqual(compactGraph.turnRestrictions, referenceGraph.turnRestrictions);
+assert.deepEqual(plain(compactGraph.turnRestrictions), plain(referenceGraph.turnRestrictions));
 
 const queries = [
   [139.0005, 35.00001, 100, null],
@@ -90,8 +91,8 @@ for (const [lon, lat, radius, heading] of queries) {
     "GPS snap results must remain identical to the pre-compaction representation"
   );
   assert.deepEqual(
-    compact.nearest(compactGraph, lon, lat, 1),
-    reference.nearest(referenceGraph, lon, lat, 1),
+    plain(compact.nearest(compactGraph, lon, lat, 1)),
+    plain(reference.nearest(referenceGraph, lon, lat, 1)),
     "nearest-node results must remain identical"
   );
 }
