@@ -1,0 +1,60 @@
+name: Verify Firebase WIF authentication (no deploy)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  verify-wif:
+    name: Verify GitHub OIDC to Google Cloud (no deployment)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check allowed repository, branch, and event
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "nakanak0101/iphone-navi-test"
+          test "$GITHUB_REF" = "refs/heads/docs/firebase-hosting-iphone-only-setup-20261210"
+          test "$GITHUB_EVENT_NAME" = "workflow_dispatch"
+          echo "Repository, branch, and manual event are allowed."
+
+      - name: Validate repository variables are present
+        shell: bash
+        env:
+          WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          WIF_SERVICE_ACCOUNT: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          test -n "${WIF_PROVIDER:-}" || { echo "::error::Missing repository variable GCP_WIF_PROVIDER."; exit 1; }
+          test -n "${WIF_SERVICE_ACCOUNT:-}" || { echo "::error::Missing repository variable GCP_WIF_SERVICE_ACCOUNT."; exit 1; }
+          echo "Both WIF repository variables are present."
+
+      - name: Authenticate to Google Cloud with Workload Identity Federation
+        id: google_auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: iphone-navi
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+
+      - name: Verify short-lived credentials without deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "$GOOGLE_APPLICATION_CREDENTIALS"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          path = Path(os.environ["GOOGLE_APPLICATION_CREDENTIALS"])
+          data = json.loads(path.read_text(encoding="utf-8"))
+          assert data.get("type") == "external_account", "Expected external-account credentials"
+          assert data.get("service_account_impersonation_url"), "Missing service-account impersonation URL"
+          print("WIF credential file is present and uses external_account credentials.")
+          print("No Firebase Hosting or deployment command was executed.")
+          PY
