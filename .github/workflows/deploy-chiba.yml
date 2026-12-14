@@ -202,6 +202,8 @@ jobs:
           node "$GITHUB_WORKSPACE/tests/storage-persistence.test.js" "$PWD"
           python "$GITHUB_WORKSPACE/tests/test_pwa_ready_status_patch.py"
           python "$GITHUB_WORKSPACE/tests/test_runtime_patch_orchestrator.py"
+          python "$GITHUB_WORKSPACE/tests/test_navigation_overlay_memory_patch.py"
+          node "$GITHUB_WORKSPACE/tests/navigation-overlay-memory.test.js" "$PWD"
           python "$GITHUB_WORKSPACE/tests/test_vendor_assets_pin_patch.py"
           bash -n tools/vendor_assets.sh
           grep -Fq "028c18f713baecad011301ff7a69acc39bcc2ae7" tools/vendor_assets.sh
