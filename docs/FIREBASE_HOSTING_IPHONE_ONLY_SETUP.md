@@ -99,3 +99,17 @@ A successful deployment is not proof of successful offline navigation on an actu
 - [Firebase IAM permissions and Hosting role limitations](https://firebase.google.com/docs/projects/iam/permissions)
 - [Google Cloud: Workload Identity Federation provider management](https://docs.cloud.google.com/iam/docs/manage-workload-identity-pools-providers)
 - [Google Cloud Shell terminal](https://docs.cloud.google.com/shell/docs/use-cloud-shell-terminal)
+
+
+## WIF authentication-only verification (no deployment)
+
+After both repository variables have been saved, the WIF trust setup can be checked without building map data or publishing a preview:
+
+1. Open the repository's Actions tab.
+2. Select **Verify Firebase WIF authentication (no deploy)**.
+3. Select branch `docs/firebase-hosting-iphone-only-setup-20261210`.
+4. Select **Run workflow**.
+
+This workflow is manual-only and verifies the repository, branch, and event restrictions; checks that both repository variables exist; authenticates through GitHub OIDC and Google Workload Identity Federation; and checks the resulting short-lived external-account credential file.
+
+It does not invoke Firebase CLI, build map assets, deploy a Hosting preview, publish GitHub Pages, or modify Firebase Hosting content. A successful run confirms WIF authentication and service-account impersonation; it does not confirm Firebase Hosting deployment permissions or the iPhone app's runtime behavior.
