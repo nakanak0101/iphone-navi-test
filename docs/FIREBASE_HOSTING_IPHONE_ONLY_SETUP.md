@@ -216,6 +216,19 @@ The Protomaps glyph/sprite archive is pinned to immutable upstream commit `028c1
 
 `tools/validate_pwa_package.py` now checks these relationships in CI and is also called by the Firebase build immediately before the prepared `_site` artifact is uploaded.
 
+### JSON-path memory optimizations validated in Run #286
+
+The current JSON graph path remains the production route graph. The runtime pipeline now additionally:
+- releases each parsed source node record from `raw.nodes` as soon as that node has been copied into the runtime graph, then releases the source dictionary;
+- releases each source edge object as its runtime edge is created, then releases the source edge array;
+- removes duplicated OSM node `x/y` values and unused per-segment bounding-box fields;
+- defers node and GPS segment spatial indexes until first use;
+- creates route start/goal overlays by prototype inheritance rather than copying the complete node and adjacency dictionaries.
+
+Run #286 (commit `360baca08a9966513bf5d6dddbd4834b038e10c1`) passed both CI jobs: 30/30 runtime-validation steps and 10/10 PWA source-audit steps. Its targeted regressions include four GPS snap/nearest-node parity queries, 10,000 deterministic spatial-index cell-set equivalence cases, prototype-overlay routing, and the incremental-consumption graph tests. [Run #286](https://github.com/nakanak0101/iphone-navi-test/actions/runs/49300941542).
+
+A separate detailed real-device procedure is in [docs/IPHONE_MEMORY_VALIDATION.md](IPHONE_MEMORY_VALIDATION.md). The estimate of 164,655,328 bytes (~157.0 MiB) in that document is a numeric-field payload estimate under an 8-byte-per-value assumption, not an observed JavaScript/WebKit heap reduction. The complete decompressed JSON string and `JSON.parse` peak still remain. iPhone Safari memory stability is therefore **not yet verified**.
+
 **Scope limitation:** this source audit does not run the full Chiba regional data build, does not publish the final `_site`, and does not replace real iPhone Safari tests. The full Firebase build path has not yet been run end-to-end, and no Preview or live deployment has been performed.
 
 ## Repository branch protection review
