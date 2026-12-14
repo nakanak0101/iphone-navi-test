@@ -66,16 +66,21 @@ assert "git clone --depth 1 --branch" in docs
 assert f"Branch: `{branch}`" in docs
 assert "Workflow file: `.github/workflows/deploy-chiba.yml`" in docs
 
-for step_name in (
-    "Configure GitHub Pages",
-    "Upload GitHub Pages artifact",
-    "Deploy to GitHub Pages",
-):
-    pattern = (
-        rf"- name: {re.escape(step_name)}\s+"
-        r"if: github\.event_name == 'push' && github\.ref == 'refs/heads/main'"
-    )
-    assert re.search(pattern, workflow), f"{step_name} must remain guarded to main push"
+# Publishing permissions are isolated from build/test and PR jobs.
+assert "permissions:\\n  contents: read\\n\\nconcurrency:" in workflow
+build_job = workflow.split("  build-and-deploy:", 1)[1].split("\\n  verify-firebase-wif:", 1)[0]
+assert "permissions:\\n      contents: read" in build_job
+assert "id-token: write" not in build_job
+assert "pages: write" not in build_job
+assert "  deploy-firebase-preview:" in workflow
+preview_job = workflow.split("  deploy-firebase-preview:", 1)[1].split("\\n  deploy-github-pages:", 1)[0]
+assert "      id-token: write" in preview_job
+assert "      pages: write" not in preview_job
+pages_job = workflow.split("  deploy-github-pages:", 1)[1]
+assert "    if: github.event_name == 'push' && github.ref == 'refs/heads/main'" in pages_job
+assert "      pages: write\\n      id-token: write" in pages_job
+assert "needs: build-and-deploy" in pages_job
+assert "iphone-navi-static-site" in workflow
 
 # Authentication-only path must use the already allowlisted workflow and never deploy.
 assert re.search(
