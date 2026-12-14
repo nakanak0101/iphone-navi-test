@@ -84,6 +84,11 @@ assert "      contents: read\n      pages: write\n      id-token: write" in page
 assert "needs: build-and-deploy" in pages_job
 assert "iphone-navi-static-site" in workflow
 assert "include-hidden-files: true" in workflow
+assert "environment:\\n      name: firebase-preview" in preview_job
+assert "url: ${{ steps.firebase_preview.outputs.preview_url }}" in preview_job
+assert "FIREBASE_PREVIEW_ENVIRONMENT_READY" in preview_job
+assert 'test "${PREVIEW_ENVIRONMENT_READY:-}" = "true"' in preview_job
+assert "Configure the firebase-preview protection rules first" in preview_job
 
 # Authentication-only path must use the already allowlisted workflow and never deploy.
 assert re.search(
