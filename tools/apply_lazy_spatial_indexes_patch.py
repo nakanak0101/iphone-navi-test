@@ -122,9 +122,17 @@ def patch_graph(source: str) -> str:
     source = source.replace(DECLARATION, new_decl, 1)
     source = source.replace(NODE_INDEX_BLOCK, "", 1)
     if NODE_EDGE_LOOKUP in source:
-        if source.count(NODE_EDGE_LOOKUP) != 1 or source.count(EDGE_INDEX_START) != 1:
-            raise ValueError("Expected exactly one known eager segment-index block")
-        start = source.index(NODE_EDGE_LOOKUP)
+        if source.count(NODE_EDGE_LOOKUP) != 1:
+            raise ValueError("Expected exactly one edge endpoint lookup")
+        if source.count(EDGE_INDEX_START) > 1:
+            raise ValueError("Unexpected duplicate segment-bounds declarations")
+        # Remove the full eager segment block. Reduced source fixtures may omit
+        # the minLon/minLat declarations but still contain the segment object.
+        start_anchor = EDGE_INDEX_START if EDGE_INDEX_START in source else "      const segment = "
+        if source.count(start_anchor) != 1:
+            raise ValueError("Expected exactly one eager segment-index construction")
+        source = source.replace(NODE_EDGE_LOOKUP, "", 1)
+        start = source.index(start_anchor)
         end = source.index(EDGE_INDEX_END, start)
         source = source[:start] + source[end:]
     else:
@@ -165,16 +173,13 @@ def patch_graph(source: str) -> str:
     source = source.replace(old_sort, new_sort, 1)
 
     builder_anchor = "  function distanceKm(a, b) {"
-    if builder_anchor in source:
-        if source.count(builder_anchor) != 1:
-            raise ValueError("Expected exactly one distanceKm() insertion anchor")
-        source = source.replace(builder_anchor, BUILDERS + builder_anchor, 1)
-    elif "  function buildNodeSpatialIndex(graph) {" in source and "  function buildSegmentIndex(graph) {" in source:
-        # This source release already has no distanceKm() helper. If both lazy
-        # builders are already defined, do not attempt another insertion.
-        pass
-    else:
-        raise ValueError("Lazy spatial-index builder insertion point is unknown")
+    if builder_anchor not in source:
+        # The minimal graph fixture has a local nearest() implementation and
+        # does not define the shared distanceKm() helper.
+        builder_anchor = "  function nearest(graph"
+    if source.count(builder_anchor) != 1:
+        raise ValueError("Expected exactly one lazy spatial-index builder insertion point")
+    source = source.replace(builder_anchor, BUILDERS + builder_anchor, 1)
 
     return source
 
