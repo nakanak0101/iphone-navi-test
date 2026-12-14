@@ -110,7 +110,7 @@ The dedicated workflow file is intentionally the existing `.github/workflows/dep
 3. Select branch `docs/firebase-hosting-iphone-only-setup-20261210`.
 4. Run workflow with `verify_firebase_wif=true` and `deploy_firebase_preview=false`.
 
-The verification path checks that the two repository variables exist, authenticates through GitHub OIDC and Google Workload Identity Federation, and validates the short-lived external-account credential file. It does not invoke Firebase CLI or deploy Hosting. The regular map build steps still run in this workflow; no preview deployment occurs unless the separate `deploy_firebase_preview` input is explicitly set to true. A successful auth-only check confirms WIF authentication and service-account impersonation, but does not verify Firebase Hosting deploy permissions or iPhone runtime behavior.
+The verification path runs as a separate lightweight Actions job. It checks the repository variables, authenticates through GitHub OIDC and Google Workload Identity Federation, then calls Cloud Resource Manager `projects.testIamPermissions` to check Hosting read/update permissions and Service Usage Consumer permission. It skips the Chiba map build, does not invoke Firebase CLI, and does not deploy Hosting. A successful permission check confirms the tested project-level permissions, but does not constitute a live end-to-end deployment test or iPhone runtime validation.
 
 
 ## Read-only Firebase Hosting permission verification
