@@ -58,6 +58,8 @@ assert "Waiting for service account visibility" in setup
 assert "sleep \"$delay\"" in setup
 assert "gcloud services enable iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com firebasehosting.googleapis.com" in setup
 assert "roles/firebasehosting.admin" in setup
+assert "firebasehosting.sites.create" in docs and "firebasehosting.sites.delete" in docs
+assert "residual risk" in docs
 assert "roles/serviceusage.serviceUsageConsumer" in setup
 assert "iam.workloadIdentityUser" in setup
 assert "iam.serviceAccountKeys.create" not in setup
