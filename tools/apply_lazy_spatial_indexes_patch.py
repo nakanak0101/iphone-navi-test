@@ -145,7 +145,7 @@ def patch_graph(source: str) -> str:
             raise ValueError("Segment bounds exist without the expected endpoint lookup")
     nearest_spatial = (
         "    const size = graph.spatialCellSize || 0.005;\n"
-        "    const spatial = graph.spatial || buildNodeSpatialIndex(graph);\n"
+        "    const spatial = graph.spatial && Object.keys(graph.spatial).length ? graph.spatial : (graph.spatial = buildNodeSpatialIndex(graph));\n"
     )
     if source.count(NEAREST_SPATIAL) != 1:
         raise ValueError("Expected exactly one nearest() spatial-index lookup")
@@ -163,7 +163,11 @@ def patch_graph(source: str) -> str:
     anchor = "    limit = Math.min(100, Math.floor(limit));\n"
     if source.count(anchor) != 1:
         raise ValueError("Expected exactly one nearestSegments() limit clamp")
-    source = source.replace(anchor, anchor + "    const segments = graph.segments || buildSegmentIndex(graph);\n", 1)
+    source = source.replace(
+        anchor,
+        anchor + "    const segments = graph.segments && Object.keys(graph.segments).length ? graph.segments : (graph.segments = buildSegmentIndex(graph));\n",
+        1,
+    )
     if source.count(NEAREST_SEGMENT_LOOKUP) != 1:
         raise ValueError("Expected exactly one nearestSegments() cell lookup")
     source = source.replace(NEAREST_SEGMENT_LOOKUP,
