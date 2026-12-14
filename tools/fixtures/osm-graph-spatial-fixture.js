@@ -73,7 +73,9 @@ window.NaviOSMGraph = (() => {
         !Number.isFinite(maxMeters) || maxMeters < 0 || maxMeters > 10000 || !Number.isFinite(limit) || limit <= 0) return [];
     limit = Math.min(100, Math.floor(limit));
     const size=graph.segmentCellSize||0.005,cx=Math.floor(lon/size),cy=Math.floor(lat/size),candidates=new Set();
-    for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)for(const s of graph.segments[(cx+dx) + ":" + (cy+dy)] || []) candidates.add(s);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      for (const s of graph.segments[(cx + dx) + ":" + (cy + dy)] || []) candidates.add(s);
+    }
     const found=[];
     for(const s of candidates){const a=graph.nodes[s.from],b=graph.nodes[s.to];if(!a||!b)continue;const distanceM=Math.hypot((a.lon-lon)*100000,(a.lat-lat)*100000);if(distanceM<=maxMeters)found.push({edge:s.edge,distanceM});}
     found.sort((a, b) => a.score - b.score);
