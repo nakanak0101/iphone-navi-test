@@ -207,6 +207,8 @@ jobs:
           python "$GITHUB_WORKSPACE/tests/test_navigation_overlay_memory_patch.py"
           node "$GITHUB_WORKSPACE/tests/navigation-overlay-memory.test.js" "$PWD"
           python "$GITHUB_WORKSPACE/tests/test_vendor_assets_pin_patch.py"
+          python "$GITHUB_WORKSPACE/tests/test_osm_graph_compaction_patch.py"
+          node "$GITHUB_WORKSPACE/tests/osm-graph-compaction.test.js" "$APP_DIR/js/osm-graph.js"
           bash -n tools/vendor_assets.sh
           grep -Fq "028c18f713baecad011301ff7a69acc39bcc2ae7" tools/vendor_assets.sh
 
