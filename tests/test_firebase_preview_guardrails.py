@@ -100,6 +100,17 @@ assert "test_lazy_spatial_indexes_patch.py" in runtime_workflow
 build_tests = workflow.split("      - name: Run software tests and static checks", 1)[1].split(
     "      - name: Build Chiba map", 1
 )[0]
+for excluded_test in (
+    "app-navigation-integration.test.js",
+    "astar-optimality.test.js",
+    "builder-contract.test.js",
+    "routing-ui.test.js",
+):
+    assert f"|{excluded_test})" in build_tests, (
+        f"V1.6.1 archive-incompatible test must be skipped: {excluded_test}"
+    )
+assert "Skip app-tree-only contract test not compatible with V1.6.1 archive" in build_tests
+
 for test_name in (
     "test_search_patcher.py",
     "address-search-regression.test.js",
