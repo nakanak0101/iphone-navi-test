@@ -47,7 +47,19 @@ assert.equal(graphDefault.turnRestrictions.length, 1);
 
 // App startup opts in: raw source node values and edge objects are released as conversion proceeds.
 const consumed = fixture();
+const releasedNodeIds = [];
+const sourceNodes = consumed.nodes;
+consumed.nodes = new Proxy(sourceNodes, {
+  set(target, key, value) {
+    if (value === null && Object.prototype.hasOwnProperty.call(target, key)) {
+      releasedNodeIds.push(String(key));
+    }
+    return Reflect.set(target, key, value);
+  }
+});
 const graphConsumed = O.toGraph(consumed, { consume: true });
+assert.deepEqual(releasedNodeIds.sort(), ["A", "B", "C"],
+  "each parsed node object must be released during its own conversion, not only after the full node loop");
 assert.equal(consumed.nodes, null, "consumed raw node dictionary is released");
 assert.equal(consumed.edges, null, "consumed raw edge array is released");
 assert.equal(graphConsumed.spatial, null, "node spatial index is deferred until nearest() is used");
