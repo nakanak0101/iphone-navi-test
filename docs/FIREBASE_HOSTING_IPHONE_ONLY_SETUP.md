@@ -132,3 +132,30 @@ A successful result confirms that the service account has the required Hosting r
 The workflow keeps the default token scope at `contents: read`. The Chiba build/test job receives only `contents: read`; it does not receive Pages write permission or the GitHub OIDC token permission. Firebase preview publishing is a separate job, gated to the manual dispatch, the named review branch, and the explicit preview input; only that job receives `id-token: write`. GitHub Pages publishing is another separate job, gated to a push on `main`; only that job receives `pages: write` and `id-token: write`. The prepared static site is passed between jobs as a one-day Actions artifact.
 
 This separation reduces the impact of code executed during pull-request build/test runs: those runs do not inherit the publishing job permissions. Google WIF still independently checks repository, branch, event, and exact workflow reference before allowing service-account impersonation.
+
+
+## Firebase preview Environment approval gate
+
+The `deploy-firebase-preview` job targets the GitHub Environment named `firebase-preview`. Configure this Environment in repository Settings before enabling the final readiness variable:
+
+1. Open **Settings → Environments → New environment** and create `firebase-preview`.
+2. Under **Deployment protection rules**, enable **Required reviewers**. Add a trusted reviewer who is not the person starting the workflow. If **Prevent self-review** is enabled, at least one other account with repository read access must be available to approve the deployment.
+3. Under **Deployment branches and tags**, choose **Selected branches and tags** and allow only `docs/firebase-hosting-iphone-only-setup-20261210`. Do not choose **No restriction**.
+4. When available, disable **Allow administrators to bypass configured protection rules**.
+5. Save the Environment settings. Then open **Settings → Secrets and variables → Actions → Variables** and add the repository variable `FIREBASE_PREVIEW_ENVIRONMENT_READY=true`.
+
+The workflow checks this readiness variable before requesting Google credentials. If it is absent or is not exactly `true`, the Firebase job stops before WIF authentication and before the Firebase CLI runs. The readiness variable is only an extra fail-closed check; it does not replace the Environment's Required reviewers or branch restrictions. Do not set it until the Environment rules have actually been saved and reviewed.
+
+GitHub documents that a job referencing an Environment must pass that Environment's protection rules before running. Required reviewers are available for public repositories, including on GitHub Free; only one configured reviewer needs to approve. Prevent self-review means the person who started the run cannot approve it. See [Managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) and [Deployment protection rules](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
+
+## Repository branch protection review
+
+The repository-level rulesets listing returned an empty array during this review. The GitHub connection could not read the branch-protection endpoint (GitHub API returned 403), and it did not expose the repository Environment listing endpoint. Therefore the current branch-protection and Environment settings are **not verified** from this review; an empty rulesets result must not be interpreted as proof that legacy branch-protection rules are absent.
+
+Recommended manual repository rules:
+- Protect `main` and the Firebase review branch `docs/firebase-hosting-iphone-only-setup-20261210`.
+- Require pull requests before merging, at least one approval where a separate reviewer is available, and require the runtime-validation status check.
+- Require conversation resolution; block force pushes and branch deletion.
+- Do not allow direct pushes to the protected deployment branch except where an administrator deliberately needs an emergency exception.
+
+These branch rules protect the workflow definition and deployment source. The `firebase-preview` Environment's selected-branch rule is a separate control and should still be configured even after branch protection is enabled.
