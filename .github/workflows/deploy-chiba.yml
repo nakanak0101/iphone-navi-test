@@ -3,6 +3,11 @@ name: Build and publish iPhone NAVI Chiba offline package
 on:
   workflow_dispatch:
     inputs:
+      verify_firebase_wif:
+        description: "Verify Google WIF authentication only; never deploy"
+        required: false
+        type: boolean
+        default: false
       deploy_firebase_preview:
         description: "Deploy the completed build to the fixed Firebase preview channel (never live)"
         required: false
@@ -277,6 +282,48 @@ jobs:
 
       # Firebase preview deployment is explicitly opt-in and restricted to this review branch.
       # Do not remove the non-live channel ID or the branch guard.
+      # Manual, no-deploy WIF verification. Keep this workflow_ref identical to the
+      # Google Workload Identity Provider allowlist; never run Firebase CLI here.
+      - name: Validate WIF authentication-only request
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_firebase_wif == true
+        shell: bash
+        env:
+          WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          WIF_SERVICE_ACCOUNT: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "nakanak0101/iphone-navi-test"
+          test "$GITHUB_REF" = "refs/heads/docs/firebase-hosting-iphone-only-setup-20261210"
+          test -n "${WIF_PROVIDER:-}" || { echo "::error::Missing repository variable GCP_WIF_PROVIDER."; exit 1; }
+          test -n "${WIF_SERVICE_ACCOUNT:-}" || { echo "::error::Missing repository variable GCP_WIF_SERVICE_ACCOUNT."; exit 1; }
+          echo "WIF variables present; authentication-only test selected."
+
+      - name: Authenticate to Google Cloud (WIF verification only)
+        id: google_auth_verify_only
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_firebase_wif == true && github.ref == 'refs/heads/docs/firebase-hosting-iphone-only-setup-20261210'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: iphone-navi
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+
+      - name: Verify WIF credentials without deployment
+        if: steps.google_auth_verify_only.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "$GOOGLE_APPLICATION_CREDENTIALS"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          data = json.loads(Path(os.environ["GOOGLE_APPLICATION_CREDENTIALS"]).read_text(encoding="utf-8"))
+          assert data.get("type") == "external_account"
+          assert data.get("service_account_impersonation_url")
+          print("WIF authentication and service-account impersonation: PASS")
+          print("No Firebase Hosting command or deployment was executed.")
+          PY
+
       - name: Validate Firebase preview deployment gate
         if: github.event_name == 'workflow_dispatch' && inputs.deploy_firebase_preview == true
         shell: bash
