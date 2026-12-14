@@ -150,12 +150,13 @@ GitHub documents that a job referencing an Environment must pass that Environmen
 
 ## Repository branch protection review
 
-The repository-level rulesets listing returned an empty array during this review. The public branch listing also reported `protected: false` for both `main` and `docs/firebase-hosting-iphone-only-setup-20261210`. This indicates neither branch is protected by a branch-protection rule visible to that endpoint. The GitHub connection could not read the branch-protection detail endpoint (GitHub API returned 403), and it did not expose the repository Environment listing endpoint, so required status checks and existing Environment settings remain unverified.
+The repository-level rulesets listing returned an empty array during this review. - The latest branch listing showed `protected: false` for `main`, `integrate/v1.6.2-source-20261205`, and this Firebase review branch. The repository rulesets endpoint returned an empty list. The public branch listing also reported `protected: false` for both `main` and `docs/firebase-hosting-iphone-only-setup-20261210`. This indicates neither branch is protected by a branch-protection rule visible to that endpoint. The GitHub connection could not read the branch-protection detail endpoint (GitHub API returned 403), and it did not expose the repository Environment listing endpoint, so required status checks and existing Environment settings remain unverified.
 
 Recommended manual repository rules:
 - Protect `main` and the Firebase review branch `docs/firebase-hosting-iphone-only-setup-20261210`.
 - Require pull requests before merging, at least one approval where a separate reviewer is available, and require the runtime-validation status check.
 - Require conversation resolution; block force pushes and branch deletion.
 - Do not allow direct pushes to the protected deployment branch except where an administrator deliberately needs an emergency exception.
+- The runtime workflow's GitHub Actions check-run name is `runtime-validation`; use that exact context when configuring a required status check.
 
 These branch rules protect the workflow definition and deployment source. The `firebase-preview` Environment's selected-branch rule is a separate control and should still be configured even after branch protection is enabled.
