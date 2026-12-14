@@ -151,6 +151,8 @@ assert "FIREBASE_PREVIEW_ENVIRONMENT_READY" in preview_job
 assert 'test "${PREVIEW_ENVIRONMENT_READY:-}" = "true"' in preview_job
 assert "Configure the firebase-preview protection rules first" in preview_job
 assert "automatically creates an Environment" in docs
+assert "Required reviewers:** OFF" in docs
+assert "there is currently no separate human approval step" in docs
 assert "FIREBASE_PREVIEW_ENVIRONMENT_READY=true" in docs
 assert '"docs/**"' in runtime_workflow
 assert "protected: false" in docs
