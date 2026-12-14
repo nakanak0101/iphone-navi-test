@@ -23,6 +23,15 @@ class LazySpatialIndexPatchTests(unittest.TestCase):
         self.assertNotIn("const minLon = Math.min(a.lon, b.lon), maxLon", graph_body)
         self.assertEqual(patch_graph(patched), patched)
 
+    def test_source_without_distance_km_and_eager_segments_is_supported(self):
+        source = (ROOT / "tools" / "fixtures" / "osm-graph-spatial-fixture.js").read_text(encoding="utf-8")
+        source = source.replace("const minLon = Math.min(a.lon, b.lon), maxLon = Math.max(a.lon, b.lon);", "")
+        source = source.replace("const minLat = Math.min(a.lat, b.lat), maxLat = Math.max(a.lat, b.lat);", "")
+        patched = patch_graph(source)
+        self.assertIn("function buildSegmentIndex(graph)", patched)
+        self.assertIn("const segments = graph.segments || buildSegmentIndex(graph);", patched)
+        self.assertEqual(patch_graph(patched), patched)
+
     def test_unknown_source_fails_closed(self):
         with self.assertRaises(ValueError):
             patch_graph("window.NaviOSMGraph = (() => {})();")
