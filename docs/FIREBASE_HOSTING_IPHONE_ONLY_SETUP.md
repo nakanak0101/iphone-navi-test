@@ -174,6 +174,26 @@ The workflow checks the readiness variable before requesting Google credentials.
 
 GitHub documents that a job referencing an Environment must pass that Environment's configured protection rules before running. See [Managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) and [Deployment protection rules](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
 
+## Offline PWA source package audit
+
+The PWA source audit completed successfully in GitHub Actions Run #207:
+
+- Service Worker app-shell dependencies: 17 files, all present.
+- Local map runtime: MapLibre GL JS/CSS, PMTiles JS, and Protomaps Basemaps JS (4 files), all present.
+- Offline glyph/sprite manifest: 1,044 unique local files, all present.
+  - Font glyph ranges: 1,024 PBF files.
+  - Sprite variants: 20 files.
+  - Glyph/sprite payload: 11,626,803 bytes.
+- MapLibre glyph and sprite URL templates resolve to `assets/protomaps/fonts/{fontstack}/{range}.pbf` and `assets/protomaps/sprites/current/dark`.
+- The MapLibre adapter creates a PMTiles `FileSource` from the downloaded local file; no public tile-server URL is configured in the adapter.
+- Service Worker installation precaches the shell, required map runtime, and local glyph/sprite files. Regional map packages and the catalog bypass Cache Storage and use `cache: "no-store"` to avoid creating a second large browser cache copy.
+
+The Protomaps glyph/sprite archive is pinned to immutable upstream commit `028c18f713baecad011301ff7a69acc39bcc2ae7`; MapLibre GL JS, PMTiles, and Protomaps Basemaps use explicit package versions. Firebase Hosting Cache-Control headers prevent stale Service Worker/app-shell code and browser-cached regional map packages.
+
+`tools/validate_pwa_package.py` now checks these relationships in CI and is also called by the Firebase build immediately before the prepared `_site` artifact is uploaded.
+
+**Scope limitation:** this source audit does not run the full Chiba regional data build, does not publish the final `_site`, and does not replace real iPhone Safari tests. The full Firebase build path has not yet been run end-to-end, and no Preview or live deployment has been performed.
+
 ## Repository branch protection review
 
 The repository-level rulesets endpoint returned an empty list. The public branch listing reported `protected: false` for `main`, `integrate/v1.6.2-source-20261205`, and `docs/firebase-hosting-iphone-only-setup-20261210`. This indicates these branches are not protected by a branch-protection rule visible through the branch listing. The GitHub connection could not read the detailed branch-protection endpoint (GitHub API returned 403), and it did not expose the repository Environment listing endpoint. Therefore existing required status checks and Environment settings could not be inspected.
