@@ -18,6 +18,8 @@ class LazySpatialIndexPatchTests(unittest.TestCase):
         self.assertIn("function buildSegmentIndex(graph)", patched)
         self.assertIn("graph.spatial || buildNodeSpatialIndex(graph)", patched)
         self.assertIn("graph.segments || buildSegmentIndex(graph)", patched)
+        self.assertIn("graph.spatial = buildNodeSpatialIndex(graph)", patched)
+        self.assertIn("graph.segments = buildSegmentIndex(graph)", patched)
         self.assertIn("if (graph.segments && Object.keys(graph.segments).length) return graph.segments;", patched)
         self.assertIn("if (graph.spatial && Object.keys(graph.spatial).length) return graph.spatial;", patched)
         graph_body = patched.split("function toGraph", 1)[1].split("function buildNodeSpatialIndex", 1)[0]
