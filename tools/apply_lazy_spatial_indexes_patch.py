@@ -95,7 +95,16 @@ def patch_graph(source: str) -> str:
             "spatial = null, segments = null",
         )
         missing = [item for item in required if item not in source]
-        if missing or NODE_INDEX_BLOCK in source or EDGE_INDEX_START in source:
+        graph_body = source.split("function toGraph", 1)[1].split("function buildNodeSpatialIndex", 1)[0]
+        legacy_index_block_remains = (
+            NODE_INDEX_BLOCK in graph_body or
+            NODE_EDGE_LOOKUP in graph_body or
+            EDGE_INDEX_START in graph_body
+        )
+        expected_sort = "found.sort((a, b) => a.score - b.score || Number(a.edge.edgeIndex ?? 0) - Number(b.edge.edgeIndex ?? 0));"
+        if expected_sort not in source:
+            missing.append(expected_sort)
+        if missing or legacy_index_block_remains:
             raise ValueError("Lazy spatial-index patch is partial: " + ", ".join(missing))
         return source
 
