@@ -217,7 +217,7 @@ assert "deploy_firebase_preview == true" in workflow
 assert "77,303,759 bytes" in memory_validation
 assert "1,944,862 nodes and 4,173,048 directed edges" in memory_validation
 assert "not an observed heap saving" in memory_validation
-assert "raw.nodes[id] = null" in memory_validation
+assert "each source node object is set to `null` in `raw.nodes`" in memory_validation
 assert "three consecutive cold/offline cycles" in memory_validation
 assert "Without a Mac" in memory_validation
 assert "not a substitute for peak-memory measurement" in memory_validation
