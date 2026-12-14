@@ -12,6 +12,7 @@ firebaserc = json.loads((ROOT / ".firebaserc").read_text(encoding="utf-8"))
 setup = (ROOT / "tools/setup_firebase_wif.sh").read_text(encoding="utf-8")
 docs = (ROOT / "docs/FIREBASE_HOSTING_IPHONE_ONLY_SETUP.md").read_text(encoding="utf-8")
 runtime_workflow = (ROOT / ".github/workflows/validate-runtime.yml").read_text(encoding="utf-8")
+memory_validation = (ROOT / "docs/IPHONE_MEMORY_VALIDATION.md").read_text(encoding="utf-8")
 
 assert firebase["hosting"]["public"] == "_site"
 assert firebaserc["projects"]["default"] == "iphone-navi"
@@ -210,5 +211,15 @@ assert "verify-firebase-wif" in workflow
 assert "if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.verify_firebase_wif == true) }}" in workflow
 assert "hosting:channel:deploy iphone-navi-preview" in workflow
 assert "deploy_firebase_preview == true" in workflow
+
+# The real-device plan must separate source/CI estimates from measured WebKit peak memory.
+assert "77,303,759 bytes" in memory_validation
+assert "1,944,862 nodes and 4,173,048 directed edges" in memory_validation
+assert "not an observed heap saving" in memory_validation
+assert "raw.nodes[id] = null" in memory_validation
+assert "three consecutive cold/offline cycles" in memory_validation
+assert "Without a Mac" in memory_validation
+assert "not a substitute for peak-memory measurement" in memory_validation
+assert "No PR merge" in memory_validation
 
 print("Firebase Hosting WIF preview guardrails: PASS")
