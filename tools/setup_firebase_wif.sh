@@ -98,4 +98,6 @@ echo "GCP_WIF_PROVIDER=$PROVIDER_NAME"
 echo "GCP_WIF_SERVICE_ACCOUNT=$SA"
 echo
 echo "Trust is restricted to: $WORKFLOW_REF"
+echo "WIF auth-only verification: set verify_firebase_wif=true in the existing workflow_dispatch."
+echo "This mode authenticates only; leave deploy_firebase_preview=false."
 echo "No service-account key was created. No Firebase deployment was performed."
