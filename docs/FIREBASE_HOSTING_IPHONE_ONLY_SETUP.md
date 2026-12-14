@@ -40,7 +40,7 @@ Benefits:
 - No long-lived private key is created or stored in GitHub.
 - GitHub receives short-lived credentials for the approved workflow invocation.
 - The service account is granted the Firebase Hosting product role and Service Usage Consumer role.
-- Firebase Hosting currently does not support custom roles, so the predefined Hosting Admin role is broader than a single preview channel. The workflow itself limits its deployment command to the named non-live preview channel; keep the workflow branch and provider condition protected.
+- Firebase Hosting currently does not support custom roles, so the service account receives the predefined Hosting Admin role. This role includes `firebasehosting.sites.create` and `firebasehosting.sites.delete` at the project level; the service account therefore has broader authority than this workflow uses. The workflow itself only deploys to the named non-live preview channel and never calls site create/delete operations. Treat the service account's site-deletion capability as a residual risk, and keep the workflow branch and provider condition protected.
 
 The workflow uses the Google-maintained `google-github-actions/auth@v3` action pinned to commit `7c6bc770dae815cd3e89ee6cdf493a5fab2cc093`. Firebase CLI runs with Application Default Credentials.
 
