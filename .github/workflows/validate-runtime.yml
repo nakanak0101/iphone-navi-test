@@ -92,6 +92,7 @@ jobs:
           cp firebase.json .firebaserc "$OUT/"
           cp "$APP/tools/create_offline_asset_manifest.py" "$APP/tools/validate_release.py" "$OUT/"
           cp "$APP/tools/vendor_assets.sh" "$APP/tools/build_chiba.sh" "$OUT/"
+          python "$GITHUB_WORKSPACE/tools/validate_pwa_package.py" --root "$OUT"
           find "$OUT" -type f -printf '%P\t%s bytes\n' | sort > "$OUT/FILE_INVENTORY.txt"
           du -sh "$OUT" | tee "$OUT/TOTAL_SIZE.txt"
 
@@ -326,5 +327,6 @@ jobs:
           python tests/test_pwa_ready_status_patch.py
           python tests/test_runtime_patch_orchestrator.py
           python tests/test_vendor_assets_pin_patch.py
+          python tools/validate_pwa_package.py --help >/dev/null
           bash -n "$APP_DIR"/tools/build_chiba.sh "$APP_DIR"/tools/vendor_assets.sh tools/setup_firebase_wif.sh
           python tests/test_firebase_preview_guardrails.py
