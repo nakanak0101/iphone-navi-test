@@ -174,8 +174,7 @@ def patch_graph(source: str) -> str:
 
     builder_anchor = "  function distanceKm(a, b) {"
     if builder_anchor not in source:
-        # The minimal graph fixture has a local nearest() implementation and
-        # does not define the shared distanceKm() helper.
+        # The minimal graph fixture has local implementations and no shared helper.
         builder_anchor = "  function nearest(graph"
     if source.count(builder_anchor) != 1:
         raise ValueError("Expected exactly one lazy spatial-index builder insertion point")
