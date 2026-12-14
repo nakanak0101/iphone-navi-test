@@ -75,6 +75,7 @@ assert 'name: Apply validated V1.6.2/V1.6.3 runtime patches' in workflow
 assert 'python "$GITHUB_WORKSPACE/tools/apply_v162_runtime_patches.py" --app-dir "$APP_DIR"' in workflow
 assert 'grep -Fq \'iphone-navi-shell-v163-offline\' "$APP_DIR/sw.js"' in workflow
 assert 'grep -Fq \'updateViaCache:"none"\' "$APP_DIR/js/app.js"' in workflow
+assert "028c18f713baecad011301ff7a69acc39bcc2ae7" in workflow
 build_tests = workflow.split("      - name: Run software tests and static checks", 1)[1].split(
     "      - name: Build Chiba map", 1
 )[0]
@@ -92,6 +93,7 @@ for test_name in (
     "storage-persistence.test.js",
     "test_pwa_ready_status_patch.py",
     "test_runtime_patch_orchestrator.py",
+    "test_vendor_assets_pin_patch.py",
 ):
     assert test_name in build_tests, f"Firebase build must run {test_name}"
 
