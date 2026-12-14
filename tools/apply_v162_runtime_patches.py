@@ -13,6 +13,7 @@ PATCHERS = (
     "apply_search_patch.py",
     "apply_service_worker_cache_patch.py",
     "apply_graph_memory_patch.py",
+    "apply_lazy_spatial_indexes_patch.py",
     "apply_storage_preflight_patch.py",
     "apply_storage_persistence_patch.py",
     "apply_pwa_ready_status_patch.py",
