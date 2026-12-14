@@ -67,6 +67,7 @@ preview_condition = (
     "github.event_name == 'workflow_dispatch' && "
     "inputs.deploy_firebase_preview == true && "
     "inputs.build_device_package_only != true && "
+    "inputs.verify_firebase_wif != true && "
     f"github.ref == 'refs/heads/{branch}'"
 )
 
