@@ -40,14 +40,14 @@ assert.deepEqual(
 assert(!Object.hasOwn(graph.nodes.A, "x"));
 assert(!Object.hasOwn(graph.nodes.A, "y"));
 
+const hits = OSM.nearestSegments(graph, 139.0005, 35.00001, 100, null, 8);
+assert(hits.length > 0, "GPS snap candidates must remain available");
 const indexedSegments = Object.values(graph.segments).flat();
 assert(indexedSegments.length > 0);
 for (const segment of indexedSegments) {
   assert.deepEqual(Object.keys(segment).sort(), ["edge", "from", "to"]);
   assert.equal(typeof segment.edge.km, "number");
 }
-const hits = OSM.nearestSegments(graph, 139.0005, 35.00001, 100, null, 8);
-assert(hits.length > 0, "GPS snap candidates must remain available");
 assert.equal(hits[0].from, "A");
 assert.equal(hits[0].to, "B");
 assert(Number.isFinite(hits[0].distanceM));
