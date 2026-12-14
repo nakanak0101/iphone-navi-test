@@ -39,10 +39,14 @@ def patch_text(source: str) -> str:
     segment_is_new = new_segment in source
     if node_is_new and segment_is_new:
         return source
-    if not node_is_old or not segment_is_old:
-        raise ValueError("OSM graph compaction patch is only partially applied or source is unknown")
-
-    return source.replace(NODE_OLD, NODE_NEW, 1).replace(old_segment, new_segment, 1)
+    # The production V1.6.2 archive has a supported variant whose segment
+    # already omits the unused bounding-box fields. Compact only its node
+    # record rather than rejecting a source that is already partly optimized.
+    if node_is_old and segment_is_new:
+        return source.replace(NODE_OLD, NODE_NEW, 1)
+    if node_is_old and segment_is_old:
+        return source.replace(NODE_OLD, NODE_NEW, 1).replace(old_segment, new_segment, 1)
+    raise ValueError("OSM graph compaction patch is only partially applied or source is unknown")
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
