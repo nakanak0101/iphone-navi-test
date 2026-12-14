@@ -76,6 +76,7 @@ assert 'python "$GITHUB_WORKSPACE/tools/apply_v162_runtime_patches.py" --app-dir
 assert 'grep -Fq \'iphone-navi-shell-v163-offline\' "$APP_DIR/sw.js"' in workflow
 assert 'grep -Fq \'updateViaCache:"none"\' "$APP_DIR/js/app.js"' in workflow
 assert "028c18f713baecad011301ff7a69acc39bcc2ae7" in workflow
+assert "validate_pwa_package.py" in workflow
 build_tests = workflow.split("      - name: Run software tests and static checks", 1)[1].split(
     "      - name: Build Chiba map", 1
 )[0]
