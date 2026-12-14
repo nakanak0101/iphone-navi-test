@@ -116,17 +116,22 @@ def patch_graph(source: str) -> str:
         raise ValueError("Expected exactly one known OSM graph declaration")
     if source.count(NODE_INDEX_BLOCK) != 1:
         raise ValueError("Expected exactly one eager node spatial-index block")
-    if source.count(NODE_EDGE_LOOKUP) != 1 or source.count(EDGE_INDEX_START) != 1:
-        raise ValueError("Expected exactly one eager segment-index block")
     if source.count(EDGE_INDEX_END) != 1:
         raise ValueError("Expected exactly one edge-consumption anchor")
 
     source = source.replace(DECLARATION, new_decl, 1)
     source = source.replace(NODE_INDEX_BLOCK, "", 1)
-    source = source.replace(NODE_EDGE_LOOKUP, "", 1)
-    start = source.index(EDGE_INDEX_START)
-    end = source.index(EDGE_INDEX_END, start)
-    source = source[:start] + source[end:]
+    if NODE_EDGE_LOOKUP in source:
+        if source.count(NODE_EDGE_LOOKUP) != 1 or source.count(EDGE_INDEX_START) != 1:
+            raise ValueError("Expected exactly one known eager segment-index block")
+        start = source.index(NODE_EDGE_LOOKUP)
+        end = source.index(EDGE_INDEX_END, start)
+        source = source[:start] + source[end:]
+    else:
+        # The source may already have compact edge records without a prebuilt
+        # segment index. Preserve adjacency/edge conversion and add lazy indexing.
+        if EDGE_INDEX_START in source:
+            raise ValueError("Segment bounds exist without the expected endpoint lookup")
     nearest_spatial = (
         "    const size = graph.spatialCellSize || 0.005;\n"
         "    const spatial = graph.spatial || buildNodeSpatialIndex(graph);\n"
