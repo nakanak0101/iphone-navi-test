@@ -68,6 +68,23 @@ jobs:
           python "$GITHUB_WORKSPACE/tools/apply_v162_runtime_patches.py" --app-dir "$APP"
           echo "1.6.2" > "$APP/VERSION.txt"
           bash -n "$APP/tools/vendor_assets.sh"
+          bash "$APP/tools/vendor_assets.sh"
+          python "$APP/tools/create_offline_asset_manifest.py" --root "$APP/assets/protomaps" --output "$APP/assets/protomaps/offline-assets.json"
+          test -s "$APP/vendor/maplibre-gl.js"
+          test -s "$APP/vendor/maplibre-gl.css"
+          test -s "$APP/vendor/pmtiles.js"
+          test -s "$APP/vendor/basemaps.js"
+          python - "$APP" <<'PY'
+          import json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          manifest = json.loads((root / "assets/protomaps/offline-assets.json").read_text(encoding="utf-8"))
+          if not isinstance(manifest, list) or len(manifest) < 2:
+              raise SystemExit("Offline glyph/sprite manifest is missing or empty")
+          missing = [url for url in manifest if not (root / url.removeprefix("./")).is_file()]
+          if missing:
+              raise SystemExit("Missing offline map assets: " + ", ".join(missing[:10]))
+          print(f"Vendored offline glyph/sprite assets: {len(manifest)} files")
+          PY
           cp "$APP/index.html" "$APP/manifest.webmanifest" "$APP/sw.js" "$APP/VERSION.txt" "$OUT/"
           for directory in css js vendor assets data; do
             if [ -d "$APP/$directory" ]; then cp -a "$APP/$directory" "$OUT/"; fi
