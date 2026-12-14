@@ -196,7 +196,7 @@ assert re.search(
     workflow,
     re.DOTALL,
 ), "WIF verification input must be Boolean and default false"
-assert "github.event_name == 'workflow_dispatch' && inputs.verify_firebase_wif == true" in workflow
+assert "if: ${{ github.event_name != 'workflow_dispatch' || (inputs.verify_firebase_wif != true && (inputs.build_device_package_only == true || inputs.deploy_firebase_preview == true)) }}" in workflow
 assert "  verify-firebase-wif:" in workflow
 assert "id: google_auth_verify_only" in workflow
 assert "token_format: access_token" in workflow
