@@ -397,8 +397,13 @@ jobs:
         env:
           WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
           WIF_SERVICE_ACCOUNT: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+          PREVIEW_ENVIRONMENT_READY: ${{ vars.FIREBASE_PREVIEW_ENVIRONMENT_READY }}
         run: |
           set -euo pipefail
+          test "${PREVIEW_ENVIRONMENT_READY:-}" = "true" || {
+            echo "::error::Firebase preview environment is not marked ready. Configure the firebase-preview protection rules first, then set FIREBASE_PREVIEW_ENVIRONMENT_READY=true."
+            exit 1
+          }
           test "$GITHUB_REPOSITORY" = "nakanak0101/iphone-navi-test"
           if [[ "$GITHUB_REF" != "refs/heads/docs/firebase-hosting-iphone-only-setup-20261210" ]]; then
             echo "::error::Firebase preview deployment is allowed only from docs/firebase-hosting-iphone-only-setup-20261210."
