@@ -195,6 +195,8 @@ jobs:
         run: |
           set -euo pipefail
           python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
+          python tools/apply_lazy_spatial_indexes_patch.py --app-dir "$APP_DIR"
+          python tools/apply_lazy_spatial_indexes_patch.py --app-dir "$APP_DIR"
           python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
           python tests/test_graph_memory_patch.py
           node tests/graph-memory-consume.test.js "$APP_DIR"
