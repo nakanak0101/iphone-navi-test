@@ -135,13 +135,15 @@ def patch_graph(source: str) -> str:
         raise ValueError("Expected exactly one nearest() spatial-index lookup")
     source = source.replace(NEAREST_SPATIAL, nearest_spatial, 1)
 
-    if source.count(NEAREST_SEGMENT_CHECK) != 1:
-        raise ValueError("Expected exactly one nearestSegments() guard")
+    # Accept the V1.6.2 source variant where segment indexes were never eagerly
+    # built. The lazy builder below will supply the missing index on first query.
     source = source.replace(
-        NEAREST_SEGMENT_CHECK,
-        "    if (!graph || !Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90 ||\n",
+        "    if (!graph?.segments || !Number.isFinite(lon)",
+        "    if (!graph || !Number.isFinite(lon)",
         1,
     )
+    if "function nearestSegments(graph" not in source or "if (!graph || !Number.isFinite(lon)" not in source:
+        raise ValueError("Expected known nearestSegments() guard")
     anchor = "    limit = Math.min(100, Math.floor(limit));\n"
     if source.count(anchor) != 1:
         raise ValueError("Expected exactly one nearestSegments() limit clamp")
