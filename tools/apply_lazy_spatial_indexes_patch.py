@@ -29,7 +29,6 @@ BUILDERS = '''  function buildNodeSpatialIndex(graph) {
     if (graph.spatial) return graph.spatial;
     const spatial = Object.create(null), size = graph.spatialCellSize || 0.005;
     for (const id in graph.nodes) {
-      if (!Object.prototype.hasOwnProperty.call(graph.nodes, id)) continue;
       const point = graph.nodes[id];
       const key = cellKey(point.lon, point.lat, size);
       (spatial[key] || (spatial[key] = [])).push(id);
@@ -43,7 +42,6 @@ BUILDERS = '''  function buildNodeSpatialIndex(graph) {
     const segments = Object.create(null), size = graph.segmentCellSize || 0.005;
     const nodes = graph.nodes, adjacency = graph.adjacency;
     for (const from in adjacency) {
-      if (!Object.prototype.hasOwnProperty.call(adjacency, from)) continue;
       const a = nodes[from];
       if (!a) continue;
       for (const edge of adjacency[from]) {
@@ -143,6 +141,12 @@ def patch_graph(source: str) -> str:
         raise ValueError("Expected exactly one nearestSegments() cell lookup")
     source = source.replace(NEAREST_SEGMENT_LOOKUP,
         "      for (const s of segments[(cx + dx) + \":\" + (cy + dy)] || []) candidates.add(s);\n", 1)
+
+    old_sort = "    found.sort((a, b) => a.score - b.score);"
+    new_sort = "    found.sort((a, b) => a.score - b.score || Number(a.edge.edgeIndex ?? 0) - Number(b.edge.edgeIndex ?? 0));"
+    if source.count(old_sort) != 1:
+        raise ValueError("Expected exactly one nearestSegments() ranking block")
+    source = source.replace(old_sort, new_sort, 1)
 
     builder_anchor = "  function distanceKm(a, b) {"
     if source.count(builder_anchor) != 1:
