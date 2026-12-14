@@ -21,11 +21,30 @@ def patch_text(source: str) -> str:
         if NODE_OLD in source or SEGMENT_OLD in source:
             raise ValueError("OSM graph compaction patch contains mixed old/new forms")
         return source
-    if source.count(NODE_OLD) != 1:
-        raise ValueError("Expected exactly one redundant node x/y field initializer")
-    if source.count(SEGMENT_OLD) != 1:
-        raise ValueError("Expected exactly one unused segment bounding-box initializer")
-    return source.replace(NODE_OLD, NODE_NEW, 1).replace(SEGMENT_OLD, SEGMENT_NEW, 1)
+
+    # Some V1.6.2 source variants already omit segment bounds but still retain
+    # redundant node x/y coordinates. Treat each independently and fail only
+    # when neither target can be found or when a target is duplicated.
+    changes = 0
+    if NODE_OLD in source:
+        if source.count(NODE_OLD) != 1:
+            raise ValueError("Expected exactly one redundant node x/y field initializer")
+        source = source.replace(NODE_OLD, NODE_NEW, 1)
+        changes += 1
+    elif NODE_NEW not in source:
+        raise ValueError("Node coordinate initializer is neither known old nor known compact form")
+
+    if SEGMENT_OLD in source:
+        if source.count(SEGMENT_OLD) != 1:
+            raise ValueError("Expected exactly one unused segment bounding-box initializer")
+        source = source.replace(SEGMENT_OLD, SEGMENT_NEW, 1)
+        changes += 1
+    elif SEGMENT_NEW not in source:
+        raise ValueError("Segment initializer is neither known old nor known compact form")
+
+    if changes == 0:
+        return source
+    return source
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
