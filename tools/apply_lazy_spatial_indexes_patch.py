@@ -160,9 +160,17 @@ def patch_graph(source: str) -> str:
     source = source.replace(old_sort, new_sort, 1)
 
     builder_anchor = "  function distanceKm(a, b) {"
-    if source.count(builder_anchor) != 1:
-        raise ValueError("Expected exactly one distanceKm() insertion anchor")
-    source = source.replace(builder_anchor, BUILDERS + builder_anchor, 1)
+    if builder_anchor in source:
+        if source.count(builder_anchor) != 1:
+            raise ValueError("Expected exactly one distanceKm() insertion anchor")
+        source = source.replace(builder_anchor, BUILDERS + builder_anchor, 1)
+    elif "  function buildNodeSpatialIndex(graph) {" in source and "  function buildSegmentIndex(graph) {" in source:
+        # This source release already has no distanceKm() helper. If both lazy
+        # builders are already defined, do not attempt another insertion.
+        pass
+    else:
+        raise ValueError("Lazy spatial-index builder insertion point is unknown")
+
     return source
 
 
