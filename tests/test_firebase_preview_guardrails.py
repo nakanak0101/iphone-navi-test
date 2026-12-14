@@ -75,3 +75,20 @@ for step_name in (
     assert re.search(pattern, workflow), f"{step_name} must remain guarded to main push"
 
 print("Firebase Hosting WIF preview guardrails: PASS")
+
+
+# A dedicated, manual WIF authentication test must not deploy or run the map build.
+wif_test = (ROOT / ".github/workflows/verify-firebase-wif.yml").read_text(encoding="utf-8")
+assert "workflow_dispatch:" in wif_test
+assert "id-token: write" in wif_test
+assert "contents: read" in wif_test
+assert "google-github-actions/auth@" + auth_sha in wif_test
+assert "GCP_WIF_PROVIDER" in wif_test
+assert "GCP_WIF_SERVICE_ACCOUNT" in wif_test
+assert "refs/heads/" + branch in wif_test
+assert "github-pages" not in wif_test
+assert "hosting:channel:deploy" not in wif_test
+assert "deploy_firebase_preview" not in wif_test
+assert "firebase deploy" not in wif_test
+assert "pmtiles" not in wif_test
+assert "external_account" in wif_test
