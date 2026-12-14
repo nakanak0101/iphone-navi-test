@@ -224,13 +224,19 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import os
-          import re
           from pathlib import Path
 
           worker = Path("sw.js")
           source = worker.read_text(encoding="utf-8")
-          matches = list(re.finditer(
-              r'^const CACHE = "(iphone-navi-shell-v163-offline)";          PY
+          old = 'const CACHE = "iphone-navi-shell-v163-offline";'
+          if source.count(old) != 1:
+              raise SystemExit("Expected exactly one validated V1.6.3 Service Worker cache key")
+
+          run_token = os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"]
+          new = 'const CACHE = "iphone-navi-shell-v163-offline-' + run_token + '";'
+          worker.write_text(source.replace(old, new, 1), encoding="utf-8")
+          print("Versioned Service Worker cache key for run " + run_token)
+          PY
 
           SITE="$GITHUB_WORKSPACE/_site"
           mkdir -p "$SITE"
