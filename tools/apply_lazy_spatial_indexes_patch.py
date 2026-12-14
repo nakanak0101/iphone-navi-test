@@ -26,10 +26,11 @@ NEAREST_SEGMENT_CHECK = (
 NEAREST_SEGMENT_LOOKUP = "      for (const s of graph.segments[(cx + dx) + \":\" + (cy + dy)] || []) candidates.add(s);\n"
 
 BUILDERS = '''  function buildNodeSpatialIndex(graph) {
-    if (graph.spatial) return graph.spatial;
+    if (graph.spatial && Object.keys(graph.spatial).length) return graph.spatial;
     const spatial = Object.create(null), size = graph.spatialCellSize || 0.005;
     for (const id in graph.nodes) {
       const point = graph.nodes[id];
+      if (!point) continue;
       const key = cellKey(point.lon, point.lat, size);
       (spatial[key] || (spatial[key] = [])).push(id);
     }
@@ -38,7 +39,7 @@ BUILDERS = '''  function buildNodeSpatialIndex(graph) {
   }
 
   function buildSegmentIndex(graph) {
-    if (graph.segments) return graph.segments;
+    if (graph.segments && Object.keys(graph.segments).length) return graph.segments;
     const segments = Object.create(null), size = graph.segmentCellSize || 0.005;
     const nodes = graph.nodes, adjacency = graph.adjacency;
     for (const from in adjacency) {
