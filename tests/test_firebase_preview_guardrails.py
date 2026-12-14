@@ -84,7 +84,7 @@ assert "firebase-tools@15.34.1 hosting:channel:deploy iphone-navi-preview" in wo
 assert "--site iphone-navi --project iphone-navi --expires 3d --non-interactive" in workflow
 assert "FIREBASE_SERVICE_ACCOUNT_IPHONE_NAVI" not in workflow
 assert "channelId: live" not in workflow
-assert f"if: {preview_condition}" in workflow
+assert "if: ${{ " + preview_condition + " }}" in workflow
 
 # The Firebase build must deploy the same validated runtime patches tested by CI.
 assert 'name: Apply validated V1.6.2/V1.6.3 runtime patches' in workflow
