@@ -331,6 +331,8 @@ jobs:
           python tests/test_navigation_overlay_memory_patch.py
           node tests/navigation-overlay-memory.test.js "$APP_DIR"
           python tests/test_vendor_assets_pin_patch.py
+          python tests/test_osm_graph_compaction_patch.py
+          node tests/osm-graph-compaction.test.js "$APP_DIR/js/osm-graph.js"
           python tools/validate_pwa_package.py --help >/dev/null
           bash -n "$APP_DIR"/tools/build_chiba.sh "$APP_DIR"/tools/vendor_assets.sh tools/setup_firebase_wif.sh
           python tests/test_firebase_preview_guardrails.py
