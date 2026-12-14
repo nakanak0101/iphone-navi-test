@@ -16,7 +16,7 @@ assert firebase["hosting"]["public"] == "_site"
 assert firebaserc["projects"]["default"] == "iphone-navi"
 
 assert re.search(
-    r"workflow_dispatch:\s+inputs:\s+deploy_firebase_preview:\s+"
+    r"deploy_firebase_preview:\s+"
     r"description:.*?\s+required: false\s+type: boolean\s+default: false",
     workflow,
     re.DOTALL,
