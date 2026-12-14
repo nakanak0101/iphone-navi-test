@@ -39,7 +39,17 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Extract app source and collect PWA files
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Extract app source, apply validated patches, and collect PWA files
         shell: bash
         run: |
           set -euo pipefail
@@ -53,12 +63,18 @@ jobs:
           test -f "$APP/index.html"
           test -f "$APP/manifest.webmanifest"
           test -f "$APP/sw.js"
+          python "$GITHUB_WORKSPACE/tools/apply_routing_barrier_patch.py" --app-dir "$APP"
+          python "$GITHUB_WORKSPACE/tools/apply_routing_barrier_patch.py" --app-dir "$APP"
+          python "$GITHUB_WORKSPACE/tools/apply_v162_runtime_patches.py" --app-dir "$APP"
+          echo "1.6.2" > "$APP/VERSION.txt"
+          bash -n "$APP/tools/vendor_assets.sh"
           cp "$APP/index.html" "$APP/manifest.webmanifest" "$APP/sw.js" "$APP/VERSION.txt" "$OUT/"
           for directory in css js vendor assets data; do
             if [ -d "$APP/$directory" ]; then cp -a "$APP/$directory" "$OUT/"; fi
           done
           cp firebase.json .firebaserc "$OUT/"
           cp "$APP/tools/create_offline_asset_manifest.py" "$APP/tools/validate_release.py" "$OUT/"
+          cp "$APP/tools/vendor_assets.sh" "$APP/tools/build_chiba.sh" "$OUT/"
           find "$OUT" -type f -printf '%P\t%s bytes\n' | sort > "$OUT/FILE_INVENTORY.txt"
           du -sh "$OUT" | tee "$OUT/TOTAL_SIZE.txt"
 
