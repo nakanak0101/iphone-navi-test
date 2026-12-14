@@ -48,8 +48,8 @@ assert re.search(
 ), "Preview input must be Boolean and default to false"
 
 assert re.search(
-    r"build_device_package_only:\\s+"
-    r"description:.*?\\s+required: false\\s+type: boolean\\s+default: false",
+    r"build_device_package_only:\s+"
+    r"description:.*?\s+required: false\s+type: boolean\s+default: false",
     workflow,
     re.DOTALL,
 ), "Device package input must be Boolean and default to false"
