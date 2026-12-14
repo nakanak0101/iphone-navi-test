@@ -19,6 +19,7 @@ PATCHERS = (
     "apply_storage_persistence_patch.py",
     "apply_pwa_ready_status_patch.py",
     "apply_vendor_assets_pin_patch.py",
+    "apply_osm_graph_compaction_patch.py",
     "apply_navigation_overlay_memory_patch.py",
 )
 
