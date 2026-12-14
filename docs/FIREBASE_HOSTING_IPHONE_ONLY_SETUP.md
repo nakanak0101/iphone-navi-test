@@ -149,6 +149,14 @@ The Service Worker caches the app shell, local map runtime, and local glyph/spri
 
 The Protomaps font/sprite repository was previously fetched from its moving `main` branch. The deployment patcher now pins it to immutable commit `028c18f713baecad011301ff7a69acc39bcc2ae7` (commit date 2025-10-31) before building. The browser runtime versions remain pinned by the vendor script to MapLibre GL 5.6.2, PMTiles 4.3.0 and Protomaps Basemaps 5.7.2. The pinned asset tree contains 1,024 PBF glyph files (~11.5 MB) and 40 v3/v4 sprite files (~0.15 MB); only the v4 set is selected where present. The offline manifest is generated from the downloaded local files and checked before publishing.
 
+The four browser runtime files are also checked with SHA-256 after download:
+- `vendor/maplibre-gl.js`: `1525f971223d81f169f049f1ce50083e6f1643aa6b0ea0716653a550d2d57fc2`
+- `vendor/maplibre-gl.css`: `43c1d886b5fdf0aac4e7135bd6f84b823d9f48283a648012665f9be52c01389f`
+- `vendor/pmtiles.js`: `afc49d216fd24c0a3c0ff3cd2e0c62d6cdaf062854c3dced778dcab168824f79`
+- `vendor/basemaps.js`: `551864f01da1bfe3005e99987197f22f56d0c35f9a10fa1727a889e2434af16d`
+
+A checksum mismatch stops asset preparation before the regional build or publication. These hashes were captured from the successful CI vendoring audit artifact and are enforced by the vendor patcher.
+
 CI validation of these source/build contracts is not an iPhone Safari test. A real-device test is still required for installation, first-run cache population, regional download, offline relaunch, MapLibre/PMTiles rendering, route search, GPS tracking, browser storage eviction behavior, and memory pressure.
 
 ## Firebase preview Environment approval gate
