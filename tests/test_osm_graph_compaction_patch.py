@@ -24,6 +24,12 @@ class OSMGraphCompactionPatchTests(unittest.TestCase):
         self.assertEqual(patched, "\n".join((NODE_NEW, SEGMENT_FOR_LAZY_NEW)))
         self.assertEqual(patch_text(patched), patched)
 
+    def test_lazy_segment_already_compact_is_supported(self):
+        source = "\n".join((NODE_OLD, SEGMENT_FOR_LAZY_NEW))
+        patched = patch_text(source)
+        self.assertEqual(patched, "\n".join((NODE_NEW, SEGMENT_FOR_LAZY_NEW)))
+        self.assertEqual(patch_text(patched), patched)
+
     def test_partial_patch_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "partially applied"):
             patch_text("\n".join((NODE_NEW, SEGMENT_FOR_LAZY_OLD)))
