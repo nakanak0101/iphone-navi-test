@@ -16,6 +16,30 @@ runtime_workflow = (ROOT / ".github/workflows/validate-runtime.yml").read_text(e
 assert firebase["hosting"]["public"] == "_site"
 assert firebaserc["projects"]["default"] == "iphone-navi"
 
+# PWA shell updates and large regional downloads must not be hidden by HTTP caches.
+header_rules = {
+    rule["source"]: {
+        header["key"].lower(): header["value"]
+        for header in rule.get("headers", [])
+    }
+    for rule in firebase["hosting"].get("headers", [])
+}
+required_cache_headers = {
+    "/sw.js": "no-cache, no-store, must-revalidate",
+    "/index.html": "no-cache, no-store, must-revalidate",
+    "/manifest.webmanifest": "no-cache",
+    "/js/**": "no-cache",
+    "/css/**": "no-cache",
+    "/vendor/**": "no-cache",
+    "/assets/**": "no-cache",
+    "/data/catalog.json": "no-store",
+    "/data/regions/**": "no-store",
+}
+for source, value in required_cache_headers.items():
+    assert header_rules.get(source, {}).get("cache-control") == value, (
+        f"Missing Firebase Cache-Control policy for {source}"
+    )
+
 assert re.search(
     r"deploy_firebase_preview:\s+"
     r"description:.*?\s+required: false\s+type: boolean\s+default: false",
@@ -45,6 +69,39 @@ assert "--site iphone-navi --project iphone-navi --expires 3d --non-interactive"
 assert "FIREBASE_SERVICE_ACCOUNT_IPHONE_NAVI" not in workflow
 assert "channelId: live" not in workflow
 assert f"if: {preview_condition}" in workflow
+
+# The Firebase build must deploy the same validated runtime patches tested by CI.
+assert 'name: Apply validated V1.6.2/V1.6.3 runtime patches' in workflow
+assert 'python "$GITHUB_WORKSPACE/tools/apply_v162_runtime_patches.py" --app-dir "$APP_DIR"' in workflow
+assert 'grep -Fq \'iphone-navi-shell-v163-offline\' "$APP_DIR/sw.js"' in workflow
+assert 'grep -Fq \'updateViaCache:"none"\' "$APP_DIR/js/app.js"' in workflow
+build_tests = workflow.split("      - name: Run software tests and static checks", 1)[1].split(
+    "      - name: Build Chiba map", 1
+)[0]
+for test_name in (
+    "test_search_patcher.py",
+    "address-search-regression.test.js",
+    "test_service_worker_cache_patch.py",
+    "test_service_worker_cache_policy.js",
+    "test_graph_memory_patch.py",
+    "graph-memory-consume.test.js",
+    "spatial-index-equivalence.test.js",
+    "test_storage_preflight_patch.py",
+    "storage-preflight.test.js",
+    "test_storage_persistence_patch.py",
+    "storage-persistence.test.js",
+    "test_pwa_ready_status_patch.py",
+    "test_runtime_patch_orchestrator.py",
+):
+    assert test_name in build_tests, f"Firebase build must run {test_name}"
+
+prepare_step = workflow.split("      - name: Prepare offline-first static site", 1)[1].split(
+    "      - name: Upload prepared iPhone NAVI static site", 1
+)[0]
+assert 'const CACHE = "iphone-navi-shell-v163-offline";' in prepare_step
+assert "run_token" in prepare_step
+assert "iphone-navi-shell-v163-offline-" in prepare_step
+assert "Expected exactly one validated V1.6.3 Service Worker cache key" in prepare_step
 
 assert 'REPO="nakanak0101/iphone-navi-test"' in setup
 assert f'BRANCH="{branch}"' in setup
