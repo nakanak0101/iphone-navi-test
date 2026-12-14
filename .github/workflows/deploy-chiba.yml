@@ -8,6 +8,11 @@ on:
         required: false
         type: boolean
         default: false
+      build_device_package_only:
+        description: "Build the complete Chiba iPhone test package and upload it as an artifact; never publish"
+        required: false
+        type: boolean
+        default: false
       deploy_firebase_preview:
         description: "Deploy the completed build to the fixed Firebase preview channel (never live)"
         required: false
@@ -35,7 +40,7 @@ concurrency:
 jobs:
   build-and-deploy:
     # Build and test only; publishing credentials live in separate gated jobs.
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.verify_firebase_wif == true) }}
+    if: ${{ github.event_name != 'workflow_dispatch' || (inputs.verify_firebase_wif != true && (inputs.build_device_package_only == true || inputs.deploy_firebase_preview == true)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -46,6 +51,26 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - name: Validate manual build mode
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          BUILD_DEVICE_PACKAGE_ONLY: ${{ inputs.build_device_package_only }}
+          DEPLOY_FIREBASE_PREVIEW: ${{ inputs.deploy_firebase_preview }}
+        run: |
+          set -euo pipefail
+          if [[ "$BUILD_DEVICE_PACKAGE_ONLY" == "true" && "$DEPLOY_FIREBASE_PREVIEW" == "true" ]]; then
+            echo "::error::Choose either build-device-package-only or deploy-firebase-preview, not both."
+            exit 1
+          fi
+          if [[ "$BUILD_DEVICE_PACKAGE_ONLY" != "true" && "$DEPLOY_FIREBASE_PREVIEW" != "true" ]]; then
+            echo "::error::Select a manual mode. For iPhone testing, enable build_device_package_only."
+            exit 1
+          fi
+          if [[ "$BUILD_DEVICE_PACKAGE_ONLY" == "true" ]]; then
+            echo "Device-test package build only. Firebase and Pages publishing will be skipped."
+          fi
 
       - name: Set up Node.js for the JavaScript test suite
         uses: actions/setup-node@v7
@@ -267,7 +292,7 @@ jobs:
           path: _site/
           include-hidden-files: true
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
       - name: Upload Chiba build report
         if: always()
@@ -413,7 +438,7 @@ jobs:
     environment:
       name: firebase-preview
       url: ${{ steps.firebase_preview.outputs.preview_url }}
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_firebase_preview == true && inputs.verify_firebase_wif != true && github.ref == 'refs/heads/docs/firebase-hosting-iphone-only-setup-20261210' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_firebase_preview == true && inputs.build_device_package_only != true && inputs.verify_firebase_wif != true && github.ref == 'refs/heads/docs/firebase-hosting-iphone-only-setup-20261210' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
