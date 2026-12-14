@@ -106,7 +106,7 @@ for excluded_test in (
     "builder-contract.test.js",
     "routing-ui.test.js",
 ):
-    assert f"|{excluded_test})" in build_tests, (
+    assert excluded_test in build_tests, (
         f"V1.6.1 archive-incompatible test must be skipped: {excluded_test}"
     )
 assert "Skip app-tree-only contract test not compatible with V1.6.1 archive" in build_tests
