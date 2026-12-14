@@ -63,7 +63,7 @@ Run each sequence three times on each available target model. Clear the prior ap
 | B. Region download | Download the Chiba offline package once | Downloaded bytes, duration, remaining device storage, quota/preflight result |
 | C. Decompression | Load the saved routing package | Compressed Blob bytes, decoded text UTF-8 bytes/character count, elapsed time |
 | D. JSON parse | Parse the decoded routing text | Parse duration, node/edge/restriction counts |
-| E. Graph conversion | Run `NaviOSMGraph.toGraph(raw,{consume:true})) | Conversion duration, resulting graph counts, memory before/after |
+| E. Graph conversion | Run `NaviOSMGraph.toGraph(raw,{consume:true}) | Conversion duration, resulting graph counts, memory before/after |
 | F. Secondary indexes | Build POI and address indexes | Counts, elapsed time, memory peak |
 | G. Map first use | Open the map, ensure local MapLibre/PMTiles/glyph/sprite rendering | First render duration, missing-resource errors |
 | H. GPS matching | Obtain a location and run nearest-segment matching | Candidate count, selected road, duration, correctness |
