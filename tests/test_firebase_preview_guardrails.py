@@ -83,6 +83,7 @@ assert "    if: github.event_name == 'push' && github.ref == 'refs/heads/main'" 
 assert "      pages: write\n      id-token: write" in pages_job
 assert "needs: build-and-deploy" in pages_job
 assert "iphone-navi-static-site" in workflow
+assert "include-hidden-files: true" in workflow
 
 # Authentication-only path must use the already allowlisted workflow and never deploy.
 assert re.search(
