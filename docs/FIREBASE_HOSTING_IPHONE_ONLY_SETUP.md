@@ -159,19 +159,20 @@ A checksum mismatch stops asset preparation before the regional build or publica
 
 CI validation of these source/build contracts is not an iPhone Safari test. A real-device test is still required for installation, first-run cache population, regional download, offline relaunch, MapLibre/PMTiles rendering, route search, GPS tracking, browser storage eviction behavior, and memory pressure.
 
-## Firebase preview Environment approval gate
+## Firebase preview Environment protection
 
-The `deploy-firebase-preview` job targets the GitHub Environment named `firebase-preview`. Configure this Environment in repository Settings before enabling the final readiness variable:
+The `deploy-firebase-preview` job targets the GitHub Environment named `firebase-preview`. The saved Environment settings were reviewed from the repository UI screenshots:
 
-1. Open **Settings → Environments → New environment** and create `firebase-preview`.
-2. Under **Deployment protection rules**, enable **Required reviewers**. Add a trusted reviewer who is not the person starting the workflow. If **Prevent self-review** is enabled, at least one other account with repository read access must be available to approve the deployment.
-3. Under **Deployment branches and tags**, choose **Selected branches and tags** and allow only `docs/firebase-hosting-iphone-only-setup-20261210`. Do not choose **No restriction**.
-4. When available, disable **Allow administrators to bypass configured protection rules**.
-5. Save the Environment settings. Then open **Settings → Secrets and variables → Actions → Variables** and add the repository variable `FIREBASE_PREVIEW_ENVIRONMENT_READY=true`.
+- **Deployment branches and tags:** Selected branches and tags; exactly one branch is allowed: `docs/firebase-hosting-iphone-only-setup-20261210`.
+- **Allow administrators to bypass configured protection rules:** unchecked.
+- **Required reviewers:** OFF; no reviewer is selected. Therefore there is currently no separate human approval step before a Preview deployment. If a trusted second reviewer becomes available, enable Required reviewers, select that account, and enable Prevent self-review. Do not enable it without a person who can actually approve.
+- **Wait timer:** OFF.
+- **Environment variables/secrets:** none in the Environment itself.
+- **Repository variable:** `FIREBASE_PREVIEW_ENVIRONMENT_READY=true` is present in Actions repository variables, alongside the two Google WIF identifiers.
 
-The workflow checks this readiness variable before requesting Google credentials. If it is absent or is not exactly `true`, the Firebase job stops before WIF authentication and before the Firebase CLI runs. GitHub automatically creates an Environment when a workflow first references a name that does not exist; such an automatically created Environment has no protection rules by default. Therefore, the existence of `firebase-preview` alone is not proof of protection. The readiness variable is only an extra fail-closed check; it does not replace the Environment's Required reviewers or branch restrictions. Do not set it until the Environment rules have actually been saved and reviewed.
+The workflow checks the readiness variable before requesting Google credentials. If it is absent or is not exactly `true`, the Firebase job stops before WIF authentication and before the Firebase CLI runs. GitHub automatically creates an Environment when a workflow first references a name that does not exist; such an automatically created Environment has no protection rules by default. Therefore, the existence of `firebase-preview` alone is not proof of protection. The readiness variable is an extra fail-closed check; it does not create a human approval gate. The currently active deployment protection is the single-branch allowlist plus disabled administrator bypass, not reviewer approval.
 
-GitHub documents that a job referencing an Environment must pass that Environment's protection rules before running. Required reviewers are available for public repositories, including on GitHub Free; only one configured reviewer needs to approve. Prevent self-review means the person who started the run cannot approve it. See [Managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) and [Deployment protection rules](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
+GitHub documents that a job referencing an Environment must pass that Environment's configured protection rules before running. See [Managing environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) and [Deployment protection rules](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
 
 ## Repository branch protection review
 
