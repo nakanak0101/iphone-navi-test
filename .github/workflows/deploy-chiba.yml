@@ -116,6 +116,16 @@ jobs:
           echo "1.6.2" > "$APP_DIR/VERSION.txt"
           echo "Applied and verified idempotent routing barrier patch; source version: $(cat "$APP_DIR/VERSION.txt")"
 
+      - name: Apply validated V1.6.2/V1.6.3 runtime patches
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_DIR="$RUNNER_TEMP/navi-source/iphone_navi_v1_6"
+          python "$GITHUB_WORKSPACE/tools/apply_v162_runtime_patches.py" --app-dir "$APP_DIR"
+          grep -Fq 'iphone-navi-shell-v163-offline' "$APP_DIR/sw.js"
+          grep -Fq 'updateViaCache:"none"' "$APP_DIR/js/app.js"
+          grep -Fq 'consumeGraphInput = options?.consume === true' "$APP_DIR/js/osm-graph.js"
+
       - name: Capture regional build source for review
         shell: bash
         run: |
@@ -176,8 +186,27 @@ jobs:
           python -m unittest discover -s tests -p 'routing_rules_test.py' -v
           python "$GITHUB_WORKSPACE/tests/test_barrier_patcher.py" "$GITHUB_WORKSPACE/tools/apply_routing_barrier_patch.py"
           python "$GITHUB_WORKSPACE/tests/test_barrier_compiler.py" "$PWD"
+
+          # Re-run all app patcher contracts against the exact source being built for Hosting.
+          python "$GITHUB_WORKSPACE/tests/test_search_patcher.py" "$GITHUB_WORKSPACE/tools/apply_search_patch.py" "$PWD"
+          (cd "$PWD" && node "$GITHUB_WORKSPACE/tests/address-search-regression.test.js")
+          python "$GITHUB_WORKSPACE/tests/test_service_worker_cache_patch.py"
+          node "$GITHUB_WORKSPACE/tests/test_service_worker_cache_policy.js" "$PWD/sw.js"
+          python "$GITHUB_WORKSPACE/tests/test_graph_memory_patch.py"
+          node "$GITHUB_WORKSPACE/tests/graph-memory-consume.test.js" "$PWD"
+          node "$GITHUB_WORKSPACE/tests/spatial-index-equivalence.test.js"
+          node --expose-gc "$GITHUB_WORKSPACE/tests/graph-memory-benchmark.js" "$PWD" 100000
+          python "$GITHUB_WORKSPACE/tests/test_storage_preflight_patch.py"
+          node "$GITHUB_WORKSPACE/tests/storage-preflight.test.js" "$PWD"
+          python "$GITHUB_WORKSPACE/tests/test_storage_persistence_patch.py"
+          node "$GITHUB_WORKSPACE/tests/storage-persistence.test.js" "$PWD"
+          python "$GITHUB_WORKSPACE/tests/test_pwa_ready_status_patch.py"
+          python "$GITHUB_WORKSPACE/tests/test_runtime_patch_orchestrator.py"
+
           python -m py_compile tools/*.py tests/*.py
+          python -m py_compile "$GITHUB_WORKSPACE"/tools/*.py "$GITHUB_WORKSPACE"/tests/*.py
           bash -n tools/build_chiba.sh tools/vendor_assets.sh
+          bash -n "$GITHUB_WORKSPACE/tools/setup_firebase_wif.sh"
 
       - name: Build Chiba map, routing graph, POI and address indexes
         working-directory: ${{ runner.temp }}/navi-source/iphone_navi_v1_6
@@ -195,17 +224,307 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import os
+          import re
           from pathlib import Path
 
           worker = Path("sw.js")
           source = worker.read_text(encoding="utf-8")
-          old = 'const CACHE = "iphone-navi-shell-v16-offline";'
-          if old not in source:
-              raise SystemExit("Expected V1.6.1 Service Worker cache key was not found")
+          matches = list(re.finditer(
+              r'^const CACHE = "(iphone-navi-shell-v163-offline)";          PY
+
+          SITE="$GITHUB_WORKSPACE/_site"
+          mkdir -p "$SITE"
+          cp -a index.html manifest.webmanifest sw.js css js vendor assets data "$SITE/"
+          touch "$SITE/.nojekyll"
+
+          SITE_BYTES="$(du -sb "$SITE" | awk '{print $1}')"
+          echo "Static site size: $SITE_BYTES bytes"
+          if [ "$SITE_BYTES" -gt 900000000 ]; then
+            echo "The generated site is over the 900 MB safety threshold. GitHub Pages has a published 1 GB site limit; use a dedicated object store/CDN for larger map packages."
+            exit 1
+          fi
+
+      - name: Upload prepared iPhone NAVI static site
+        uses: actions/upload-artifact@v7
+        with:
+          name: iphone-navi-static-site
+          path: _site/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Upload Chiba build report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: chiba-build-report
+          path: ${{ runner.temp }}/navi-source/iphone_navi_v1_6/data/regions/chiba/build-report.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Collect Chiba build diagnostics
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -u
+          APP_DIR="$RUNNER_TEMP/navi-source/iphone_navi_v1_6"
+          OUT="$RUNNER_TEMP/chiba-ci-diagnostics"
+          mkdir -p "$OUT"
+          {
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "event=$GITHUB_EVENT_NAME"
+            echo "commit=$GITHUB_SHA"
+            echo "timestamp_utc=$(date -u +%FT%TZ)"
+            echo
+            echo "=== Disk and memory ==="
+            df -h
+            free -h || true
+            echo
+            echo "=== Chiba output inventory ==="
+            if [ -d "$APP_DIR/data/regions/chiba" ]; then
+              find "$APP_DIR/data/regions/chiba" -type f -printf '%P\t%s bytes\n' | sort
+              echo
+              du -sh "$APP_DIR/data/regions/chiba" || true
+            else
+              echo "Chiba output directory does not exist"
+            fi
+            echo
+            echo "=== Build scripts and source version ==="
+            if [ -f "$APP_DIR/VERSION.txt" ]; then cat "$APP_DIR/VERSION.txt"; fi
+            if [ -f "$APP_DIR/data/regions/chiba/build-report.json" ]; then
+              cat "$APP_DIR/data/regions/chiba/build-report.json"
+            else
+              echo "build-report.json not present"
+            fi
+          } > "$OUT/diagnostics.txt"
+          cat "$OUT/diagnostics.txt"
+
+      - name: Upload Chiba diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: chiba-ci-diagnostics
+          path: |
+            ${{ runner.temp }}/chiba-ci-diagnostics/
+            ${{ runner.temp }}/navi-source/iphone_navi_v1_6/data/regions/chiba/build-report.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+
+  verify-firebase-wif:
+    name: Verify Firebase Hosting permissions (read-only; no build or deploy)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_firebase_wif == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - name: Check allowed repository, branch, and event
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "nakanak0101/iphone-navi-test"
+          test "$GITHUB_REF" = "refs/heads/docs/firebase-hosting-iphone-only-setup-20261210"
+          test "$GITHUB_EVENT_NAME" = "workflow_dispatch"
+          echo "Repository, branch, and manual event are allowed."
+
+      - name: Validate repository variables are present
+        shell: bash
+        env:
+          WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          WIF_SERVICE_ACCOUNT: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+          PREVIEW_ENVIRONMENT_READY: ${{ vars.FIREBASE_PREVIEW_ENVIRONMENT_READY }}
+        run: |
+          set -euo pipefail
+          test "${PREVIEW_ENVIRONMENT_READY:-}" = "true" || {
+            echo "::error::Firebase preview environment is not marked ready. Configure the firebase-preview protection rules first, then set FIREBASE_PREVIEW_ENVIRONMENT_READY=true."
+            exit 1
+          }
+          test -n "${WIF_PROVIDER:-}" || { echo "::error::Missing repository variable GCP_WIF_PROVIDER."; exit 1; }
+          test -n "${WIF_SERVICE_ACCOUNT:-}" || { echo "::error::Missing repository variable GCP_WIF_SERVICE_ACCOUNT."; exit 1; }
+          echo "Both WIF repository variables are present."
+
+      - name: Authenticate to Google Cloud with Workload Identity Federation
+        id: google_auth_verify_only
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: iphone-navi
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 600s
+
+      - name: Verify Firebase Hosting permissions (read-only)
+        shell: bash
+        env:
+          ACCESS_TOKEN: ${{ steps.google_auth_verify_only.outputs.access_token }}
+        run: |
+          set -euo pipefail
+          test -n "${ACCESS_TOKEN:-}" || { echo "::error::WIF access token was not produced."; exit 1; }
+
+          # Resource Manager testIamPermissions is read-only. It creates/updates nothing.
+          RESPONSE="$(curl --fail --silent --show-error \
+            -X POST \
+            -H "Authorization: Bearer $ACCESS_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data '{"permissions":["firebasehosting.sites.get","firebasehosting.sites.list","firebasehosting.sites.update","serviceusage.services.use"]}' \
+            "https://cloudresourcemanager.googleapis.com/v1/projects/iphone-navi:testIamPermissions")"
+          printf '%s' "$RESPONSE" > "$RUNNER_TEMP/firebase-hosting-tested-permissions.json"
+          python - "$RUNNER_TEMP/firebase-hosting-tested-permissions.json" <<'PY'
+          import json, pathlib, sys
+          response = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          granted = set(response.get("permissions", []))
+          required = {
+              "firebasehosting.sites.get",
+              "firebasehosting.sites.list",
+              "firebasehosting.sites.update",
+              "serviceusage.services.use",
+          }
+          missing = sorted(required - granted)
+          for permission in sorted(required):
+              print(f"{'GRANTED' if permission in granted else 'MISSING'}: {permission}")
+          if missing:
+              raise SystemExit("Required Firebase Hosting preview permissions are missing: " + ", ".join(missing))
+          print("Firebase Hosting preview permission check (read-only): PASS")
+          print("No Firebase Hosting resource was created or modified; no deployment was performed.")
+          PY
+
+  deploy-firebase-preview:
+    name: Deploy to Firebase Hosting preview channel
+    needs: build-and-deploy
+    environment:
+      name: firebase-preview
+      url: ${{ steps.firebase_preview.outputs.preview_url }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_firebase_preview == true && inputs.verify_firebase_wif != true && github.ref == 'refs/heads/docs/firebase-hosting-iphone-only-setup-20261210' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out Firebase Hosting configuration
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download prepared iPhone NAVI static site
+        uses: actions/download-artifact@v7
+        with:
+          name: iphone-navi-static-site
+          path: _site
+
+      - name: Validate Firebase preview deployment gate
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_firebase_preview == true
+        shell: bash
+        env:
+          WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          WIF_SERVICE_ACCOUNT: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+          PREVIEW_ENVIRONMENT_READY: ${{ vars.FIREBASE_PREVIEW_ENVIRONMENT_READY }}
+        run: |
+          set -euo pipefail
+          test "${PREVIEW_ENVIRONMENT_READY:-}" = "true" || {
+            echo "::error::Firebase preview environment is not marked ready. Configure the firebase-preview protection rules first, then set FIREBASE_PREVIEW_ENVIRONMENT_READY=true."
+            exit 1
+          }
+          test "$GITHUB_REPOSITORY" = "nakanak0101/iphone-navi-test"
+          if [[ "$GITHUB_REF" != "refs/heads/docs/firebase-hosting-iphone-only-setup-20261210" ]]; then
+            echo "::error::Firebase preview deployment is allowed only from docs/firebase-hosting-iphone-only-setup-20261210."
+            exit 1
+          fi
+          test -n "${WIF_PROVIDER:-}" || { echo "::error::Missing repository variable GCP_WIF_PROVIDER."; exit 1; }
+          test -n "${WIF_SERVICE_ACCOUNT:-}" || { echo "::error::Missing repository variable GCP_WIF_SERVICE_ACCOUNT."; exit 1; }
+          test -d _site || { echo "::error::Prepared _site artifact is missing."; exit 1; }
+          test -s firebase.json || { echo "::error::firebase.json is missing."; exit 1; }
+          echo "WIF configuration present. Destination channel: iphone-navi-preview."
+
+      - name: Authenticate to Google Cloud with Workload Identity Federation
+        id: google_auth
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_firebase_preview == true && github.ref == 'refs/heads/docs/firebase-hosting-iphone-only-setup-20261210'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: iphone-navi
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_WIF_SERVICE_ACCOUNT }}
+
+      - name: Deploy to Firebase Hosting preview channel
+        id: firebase_preview
+        if: github.event_name == 'workflow_dispatch' && inputs.deploy_firebase_preview == true && github.ref == 'refs/heads/docs/firebase-hosting-iphone-only-setup-20261210'
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/firebase-preview-deploy.log"
+          npx --yes firebase-tools@15.34.1 hosting:channel:deploy iphone-navi-preview \
+            --site iphone-navi --project iphone-navi --expires 3d --non-interactive 2>&1 | tee "$LOG"
+          PREVIEW_URL="$(grep -Eo 'https://[A-Za-z0-9.-]+\.web\.app' "$LOG" | tail -n 1 || true)"
+          test -n "$PREVIEW_URL" || { echo "::error::Firebase CLI completed without a detectable preview URL."; exit 1; }
+          echo "preview_url=$PREVIEW_URL" >> "$GITHUB_OUTPUT"
+
+      - name: Record Firebase preview URL
+        if: steps.firebase_preview.outcome == 'success'
+        shell: bash
+        env:
+          PREVIEW_URL: ${{ steps.firebase_preview.outputs.preview_url }}
+        run: |
+          set -euo pipefail
+          test -n "$PREVIEW_URL"
+          {
+            echo "## Firebase Hosting preview"
+            echo
+            echo "- URL: $PREVIEW_URL"
+            echo "- Channel: iphone-navi-preview"
+            echo "- Expiry: 3 days"
+            echo "- Authentication: GitHub OIDC / Google Workload Identity Federation"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-github-pages:
+    name: Deploy to GitHub Pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build-and-deploy
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download prepared iPhone NAVI static site
+        uses: actions/download-artifact@v7
+        with:
+          name: iphone-navi-static-site
+          path: _site
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+          include-hidden-files: true
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
+,
+              source,
+              re.MULTILINE,
+          ))
+          if len(matches) != 1:
+              raise SystemExit(
+                  "Expected exactly one patched V1.6.3 Service Worker shell cache key; "
+                  "runtime patch integration may have been skipped"
+              )
 
           run_token = f"{os.environ['GITHUB_RUN_ID']}-{os.environ['GITHUB_RUN_ATTEMPT']}"
-          new = f'const CACHE = "iphone-navi-shell-v16-offline-{run_token}";'
-          worker.write_text(source.replace(old, new, 1), encoding="utf-8")
+          match = matches[0]
+          new = f'const CACHE = "{match.group(1)}-{run_token}";'
+          source = source[:match.start()] + new + source[match.end():]
+          worker.write_text(source, encoding="utf-8")
+          print(f"Versioned Service Worker cache key: {match.group(1)}-{run_token}")
           PY
 
           SITE="$GITHUB_WORKSPACE/_site"
