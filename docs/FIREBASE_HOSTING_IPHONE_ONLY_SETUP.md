@@ -159,6 +159,13 @@ A checksum mismatch stops asset preparation before the regional build or publica
 
 CI validation of these source/build contracts is not an iPhone Safari test. A real-device test is still required for installation, first-run cache population, regional download, offline relaunch, MapLibre/PMTiles rendering, route search, GPS tracking, browser storage eviction behavior, and memory pressure.
 
+### Known release blocker: routing JSON peak memory
+
+A prior Chiba build report (Run #8, source commit `0de7130a30dcff07ce762fdc133095d2303258a3`) recorded 1,944,862 nodes, 4,173,048 directed edges and a compressed routing JSON payload of 77,303,759 bytes. The current app path still decompresses that gzip blob into a complete text string and passes it to `JSON.parse`; the graph conversion's `consume:true` option releases the raw node/edge collections as they are converted, but it does **not** remove the full-text/JSON-parse peak. No current CI run has measured peak memory in iOS WebKit.
+
+The experimental `NAVICSR1` compiler and typed-array routing tests are not yet the production graph loader. They do not yet carry all road-name/route-instruction metadata required by the current navigation UI. Do not infer that the iPhone memory problem is solved by the current PWA/cache changes or by the experimental CSR tests. Before a public Preview is treated as an operational navigation build, validate download and route loading on the supported iPhone models, and either establish a safe measured memory budget for the JSON path or finish and differential-test a production-compatible compact graph path.
+
+
 ## Firebase preview Environment protection
 
 The `deploy-firebase-preview` job targets the GitHub Environment named `firebase-preview`. The saved Environment settings were reviewed from the repository UI screenshots:
