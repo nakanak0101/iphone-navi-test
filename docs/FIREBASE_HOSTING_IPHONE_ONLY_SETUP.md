@@ -150,13 +150,12 @@ GitHub documents that a job referencing an Environment must pass that Environmen
 
 ## Repository branch protection review
 
-The repository-level rulesets listing returned an empty array during this review. - The latest branch listing showed `protected: false` for `main`, `integrate/v1.6.2-source-20261205`, and this Firebase review branch. The repository rulesets endpoint returned an empty list. The public branch listing also reported `protected: false` for both `main` and `docs/firebase-hosting-iphone-only-setup-20261210`. This indicates neither branch is protected by a branch-protection rule visible to that endpoint. The GitHub connection could not read the branch-protection detail endpoint (GitHub API returned 403), and it did not expose the repository Environment listing endpoint, so required status checks and existing Environment settings remain unverified.
+The repository-level rulesets endpoint returned an empty list. The public branch listing reported `protected: false` for `main`, `integrate/v1.6.2-source-20261205`, and `docs/firebase-hosting-iphone-only-setup-20261210`. This indicates these branches are not protected by a branch-protection rule visible through the branch listing. The GitHub connection could not read the detailed branch-protection endpoint (GitHub API returned 403), and it did not expose the repository Environment listing endpoint. Therefore existing required status checks and Environment settings could not be inspected.
 
-Recommended manual repository rules:
-- Protect `main` and the Firebase review branch `docs/firebase-hosting-iphone-only-setup-20261210`.
-- Require pull requests before merging, at least one approval where a separate reviewer is available, and require the runtime-validation status check.
-- Require conversation resolution; block force pushes and branch deletion.
-- Do not allow direct pushes to the protected deployment branch except where an administrator deliberately needs an emergency exception.
-- The runtime workflow's GitHub Actions check-run name is `runtime-validation`; use that exact context when configuring a required status check.
+Recommended repository rules:
+- Protect `main` and `integrate/v1.6.2-source-20261205) with rulesets requiring pull requests before merging, the `runtime-validation` status check, conversation resolution, and blocking force pushes and branch deletion.
+- Require at least one independent approval when another trusted collaborator with write access is available. On a one-person repository, a required approval can make the owner's own pull requests impossible to merge.
+- For the Firebase review branch, prevent force pushes and deletion and limit who can push to it. Keep the Environment's exact deployment-branch allowlist and required reviewer as separate controls.
+- Do not permit bypass of the rules unless there is a deliberate emergency exception.
 
-These branch rules protect the workflow definition and deployment source. The `firebase-preview` Environment's selected-branch rule is a separate control and should still be configured even after branch protection is enabled.
+The runtime workflow's GitHub Actions check-run name is `runtime-validation`; use that exact context when configuring a required status check. These branch rules protect code changes and workflow definitions. The `firebase-preview` Environment's selected-branch rule is a separate deployment control and should still be configured.
