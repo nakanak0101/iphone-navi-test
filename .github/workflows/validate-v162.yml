@@ -199,6 +199,7 @@ jobs:
           python tools/apply_pmtiles_chunk_verification_patch.py --app-dir "$APP_DIR"
           python tests/test_pmtiles_chunk_verification_patch.py
           node tests/pmtiles-chunk-verification.test.js "$APP_DIR/js/data-manager.js"
+          node tests/pmtiles-transfer-boundary.test.js "$APP_DIR/js/data-manager.js"
 
       - name: Apply OSM turn restriction accounting and regressions
         shell: bash
