@@ -86,7 +86,7 @@ jobs:
           total = 0
           with gzip.open(routing, "rb") as stream:
               prefix = stream.read(4096)
-              if not re.search(rb'"schemaVersion"\\s*:\\s*3(?:,|\\s)', prefix):
+              if b'"schemaVersion":3' not in prefix:
                   raise SystemExit("Chiba routing JSON is not schemaVersion 3")
               total += len(prefix)
               while True:
