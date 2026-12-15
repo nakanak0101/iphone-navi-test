@@ -140,6 +140,7 @@ jobs:
           python tests/test_graph_memory_patch.py
           node tests/graph-memory-consume.test.js "$APP_DIR"
           node tests/spatial-index-equivalence.test.js
+          node tests/spatial-index-readiness.test.js "$APP_DIR/js/osm-graph.js"
           node --expose-gc tests/graph-memory-benchmark.js "$APP_DIR" 100000
 
       - name: Apply download storage preflight and regression tests
