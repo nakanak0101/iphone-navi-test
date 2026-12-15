@@ -125,7 +125,14 @@ URL="http://127.0.0.1:$PORT/kanto-latest.osm.pbf"
 timeout 40s env REAL_CURL_PATH="$CURL" bash "$WRAPPER" \
   --fail --silent --show-error --location --output "$OUTPUT" --max-time 1800 "$URL"
 
-cmp "$SOURCE" "$OUTPUT"
+echo "Local resume test byte counts: source=$(wc -c < "$SOURCE") output=$(wc -c < "$OUTPUT")"
+echo "Observed request Range headers:"
+cat "$RANGE_LOG"
+if ! cmp -s "$SOURCE" "$OUTPUT"; then
+  echo "Downloaded output differs from source; first differing bytes:" >&2
+  cmp -l "$SOURCE" "$OUTPUT" | head -5 || true
+  exit 1
+fi
 "$PYTHON" - "$RANGE_LOG" <<'PY'
 from pathlib import Path
 import re
