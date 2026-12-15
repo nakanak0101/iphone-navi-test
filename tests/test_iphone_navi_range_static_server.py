@@ -8,13 +8,13 @@ import subprocess
 import sys
 import tempfile
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import Request, urlopen\nfrom typing import Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "tools" / "iphone-test-https" / "range_static_server.py"
 
 
-def request(url: str, method: str = "GET", range_header: str | None = None):
+def request(url: str, method: str = "GET", range_header: Optional[str] = None):
     headers = {}
     if range_header is not None:
         headers["Range"] = range_header
@@ -106,7 +106,7 @@ def main() -> int:
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait(timeout=5)
-            outside.unlink(missing_ok=True)
+            if outside.exists():\n                outside.unlink()
     return 0
 
 
