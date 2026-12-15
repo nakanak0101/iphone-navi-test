@@ -37,6 +37,9 @@ jobs:
           python tools/apply_storage_preflight_patch.py --app-dir "$APP"
           python tools/apply_storage_persistence_patch.py --app-dir "$APP"
           mkdir -p "$RUNNER_TEMP/runtime-audit"
+          find "$APP" -type f -printf '%P\\t%m\\n' | sort > "$RUNNER_TEMP/runtime-audit/source-modes-before-normalization.tsv"
+          find "$APP" -type d -exec chmod 0755 {} +
+          find "$APP" -type f -exec chmod 0644 {} +
           python tools/apply_runtime_source_audit.py --app-dir "$APP" --output "$RUNNER_TEMP/runtime-audit/runtime-source-manifest.json"
           cp -a "$APP/js" "$APP/sw.js" "$APP/index.html" "$RUNNER_TEMP/runtime-audit/"
           cp -a "$APP/tools" "$RUNNER_TEMP/runtime-audit/"
