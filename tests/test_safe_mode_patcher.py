@@ -43,7 +43,7 @@ def main() -> None:
         assert 'showGraphBootSafeMode("保存データの読み込みに失敗しました。自動再試行を停止しました: " + error.message);' in app
         boot_section = app[app.index('const priorGraphBootAttempt ='):]
         catch_start = boot_section.index('}catch(error){')
-        catch_end = boot_section.index('}\\n    })();', catch_start)
+        catch_end = boot_section.index("})()", catch_start)
         assert 'routeTo("千葉駅");' not in boot_section[catch_start:catch_end], (
             "startup failure path must not fall through to the demo route"
         )
