@@ -31,7 +31,7 @@ Before serving it, run the package verifier from the repository checkout:
 .\tools\iphone-test-https\verify-offline-package.ps1 -PackageDir "C:\iPhoneNaviTest\chiba-package"
 ```
 
-The verifier checks the Chiba catalog entry, `build-info.json` provenance (source commit and Actions run ID), and every runtime JavaScript file's recorded byte size and SHA-256. Do not continue to the tunnel step unless it prints `PASS`. This is an integrity/provenance check; it does not prove the iPhone has enough storage or that Safari can keep the PWA alive offline.
+The verifier checks the Chiba catalog entry, `build-info.json` provenance (source commit and Actions run ID), and the exact top-level `js/*.js` inventory. It rejects both JavaScript files missing from `runtimeJs` and unlisted extra JavaScript files, then verifies every listed file's byte size and SHA-256. Do not continue to the tunnel step unless it prints `PASS`. This is an integrity/provenance check; it does not prove the iPhone has enough storage or that Safari can keep the PWA alive offline.
 
 ## 2. Start the local static server
 
