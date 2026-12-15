@@ -123,7 +123,6 @@ def patch_build_region(source: str) -> str:
         raise ValueError("Expected exactly one routing_rules import; found " + str(len(import_lines)))
     patched = source.replace(import_lines[0], new_import, 1)
 
-    old_init = "        super().__init__();self.poly=poly;self.bounds=poly.bounds;self.ways=[];self.pois=[];self.addresses=[];self.restriction_relations=0;self.turn_restrictions=[];self.unsupported_turn_restrictions=0;self.unsupported_access_ways=0;self.unsupported_oneway_ways=0;self.blocked_barrier_nodes=set()"
     new_init = """        super().__init__()
         self.poly=poly;self.bounds=poly.bounds;self.ways=[];self.pois=[];self.addresses=[]
         self.restriction_relations=0;self.turn_restrictions=[];self.unsupported_turn_restrictions=0
@@ -131,9 +130,10 @@ def patch_build_region(source: str) -> str:
         self.turn_restriction_accounting={key:0 for key in ("compiled","outside_graph","unsupported_semantics","malformed","ambiguous","duplicate","filtered_by_profile")}
         self.turn_restriction_reasons={}
         self.turn_restriction_dimensions={key:{} for key in ("restrictionKind","viaType","conditional","vehicleApplicability","memberResolution")}"""
-    if patched.count(old_init) != 1:
-        raise ValueError("Expected exactly one Collector initializer")
-    patched = patched.replace(old_init, new_init, 1)
+    init_lines = [line for line in patched.splitlines() if "self.restriction_relations=0" in line and "self.turn_restrictions=[]" in line]
+    if len(init_lines) != 1:
+        raise ValueError("Expected exactly one Collector initializer; found " + str(len(init_lines)))
+    patched = patched.replace(init_lines[0], new_init, 1)
 
     old_relation = """    def relation(self,r):
         tags=dict(r.tags)
