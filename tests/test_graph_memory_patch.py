@@ -63,6 +63,16 @@ APP_FIXTURE = '''async function loadOfflineRegion(region){
 '''
 
 
+NAVIGATION_FIXTURE = """  function routeFromSnaps(graph, starts, goals) {
+    const nodes = { ...graph.nodes }, adjacency = { ...graph.adjacency };
+    nodes.__nav_start__ = { id: "__nav_start__" };
+    adjacency.__nav_start__ = [];
+    const overlay = { ...graph, nodes, adjacency };
+    return overlay;
+  }
+"""
+
+
 class GraphMemoryPatchTests(unittest.TestCase):
     def test_graph_conversion_patch_is_idempotent_and_streams_node_iteration(self):
         patched = patch_osm_graph(GRAPH_FIXTURE)
