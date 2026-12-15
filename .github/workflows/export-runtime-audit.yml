@@ -49,6 +49,9 @@ jobs:
           python tools/apply_safe_mode_patch.py --app-dir "$APP"
           python tools/apply_pmtiles_chunk_verification_patch.py --app-dir "$APP"
           python tools/apply_pmtiles_chunk_verification_patch.py --app-dir "$APP"
+          python tools/apply_restriction_accounting_patch.py --app-dir "$APP"
+          python tools/apply_restriction_accounting_patch.py --app-dir "$APP"
+          python tests/test_restriction_accounting_patch.py "$APP"
           python tests/test_safe_mode_patcher.py
           python tests/test_pmtiles_chunk_verification_patch.py
           node tests/pmtiles-chunk-verification.test.js "$APP/js/data-manager.js"
