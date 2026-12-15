@@ -21,6 +21,8 @@ for arg in "$@"; do
     --head|-I)
       is_head_request=1
       ;;
+  esac
+  case "$arg" in
     http://*kanto-*.osm.pbf|https://*kanto-*.osm.pbf)
       source_url="$arg"
       ;;
