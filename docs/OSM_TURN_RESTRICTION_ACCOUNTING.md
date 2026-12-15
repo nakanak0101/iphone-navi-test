@@ -53,7 +53,7 @@ The previously observed report contained:
 
 The three outcome counters total 6,920, leaving 19 not accounted for under the simplistic assumption that the counters are disjoint and exhaustive. That is a discrepancy to investigate, not proof that exactly 19 relations were dropped. The counters may overlap or use different filters/stages.
 
-Do not patch the report by assigning the residual 19 to a guessed category. Rebuild the counter flow from the exact compiler source, add a synthetic relation fixture for every disposition, then run the audit on the same PBF snapshot and region polygon.
+The exact legacy source path was then traced: `Collector.relation()` increments the found counter for every restriction; a successful rule enters the candidate list; every unsuccessful reason increments `turnRestrictionsUnsupported` except the single reason `except_motorcar`. The candidate list is later partitioned into `turnRestrictionsCompiled` and `turnRestrictionsOutsideGraph`. Therefore, under that source logic, the residual 19 is implied to be the number of `except_motorcar` relations—not an arbitrary unknown bucket. The historical artifact did not emit that reason count directly, so the exact number still needs confirmation from the same-PBF rebuild using the new `filtered_by_profile` counter.
 
 ## 5. Required tests
 
