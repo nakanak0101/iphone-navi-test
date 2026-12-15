@@ -19,7 +19,7 @@ async function sha256(bytes) {
 }
 
 async function main() {
-  const bytes = new Uint8Array(19);
+  const chunkBytes = 65536;\n  const bytes = new Uint8Array(chunkBytes * 2 + 19);
   for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 13 + 7) & 255;
   const chunkBytes = 8;
   const hashes = [];
@@ -33,13 +33,13 @@ async function main() {
     sha256Chunks: hashes
   };
   const progress = [];
-  assert.equal(await verify(new Blob([bytes]), file, { aborted: false }, p => progress.push(p)), true);
-  assert.deepEqual(progress.map(x => x.verifiedChunks), [1, 2, 3]);
+  assert.equal(await verify(new AuditedBlob([bytes]), file, { aborted: false }, p => progress.push(p)), true);
+  assert.deepEqual(progress.map(x => x.verifiedChunks), [1, 2, 3]);\n  assert(largestSliceBytes <= chunkBytes, "verifier slice must never exceed the configured chunk size");
 
   const corrupted = bytes.slice();
   corrupted[10] ^= 0xff;
   await assert.rejects(
-    verify(new Blob([corrupted]), file, { aborted: false }),
+    verify(new AuditedBlob([corrupted]), file, { aborted: false }),
     /分割SHA-256検証に失敗/
   );
 
@@ -48,11 +48,11 @@ async function main() {
     /分割SHA-256一覧が不正/
   );
   await assert.rejects(
-    verify(new Blob([bytes]), file, { aborted: true }),
+    verify(new AuditedBlob([bytes]), file, { aborted: true }),
     /aborted/
   );
 
-  console.log("PASS: real data-manager chunk verifier accepts valid data and rejects corruption, malformed manifests, and aborts");
+  await assert.rejects(verify(new AuditedBlob([bytes]), { ...file, sha256ChunkBytes: 16777217 }, { aborted: false }), /分割SHA-256情報が不正/);\n\n  console.log(JSON.stringify({pass:true,chunkBytes,verifiedChunks:hashes.length,largestSliceBytes}));
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });
