@@ -32,6 +32,6 @@ jobs:
           assert "filtered_by_profile" in osm
           assert "turnRestrictionAccounting.primary" in osm
           assert "sha256Chunks" in pm
-          assert "does not yet stream" in pm.lower()
+          assert "does not **yet** stream chunks directly into indexeddb" in pm.lower()
           print("PASS: safety documentation invariants")
           PY
