@@ -117,11 +117,11 @@ def patch_build_region(source: str) -> str:
             raise ValueError("Builder accounting patch is incomplete: " + ", ".join(missing))
         return source
 
-    old_import = "from routing_rules import access_allowed, oneway_direction, speed_kmh, EXCLUDED, compile_way_segments, compile_turn_restriction, barrier_blocks_motor_vehicle"
     new_import = "from routing_rules import access_allowed, oneway_direction, speed_kmh, EXCLUDED, compile_way_segments, compile_turn_restriction, classify_turn_restriction_disposition, turn_restriction_dimensions, barrier_blocks_motor_vehicle"
-    if source.count(old_import) != 1:
-        raise ValueError("Expected exactly one routing_rules import")
-    patched = source.replace(old_import, new_import, 1)
+    import_lines = [line for line in source.splitlines() if line.strip().startswith("from routing_rules import ")]
+    if len(import_lines) != 1:
+        raise ValueError("Expected exactly one routing_rules import; found " + str(len(import_lines)))
+    patched = source.replace(import_lines[0], new_import, 1)
 
     old_init = "        super().__init__();self.poly=poly;self.bounds=poly.bounds;self.ways=[];self.pois=[];self.addresses=[];self.restriction_relations=0;self.turn_restrictions=[];self.unsupported_turn_restrictions=0;self.unsupported_access_ways=0;self.unsupported_oneway_ways=0;self.blocked_barrier_nodes=set()"
     new_init = """        super().__init__()
