@@ -25,6 +25,14 @@ Download the `iphone-navi-chiba-offline-package` artifact from a successful work
 
 The folder passed to the script must contain `index.html` directly, not another nested folder containing it. Do not point the server at Downloads, the repository root, or a general-purpose folder.
 
+Before serving it, run the package verifier from the repository checkout:
+
+```powershell
+.\tools\iphone-test-https\verify-offline-package.ps1 -PackageDir "C:\iPhoneNaviTest\chiba-package"
+```
+
+The verifier checks the Chiba catalog entry, `build-info.json` provenance (source commit and Actions run ID), and every runtime JavaScript file's recorded byte size and SHA-256. Do not continue to the tunnel step unless it prints `PASS`. This is an integrity/provenance check; it does not prove the iPhone has enough storage or that Safari can keep the PWA alive offline.
+
 ## 2. Start the local static server
 
 Open PowerShell in the repository checkout and run:
