@@ -58,6 +58,13 @@ jobs:
           bash tests/test_geofabrik_curl_retry_wrapper.sh
           bash tests/test_geofabrik_resume_local_http.sh
 
+      - name: Test loopback static server HTTP byte-range support
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/iphone-test-https/range_static_server.py tests/test_iphone_navi_range_static_server.py
+          python tests/test_iphone_navi_range_static_server.py
+
       - name: Run PMTiles transfer boundary regression against patched app source
         if: hashFiles('tools/inspect_pmtiles_transfer_boundary.js', 'tests/pmtiles-transfer-boundary.test.js', 'tools/apply_pmtiles_chunk_verification_patch.py') != ''
         shell: bash
@@ -78,7 +85,7 @@ jobs:
           echo "PARALLEL_GUARDRAILS_APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
 
       - name: Check PowerShell script structure
-        if: hashFiles('tools/iphone-test-https/start-local-server.ps1', 'tools/iphone-test-https/start-quick-tunnel.ps1', 'tools/iphone-test-https/verify-offline-package.ps1') != ''
+        if: hashFiles('tools/iphone-test-https/start-local-server.ps1', 'tools/iphone-test-https/start-quick-tunnel.ps1', 'tools/iphone-test-https/verify-offline-package.ps1', 'tools/iphone-test-https/range_static_server.py') != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -88,6 +95,7 @@ jobs:
               Path("tools/iphone-test-https/start-local-server.ps1"),
               Path("tools/iphone-test-https/start-quick-tunnel.ps1"),
               Path("tools/iphone-test-https/verify-offline-package.ps1"),
+              Path("tools/iphone-test-https/range_static_server.py"),
           ]
           for path in scripts:
               if not path.is_file():
@@ -96,8 +104,12 @@ jobs:
               # The local-server and tunnel launchers have descriptive first-line
               # comments; the package verifier intentionally starts with
               # CmdletBinding/param so it can be invoked with named parameters.
-              if path.name != "verify-offline-package.ps1" and not text.startswith("# "):
+              if path.suffix.lower() == ".ps1" and path.name != "verify-offline-package.ps1" and not text.startswith("# "):
                   raise SystemExit(f"Missing script header: {path}")
+              if path.name == "range_static_server.py":
+                  for required in ("Accept-Ranges", "Content-Range", "ThreadingHTTPServer", "127.0.0.1"):
+                      if required not in text:
+                          raise SystemExit(f"Range-capable server contract missing: {required}")
               if "0.0.0.0" in text:
                   raise SystemExit(f"Unsafe non-loopback bind found: {path}")
           tunnel = scripts[1].read_text(encoding="utf-8")
