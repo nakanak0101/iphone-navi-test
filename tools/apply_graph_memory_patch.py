@@ -150,14 +150,14 @@ def patch_osm_graph(source: str) -> str:
 def patch_navigation(source: str) -> str:
     old_nodes = "    const nodes = { ...graph.nodes }, adjacency = { ...graph.adjacency };"
     new_nodes = (
-        "    // Keep the regional graph shared; only virtual endpoints are own properties.\\n"
-        "    const nodes = Object.create(graph.nodes);\\n"
+        "    // Keep the regional graph shared; only virtual endpoints are own properties.\n"
+        "    const nodes = Object.create(graph.nodes);\n"
         "    const adjacency = Object.create(graph.adjacency);"
     )
     old_overlay = "    const overlay = { ...graph, nodes, adjacency };"
     new_overlay = (
-        "    const overlay = Object.create(graph);\\n"
-        "    overlay.nodes = nodes;\\n"
+        "    const overlay = Object.create(graph);\n"
+        "    overlay.nodes = nodes;\n"
         "    overlay.adjacency = adjacency;"
     )
     if new_nodes in source and new_overlay in source:
