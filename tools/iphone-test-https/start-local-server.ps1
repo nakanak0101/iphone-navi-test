@@ -1,4 +1,4 @@
-# Serve only the extracted Chiba package on loopback for temporary iPhone testing.
+# Serve the extracted package on loopback with HTTP byte-range support for PMTiles.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
@@ -34,6 +34,11 @@ if ($missing.Count -gt 0) {
     throw ("The directory does not look like an extracted Chiba package. Missing: " + ($missing -join ", "))
 }
 
+$serverScript = Join-Path $PSScriptRoot "range_static_server.py"
+if (-not (Test-Path -LiteralPath $serverScript -PathType Leaf)) {
+    throw "Range-capable test server is missing: $serverScript"
+}
+
 # Fail rather than accidentally forwarding an unrelated service on this port.
 $probe = [System.Net.Sockets.TcpClient]::new()
 try {
@@ -50,16 +55,18 @@ finally {
 $python = Get-Command -Name "python" -ErrorAction SilentlyContinue
 if ($null -ne $python) {
     Write-Host "Serving the extracted package at http://127.0.0.1:$Port/"
-    Write-Host "Bound to loopback only. Press Ctrl+C to stop."
-    & $python.Source -m http.server $Port --bind 127.0.0.1 --directory $root
+    Write-Host "Supports HTTP Range (206 Partial Content) for PMTiles; bound to loopback only."
+    Write-Host "Press Ctrl+C to stop."
+    & $python.Source $serverScript --port $Port --directory $root
     exit $LASTEXITCODE
 }
 
 $pyLauncher = Get-Command -Name "py" -ErrorAction SilentlyContinue
 if ($null -ne $pyLauncher) {
     Write-Host "Serving the extracted package at http://127.0.0.1:$Port/"
-    Write-Host "Bound to loopback only. Press Ctrl+C to stop."
-    & $pyLauncher.Source -3 -m http.server $Port --bind 127.0.0.1 --directory $root
+    Write-Host "Supports HTTP Range (206 Partial Content) for PMTiles; bound to loopback only."
+    Write-Host "Press Ctrl+C to stop."
+    & $pyLauncher.Source -3 $serverScript --port $Port --directory $root
     exit $LASTEXITCODE
 }
 
