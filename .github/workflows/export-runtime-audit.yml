@@ -7,7 +7,7 @@ on:
     paths:
       - '.github/workflows/export-runtime-audit.yml'
       - 'iphone_navi_v1_6.zip'
-      - 'tools/apply_*.py'
+      - 'tools/apply_*.py'\n      - 'tests/test_graph_safe_mode_patch.py'
   push:
     branches:
       - parallel/iphone-navi-runtime-safety-20261215
