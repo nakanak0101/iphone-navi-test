@@ -1,6 +1,6 @@
 # Temporary HTTPS test access for iPhone Safari
 
-Status: helper scripts and instructions only. This does not deploy the app, publish GitHub Pages, or change Firebase.
+Status: helper scripts and instructions only. PowerShell execution has not yet been run on a Windows PC, and no physical iPhone test is claimed. This does not deploy the app, publish GitHub Pages, or change Firebase.
 
 ## Goal
 
