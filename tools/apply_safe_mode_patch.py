@@ -93,6 +93,8 @@ def patch_app(source: str) -> str:
             'retryGraphBootButton = $("retryGraphBoot")',
             'const saved = await NaviDataManager.installed("chiba");',
             "await loadOfflineRegion(\"chiba\");",
+            "graph=NaviOSMGraph.toGraph(raw);",
+            "raw=null;",
         )
         missing = [item for item in required if item not in source]
         if missing:
@@ -102,9 +104,8 @@ def patch_app(source: str) -> str:
     load_old = """  async function loadOfflineRegion(region){
     const blob=await NaviDataManager.getAsset(region,region+"-routing");
     if(!blob)throw new Error("道路データが保存されていません");
-    let raw=JSON.parse(await decodePackageJSON(blob));
-    graph=NaviOSMGraph.toGraph(raw,{consume:true});
-    raw=null;"""
+    const raw=JSON.parse(await decodePackageJSON(blob));
+    graph=NaviOSMGraph.toGraph(raw);"""
     load_new = """  async function loadOfflineRegion(region){
     beginGraphBootAttempt(region);
     setGraphBootPhase("fetch");
@@ -115,7 +116,7 @@ def patch_app(source: str) -> str:
     setGraphBootPhase("parse");
     let raw=JSON.parse(decoded);
     setGraphBootPhase("convert");
-    graph=NaviOSMGraph.toGraph(raw,{consume:true});
+    graph=NaviOSMGraph.toGraph(raw);
     raw=null;
     setGraphBootPhase("poi");"""
     if source.count(load_old) != 1:
