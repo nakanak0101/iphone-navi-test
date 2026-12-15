@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Patch a clean app twice and run the Japanese address/POI regression test."""
 import hashlib
+import os
+import stat
 import shutil
 import subprocess
 import sys
@@ -16,6 +18,9 @@ with tempfile.TemporaryDirectory(prefix="search-patch-") as temp_dir:
     shutil.copytree(app, clone)
 
     files = [clone / "js/osm-graph.js", clone / "sw.js"]
+    # mkstemp-based writers must preserve ordinary web-readable file modes.
+    for path in files:
+        os.chmod(path, 0o644)
     run_patch = lambda: subprocess.run(
         [sys.executable, str(patcher), "--app-dir", str(clone)],
         check=True
@@ -27,6 +32,8 @@ with tempfile.TemporaryDirectory(prefix="search-patch-") as temp_dir:
     second_hashes = [hashlib.sha256(path.read_bytes()).hexdigest() for path in files]
 
     assert first_hashes == second_hashes, "search patch is not idempotent"
+    modes = [stat.S_IMODE(path.stat().st_mode) for path in files]
+    assert modes == [0o644, 0o644], f"search patch changed permissions: {modes}"
 
     subprocess.run(
         ["node", str(regression)],
