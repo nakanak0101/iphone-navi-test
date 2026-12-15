@@ -1,6 +1,8 @@
 # iPhone NAVI handover snapshot — 2026-12-15
 
-Detailed project handover and verification summary: [iphone_navi_handover.md](./iphone_navi_handover.md)\n\nStartup crash-recovery design (proposal only): [SAFEMODE_SPEC.md](./SAFEMODE_SPEC.md)
+Detailed project handover and verification summary: [iphone_navi_handover.md](./iphone_navi_handover.md)
+
+Startup crash-recovery design (proposal only): [SAFEMODE_SPEC.md](./SAFEMODE_SPEC.md)
 
 This snapshot records PR/CI state, Chiba offline artifacts, PMTiles local protocol test boundaries, memory risk, routing restriction gaps, navigation orientation/track status, invariants, and next steps.
 
