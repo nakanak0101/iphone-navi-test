@@ -61,11 +61,11 @@ class Handler(BaseHTTPRequestHandler):
         type(self).request_count += 1
         range_header = self.headers.get("Range", "")
         with range_log.open("a", encoding="ascii") as stream:
-            stream.write((range_header or "NO_RANGE") + "\\n")
+            stream.write((range_header or "NO_RANGE") + "\n")
 
         start = 0
         if range_header:
-            match = re.fullmatch(r"bytes=(\\d+)-", range_header)
+            match = re.fullmatch(r"bytes=(\d+)-", range_header)
             if not match:
                 self.send_error(416)
                 return
@@ -135,7 +135,7 @@ if len(lines) < 2:
     raise SystemExit(f"Expected a retry request after the interrupted response; got {lines!r}")
 starts = []
 for line in lines:
-    match = re.fullmatch(r"bytes=(\\d+)-", line)
+    match = re.fullmatch(r"bytes=(\d+)-", line)
     if not match:
         raise SystemExit(f"Expected a byte Range request, got {line!r}")
     starts.append(int(match.group(1)))
