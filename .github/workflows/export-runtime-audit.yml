@@ -43,6 +43,8 @@ jobs:
           python tools/apply_graph_memory_patch.py --app-dir "$APP"
           python tools/apply_storage_preflight_patch.py --app-dir "$APP"
           python tools/apply_storage_persistence_patch.py --app-dir "$APP"
+          python tools/apply_safe_mode_patch.py --app-dir "$APP"
+          python tests/test_safe_mode_patcher.py
           mkdir -p "$RUNNER_TEMP/runtime-audit"
           find "$APP" -type f -printf '%P\\t%m\\n' | sort > "$RUNNER_TEMP/runtime-audit/source-modes-before-normalization.tsv"
           find "$APP" -type d -exec chmod 0755 {} +
