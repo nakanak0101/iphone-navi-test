@@ -1,6 +1,13 @@
 name: Export patched runtime sources for audit
 
 on:
+  pull_request:
+    branches:
+      - archive/iphone-navi-handover-20261215
+    paths:
+      - '.github/workflows/export-runtime-audit.yml'
+      - 'iphone_navi_v1_6.zip'
+      - 'tools/apply_*.py'
   push:
     branches:
       - parallel/iphone-navi-runtime-safety-20261215
