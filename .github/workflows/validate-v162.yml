@@ -13,6 +13,7 @@ on:
   pull_request:
     branches:
       - main
+      - integrate/v1.6.2-source-20261205
 
 permissions:
   contents: read
@@ -131,17 +132,6 @@ jobs:
           node tests/test_service_worker_cache_policy.js "$APP_DIR/sw.js"
           grep -Fq 'iphone-navi-shell-v163-offline' "$APP_DIR/sw.js"
 
-      - name: Apply graph conversion memory patch and regressions
-        shell: bash
-        run: |
-          set -euo pipefail
-          python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
-          python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
-          python tests/test_graph_memory_patch.py
-          node tests/graph-memory-consume.test.js "$APP_DIR"
-          node tests/spatial-index-equivalence.test.js
-          node --expose-gc tests/graph-memory-benchmark.js "$APP_DIR" 100000
-
       - name: Apply download storage preflight and regression tests
         shell: bash
         run: |
@@ -159,6 +149,17 @@ jobs:
           python tools/apply_storage_persistence_patch.py --app-dir "$APP_DIR"
           python tests/test_storage_persistence_patch.py
           node tests/storage-persistence.test.js "$APP_DIR"
+
+      - name: Apply graph Safe Mode and map-only recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_safe_mode_patch.py --app-dir "$APP_DIR"
+          python tests/test_safe_mode_patcher.py
+          python tools/apply_safe_mode_map_only_patch.py --app-dir "$APP_DIR"
+          python tests/test_safe_mode_map_only_patch.py "$APP_DIR"
+          node tests/graph-boot-safemode-contract.test.js
+          node --check "$APP_DIR/js/app.js"
 
       - name: Run V1.6.3 routing contract simulations (spec-only)
         shell: bash
