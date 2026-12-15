@@ -30,6 +30,7 @@ SOURCE="$TMP/kanto-source.bin"
 OUTPUT="$TMP/kanto-latest.osm.pbf"
 PORT_FILE="$TMP/port"
 RANGE_LOG="$TMP/ranges.log"
+PATH_LOG="$TMP/paths.log"
 
 "$PYTHON" - "$SOURCE" <<'PY'
 from pathlib import Path
@@ -49,16 +50,34 @@ import sys
 source = Path(sys.argv[1]).read_bytes()
 port_file = Path(sys.argv[2])
 range_log = Path(sys.argv[3])
+path_log = Path(sys.argv[4])
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     request_count = 0
 
+    def do_HEAD(self):
+        if self.path == "/kanto-latest.osm.pbf":
+            self.send_response(302)
+            self.send_header("Location", "/kanto-20261215.osm.pbf")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if self.path == "/kanto-20261215.osm.pbf":
+            self.send_response(200)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(len(source)))
+            self.end_headers()
+            return
+        self.send_error(404)
+
     def do_GET(self):
-        if self.path != "/kanto-latest.osm.pbf":
+        if self.path != "/kanto-20261215.osm.pbf":
             self.send_error(404)
             return
         type(self).request_count += 1
+        with path_log.open("a", encoding="ascii") as stream:
+            stream.write(self.path + "\\n")
         range_header = self.headers.get("Range", "")
         with range_log.open("a", encoding="ascii") as stream:
             stream.write((range_header or "NO_RANGE") + "\n")
@@ -106,7 +125,7 @@ port_file.write_text(str(server.server_address[1]), encoding="ascii")
 server.serve_forever()
 PY
 
-"$PYTHON" "$TMP/range_server.py" "$SOURCE" "$PORT_FILE" "$RANGE_LOG" &
+"$PYTHON" "$TMP/range_server.py" "$SOURCE" "$PORT_FILE" "$RANGE_LOG" "$PATH_LOG" &
 SERVER_PID=$!
 
 for _ in $(seq 1 100); do
@@ -126,6 +145,8 @@ timeout 40s env REAL_CURL_PATH="$CURL" bash "$WRAPPER" \
   --fail --silent --show-error --location --output "$OUTPUT" --max-time 1800 "$URL"
 
 echo "Local resume test byte counts: source=$(wc -c < "$SOURCE") output=$(wc -c < "$OUTPUT")"
+echo "Observed request paths:"
+cat "$PATH_LOG"
 echo "Observed request Range headers:"
 cat "$RANGE_LOG"
 if ! cmp -s "$SOURCE" "$OUTPUT"; then
@@ -144,11 +165,14 @@ if ! cmp -s "$SOURCE" "$FRESH_OUTPUT"; then
   exit 1
 fi
 
-"$PYTHON" - "$RANGE_LOG" <<'PY'
+"$PYTHON" - "$RANGE_LOG" "$PATH_LOG" <<'PY'
 from pathlib import Path
 import re
 import sys
 lines = Path(sys.argv[1]).read_text(encoding="ascii").splitlines()
+paths = Path(sys.argv[2]).read_text(encoding="ascii").splitlines()
+if paths != ["/kanto-20261215.osm.pbf"] * 4:
+    raise SystemExit(f"Downloads did not stay on the pinned dated asset: {paths!r}")
 expected_prefix = ["bytes=1048576-", "bytes=1179648-", "NO_RANGE", "bytes=131072-"]
 if lines != expected_prefix:
     raise SystemExit(f"Unexpected Range request sequence: {lines!r}")
