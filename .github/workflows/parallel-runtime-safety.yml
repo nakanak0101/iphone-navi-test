@@ -31,7 +31,7 @@ jobs:
           pm = Path("docs/PMTILES_CHUNK_VERIFICATION_DESIGN.md").read_text()
           assert "found = compiled + outside_graph + unsupported_semantics + malformed + ambiguous + duplicate + filtered_by_profile" in osm
           assert "Do not patch the report by assigning the residual 19" in osm
-          assert "Web Crypto" in pm and "is not streaming" in pm.lower()
-          assert "not implemented" in pm.lower()
+          assert "Web Crypto" in pm and "not an incremental streaming digest API" in pm.lower()
+          assert "not yet" in pm.lower()
           print("PASS: safety documentation invariants")
           PY
