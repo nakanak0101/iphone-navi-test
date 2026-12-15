@@ -78,7 +78,7 @@ jobs:
           echo "PARALLEL_GUARDRAILS_APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
 
       - name: Check PowerShell script structure
-        if: hashFiles('tools/iphone-test-https/start-local-server.ps1', 'tools/iphone-test-https/start-quick-tunnel.ps1') != ''
+        if: hashFiles('tools/iphone-test-https/start-local-server.ps1', 'tools/iphone-test-https/start-quick-tunnel.ps1', 'tools/iphone-test-https/verify-offline-package.ps1') != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -87,6 +87,7 @@ jobs:
           scripts = [
               Path("tools/iphone-test-https/start-local-server.ps1"),
               Path("tools/iphone-test-https/start-quick-tunnel.ps1"),
+              Path("tools/iphone-test-https/verify-offline-package.ps1"),
           ]
           for path in scripts:
               if not path.is_file():
@@ -100,14 +101,19 @@ jobs:
           for required in ("--allowed-mail", "2026.9.2", "tunnel --url"):
               if required not in tunnel:
                   raise SystemExit(f"Missing required email-protected tunnel guard: {required}")
-          print("PASS: PowerShell launcher structure and loopback/email-protection guardrails")
+          verifier = scripts[2].read_text(encoding="utf-8")
+          for required in ("build-info.json", "runtimeJs", "Get-FileHash", "SHA256", "sourceCommit", "workflowRunId"):
+              if required not in verifier:
+                  raise SystemExit(f"Missing package integrity check: {required}")
+          print("PASS: PowerShell launchers and package provenance verifier structure")
           PY
           if command -v pwsh >/dev/null 2>&1; then
             cat > "$RUNNER_TEMP/parse-iphone-test-scripts.ps1" <<'PS'
           $ErrorActionPreference = "Stop"
           $paths = @(
             "tools/iphone-test-https/start-local-server.ps1",
-            "tools/iphone-test-https/start-quick-tunnel.ps1"
+            "tools/iphone-test-https/start-quick-tunnel.ps1",
+            "tools/iphone-test-https/verify-offline-package.ps1"
           )
           foreach ($path in $paths) {
             $tokens = $null
@@ -125,6 +131,34 @@ jobs:
           Write-Host "PASS: PowerShell parser accepted both iPhone test scripts"
           PS
             pwsh -NoLogo -NoProfile -File "$RUNNER_TEMP/parse-iphone-test-scripts.ps1"
+            FIXTURE="$RUNNER_TEMP/verified-chiba-fixture"
+            python - "$FIXTURE" <<'PYFIX'
+          import hashlib, json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          for folder in ("js", "css", "vendor", "assets", "data"):
+              (root / folder).mkdir(parents=True, exist_ok=True)
+          (root / "index.html").write_text("<!doctype html>", encoding="utf-8")
+          (root / "manifest.webmanifest").write_text("{}", encoding="utf-8")
+          (root / "sw.js").write_text("// fixture", encoding="utf-8")
+          js = b"console.log('fixture');\\n"
+          (root / "js" / "app.js").write_bytes(js)
+          (root / "data" / "catalog.json").write_text(json.dumps({"regions": {"chiba": {}}}), encoding="utf-8")
+          info = {
+              "schemaVersion": 1,
+              "sourceCommit": "0123456789abcdef0123456789abcdef01234567",
+              "workflowRunId": "123456789",
+              "runAttempt": "1",
+              "runtimeJs": {"app.js": {"bytes": len(js), "sha256": hashlib.sha256(js).hexdigest()}},
+          }
+          (root / "data" / "build-info.json").write_text(json.dumps(info), encoding="utf-8")
+          PYFIX
+            pwsh -NoLogo -NoProfile -File tools/iphone-test-https/verify-offline-package.ps1 -PackageDir "$FIXTURE"
+            printf '%s\\n' "tampered" > "$FIXTURE/js/app.js"
+            if pwsh -NoLogo -NoProfile -File tools/iphone-test-https/verify-offline-package.ps1 -PackageDir "$FIXTURE"; then
+              echo "Verifier incorrectly accepted modified runtime JavaScript" >&2
+              exit 1
+            fi
+            echo "PASS: package verifier accepts intact fixture and rejects tampered runtime JS"
           else
             echo "SKIP: pwsh is unavailable on this runner; Python structure checks still ran"
           fi
