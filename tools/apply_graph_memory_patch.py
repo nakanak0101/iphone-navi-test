@@ -146,47 +146,11 @@ def patch_osm_graph(source: str) -> str:
 
 
 
-def patch_review_lazy_indexes(source: str) -> str:
-    """Replace repeated key enumeration in the source-review lazy-index variant."""
-    if "function buildNodeSpatialIndex(graph)" not in source or "function buildSegmentIndex(graph)" not in source:
-        return source
-    pairs = [
-        ("    if (graph.spatial && Object.keys(graph.spatial).length) return graph.spatial;",
-         "    if (graph._spatialReady === true) return graph.spatial;"),
-        ("    graph.spatial = spatial;\\n    return spatial;",
-         "    graph.spatial = spatial;\\n    graph._spatialReady = true;\\n    return spatial;"),
-        ("    if (graph.segments && Object.keys(graph.segments).length) return graph.segments;",
-         "    if (graph._segmentsReady === true) return graph.segments;"),
-        ("    graph.segments = segments;\\n    return segments;\\n  }",
-         "    graph.segments = segments;\\n    graph._segmentsReady = true;\\n    return segments;\\n  }"),
-        ("const spatial = graph.spatial && Object.keys(graph.spatial).length ? graph.spatial : (graph.spatial = buildNodeSpatialIndex(graph));",
-         "const spatial = graph._spatialReady === true ? graph.spatial : buildNodeSpatialIndex(graph);"),
-        ("const segments = graph.segments && Object.keys(graph.segments).length ? graph.segments : (graph.segments = buildSegmentIndex(graph));",
-         "const segments = graph._segmentsReady === true ? graph.segments : buildSegmentIndex(graph);"),
-    ]
-    patched = source
-    for old, new in pairs:
-        if old in patched:
-            if patched.count(old) != 1:
-                raise ValueError("Ambiguous lazy-index anchor: " + old[:90])
-            patched = patched.replace(old, new, 1)
-        elif new not in patched:
-            raise ValueError("Missing lazy-index anchor: " + old[:90])
-    if "_spatialReady: false" not in patched:
-        anchor = "      metadata, region };"
-        if patched.count(anchor) != 1:
-            raise ValueError("Expected one toGraph return anchor for readiness flags")
-        patched = patched.replace(anchor, "      _spatialReady: false, _segmentsReady: false,\\n" + anchor, 1)
-    if "Object.keys(graph.spatial).length" in patched or "Object.keys(graph.segments).length" in patched:
-        raise ValueError("Repeated Object.keys spatial-index checks remain")
-    return patched
-
 
 def patch_navigation(source: str) -> str:
-    """Avoid copying full graph dictionaries for virtual route endpoints."""
     old_nodes = "    const nodes = { ...graph.nodes }, adjacency = { ...graph.adjacency };"
     new_nodes = (
-        "    // Prototype overlays share the regional graph and add only virtual endpoint properties.\\n"
+        "    // Keep the regional graph shared; only virtual endpoints are own properties.\\n"
         "    const nodes = Object.create(graph.nodes);\\n"
         "    const adjacency = Object.create(graph.adjacency);"
     )
@@ -199,7 +163,7 @@ def patch_navigation(source: str) -> str:
     if new_nodes in source and new_overlay in source:
         return source
     if source.count(old_nodes) != 1 or source.count(old_overlay) != 1:
-        raise ValueError("Expected one exact legacy navigation overlay")
+        raise ValueError("Expected unique navigation overlay anchors")
     return source.replace(old_nodes, new_nodes, 1).replace(old_overlay, new_overlay, 1)
 
 
@@ -252,11 +216,11 @@ def patch_app_dir(app_dir: Path) -> bool:
     app_path = app_dir / "js" / "app.js"
     navigation_path = app_dir / "js" / "navigation.js"
     if not graph_path.is_file() or not app_path.is_file() or not navigation_path.is_file():
-        raise FileNotFoundError("Expected js/osm-graph.js, js/app.js and js/navigation.js in the application tree")
+        raise FileNotFoundError("Expected js/osm-graph.js, js/app.js and js/navigation.js")
     graph_old = graph_path.read_text(encoding="utf-8")
     app_old = app_path.read_text(encoding="utf-8")
     navigation_old = navigation_path.read_text(encoding="utf-8")
-    graph_new = patch_review_lazy_indexes(patch_osm_graph(graph_old))
+    graph_new = patch_osm_graph(graph_old)
     app_new = patch_app(app_old)
     navigation_new = patch_navigation(navigation_old)
     changed = graph_new != graph_old or app_new != app_old or navigation_new != navigation_old
@@ -267,6 +231,7 @@ def patch_app_dir(app_dir: Path) -> bool:
     if navigation_new != navigation_old:
         navigation_path.write_text(navigation_new, encoding="utf-8", newline="\\n")
     return changed
+
 
 
 def main() -> int:
