@@ -70,3 +70,17 @@ Do not patch the report by assigning the residual 19 to a guessed category. Rebu
 ## 6. Acceptance
 
 Do not claim the 6,939 historical relations reconcile until the same-source rebuild emits the mutually exclusive breakdown and the primary total matches exactly. Keep the routing policy conservative: an unresolved restriction must not be converted into an unrestricted movement. This is a reporting and audit specification; it does not change routing behavior.
+
+
+## 7. Instrumentation patch status
+
+An isolated patcher, `tools/apply_restriction_accounting_patch.py`, now adds the mutually exclusive primary disposition counters and overlapping secondary dimensions to the extracted builder. The classification helper separates:
+- `except_motorcar` into `filtered_by_profile`;
+- same-way non-U-turn geometry into `ambiguous`;
+- via-way and conditional/unknown restriction semantics into `unsupported_semantics`;
+- missing or invalid members into `malformed`;
+- valid compiled candidates outside the final graph into `outside_graph`.
+
+The builder asserts that the primary disposition sum equals the total relation count before writing the package. The existing `turnRestrictionsUnsupported` field is retained for compatibility as the broad count of non-profile-filtered relations that did not compile; the new nested `turnRestrictionAccounting.primary` object is the authoritative mutually exclusive breakdown.
+
+Synthetic fixtures now test the classification rules and exact sum invariant against the real V1.6.1 builder source. The exact Chiba PBF has not yet been rebuilt with this instrumentation, so the historical residual 19 remains unresolved. In particular, do not claim those 19 are `except_motorcar` until the rebuilt same-source report proves it.
