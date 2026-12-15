@@ -1,0 +1,9 @@
+{
+  "region": "chiba",
+  "nodes": 1944936,
+  "directedEdges": 4173198,
+  "pois": 90715,
+  "pmtilesBuilt": true,
+  "artifactId": 16877001876,
+  "note": "Full build-report.json with restriction accounting and warnings is in the handover ZIP."
+}
