@@ -92,7 +92,8 @@ class GraphMemoryPatchTests(unittest.TestCase):
         self.assertNotIn("{ ...graph.nodes }", patched)
         self.assertNotIn("{ ...graph.adjacency }", patched)
         self.assertEqual(patch_navigation(patched), patched)
-\n    def test_app_uses_consume_mode_and_reads_graph_metadata_afterward(self):
+
+    def test_app_uses_consume_mode_and_reads_graph_metadata_afterward(self):
         patched = patch_app(APP_FIXTURE)
         self.assertIn("let raw=JSON.parse", patched)
         self.assertIn("NaviOSMGraph.toGraph(raw,{consume:true})", patched)
