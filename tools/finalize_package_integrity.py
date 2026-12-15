@@ -55,8 +55,8 @@ def finalize(region_dir: Path, catalog_path: Path, source_commit: str = "", run_
         "runAttempt": run_attempt,
         "pmtilesIntegrity": "sha256+4MiB-chunks",
     }
-    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    catalog_path.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    catalog_path.write_text(json.dumps(catalog, ensure_ascii=False, indent=2), encoding="utf-8")
     return {"bytes": size, "sha256": digest, "chunks": len(chunks), "chunkBytes": CHUNK_BYTES}
 
 
