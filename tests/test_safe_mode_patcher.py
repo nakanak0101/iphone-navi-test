@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from apply_safe_mode_patch import patch_app_dir  # noqa: E402
+from apply_graph_memory_patch import patch_app_dir as patch_graph_memory  # noqa: E402\nfrom apply_safe_mode_patch import patch_app_dir  # noqa: E402
 
 
 def main() -> None:
@@ -23,7 +23,7 @@ def main() -> None:
         app_dir = target / "iphone_navi_v1_6"
         assert (app_dir / "VERSION.txt").read_text().strip() == "1.6.1"
 
-        changed = patch_app_dir(app_dir)
+        patch_graph_memory(app_dir)\n        changed = patch_app_dir(app_dir)
         assert changed, "first patch must modify the baseline"
         app = (app_dir / "js" / "app.js").read_text(encoding="utf-8")
         html = (app_dir / "index.html").read_text(encoding="utf-8")
