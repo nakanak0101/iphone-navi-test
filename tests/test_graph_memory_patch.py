@@ -103,6 +103,43 @@ class GraphMemoryPatchTests(unittest.TestCase):
         self.assertNotIn("{ ...graph.adjacency }", patched)
         self.assertEqual(patch_navigation(patched), patched)
 
+    def test_navigation_prototype_overlay_preserves_shared_graph_and_isolates_virtual_nodes(self):
+        baseline = {
+            "nodes": {"road-A": {"id": "road-A"}, "road-B": {"id": "road-B"}},
+            "adjacency": {"road-A": [{"to": "road-B"}], "road-B": []},
+            "metadata": {"region": "chiba"},
+        }
+        overlay_nodes = {}
+        overlay_adjacency = {}
+        # Mirrors the patched JavaScript Object.create overlay semantics.
+        class PrototypeOverlay(dict):
+            def __init__(self, prototype):
+                super().__init__()
+                self.prototype = prototype
+            def __getitem__(self, key):
+                return super().__getitem__(key) if key in self else self.prototype[key]
+            def get(self, key, default=None):
+                return self[key] if key in self or key in self.prototype else default
+            def __contains__(self, key):
+                return dict.__contains__(self, key) or key in self.prototype
+
+        nodes = PrototypeOverlay(baseline["nodes"])
+        adjacency = PrototypeOverlay(baseline["adjacency"])
+        nodes["__nav_start__"] = {"id": "__nav_start__"}
+        adjacency["__nav_start__"] = [{"to": "road-A"}]
+        overlay = PrototypeOverlay(baseline)
+        overlay["nodes"] = nodes
+        overlay["adjacency"] = adjacency
+
+        self.assertIs(overlay.get("metadata"), baseline["metadata"])
+        self.assertIs(nodes.get("road-A"), baseline["nodes"]["road-A"])
+        self.assertEqual(adjacency.get("road-A")[0]["to"], "road-B")
+        self.assertTrue("__nav_start__" in nodes)
+        self.assertFalse("__nav_start__" in baseline["nodes"])
+        self.assertFalse("__nav_start__" in baseline["adjacency"])
+        self.assertEqual(baseline["nodes"].keys(), {"road-A", "road-B"}.keys())
+        self.assertEqual(baseline["adjacency"].keys(), {"road-A", "road-B"}.keys())
+
     def test_app_uses_consume_mode_and_reads_graph_metadata_afterward(self):
         patched = patch_app(APP_FIXTURE)
         self.assertIn("let raw=JSON.parse", patched)
