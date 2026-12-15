@@ -68,6 +68,16 @@ def turn_restriction_dimensions(tags, members):
         vehicle = "motor_vehicle"
     elif "restriction:vehicle" in tags:
         vehicle = "vehicle"
+    elif "restriction:hgv" in tags:
+        vehicle = "hgv"
+    elif "restriction:bus" in tags:
+        vehicle = "bus"
+    elif "restriction:bicycle" in tags:
+        vehicle = "bicycle"
+    elif "restriction:foot" in tags:
+        vehicle = "foot"
+    elif any(key.startswith("restriction:") and not key.endswith(":conditional") for key in tags):
+        vehicle = "other"
     elif "restriction" in tags:
         vehicle = "generic"
     else:
