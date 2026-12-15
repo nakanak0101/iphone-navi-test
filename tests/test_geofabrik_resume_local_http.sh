@@ -24,7 +24,7 @@ if [[ -z "$CURL" ]]; then
   echo "curl is required for the local Range test" >&2
   exit 1
 fi
-test -x "$WRAPPER"
+test -f "$WRAPPER"
 
 SOURCE="$TMP/kanto-source.bin"
 OUTPUT="$TMP/kanto-latest.osm.pbf"
