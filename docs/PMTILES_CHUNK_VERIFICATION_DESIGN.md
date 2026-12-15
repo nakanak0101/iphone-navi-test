@@ -50,3 +50,8 @@ Web Crypto `crypto.subtle.digest("SHA-256", data)` requires the supplied data bu
 
 ## Acceptance gate
 Keep the current PMTiles package and MapLibre/PMTiles protocol contract unchanged. The new verifier must pass browser-level tests, be idempotent after interruption, preserve package pointer atomicity, and be tested on iPhone Safari with force-quit/relaunch and low storage before activation is approved.
+
+
+## 9. Runtime contract fixture status
+
+A test-only fixture may validate the protocol between chunk source, hash verifier and staging writer, but it must not be used as evidence that the shipped `js/data-manager.js` has been integrated. The production integration acceptance test must load the exact patched source file from the extracted application archive, inject a fake fetch/IndexedDB/Web Crypto environment, and assert that no full-size `Blob.arrayBuffer()` or whole-file concatenation is used for the PMTiles verification path.
