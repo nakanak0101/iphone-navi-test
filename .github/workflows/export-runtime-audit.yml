@@ -7,7 +7,8 @@ on:
     paths:
       - '.github/workflows/export-runtime-audit.yml'
       - 'iphone_navi_v1_6.zip'
-      - 'tools/apply_*.py'\n      - 'tests/test_graph_safe_mode_patch.py'
+      - 'tools/apply_*.py'
+      - 'tests/test_safe_mode_patcher.py'
   push:
     branches:
       - parallel/iphone-navi-runtime-safety-20261215
@@ -15,6 +16,7 @@ on:
       - '.github/workflows/export-runtime-audit.yml'
       - 'iphone_navi_v1_6.zip'
       - 'tools/apply_*.py'
+      - 'tests/test_safe_mode_patcher.py'
 
 permissions:
   contents: read
@@ -44,6 +46,7 @@ jobs:
           python tools/apply_storage_preflight_patch.py --app-dir "$APP"
           python tools/apply_storage_persistence_patch.py --app-dir "$APP"
           python tools/apply_safe_mode_patch.py --app-dir "$APP"
+          python tools/apply_safe_mode_patch.py --app-dir "$APP"
           python tests/test_safe_mode_patcher.py
           mkdir -p "$RUNNER_TEMP/runtime-audit"
           find "$APP" -type f -printf '%P\\t%m\\n' | sort > "$RUNNER_TEMP/runtime-audit/source-modes-before-normalization.tsv"
@@ -52,8 +55,8 @@ jobs:
           python tools/apply_runtime_source_audit.py --app-dir "$APP" --output "$RUNNER_TEMP/runtime-audit/runtime-source-manifest.json"
           cp -a "$APP/js" "$APP/sw.js" "$APP/index.html" "$RUNNER_TEMP/runtime-audit/"
           cp -a "$APP/tools" "$RUNNER_TEMP/runtime-audit/"
-          printf '{"sourceCommit":"%s","workflowRunId":"%s"}\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/runtime-audit/audit-origin.json"
-          find "$RUNNER_TEMP/runtime-audit" -type f -printf '%P\t%s\n' | sort
+          printf '{"sourceCommit":"%s","workflowRunId":"%s"}\\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/runtime-audit/audit-origin.json"
+          find "$RUNNER_TEMP/runtime-audit" -type f -printf '%P\\t%s\\n' | sort
 
       - name: Upload patched runtime source archive
         uses: actions/upload-artifact@v4
