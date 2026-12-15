@@ -62,6 +62,28 @@ try {
         Fail "build-info.json runtimeJs list is empty."
     }
 
+    # The build-info manifest must describe the complete top-level js/*.js set.
+    # Checking only listed files would miss an omitted or unexpected runtime file.
+    $expectedNames = @(
+        $entries |
+            ForEach-Object { [string]$_.Name } |
+            Sort-Object -CaseSensitive
+    )
+    $actualNames = @(
+        Get-ChildItem -LiteralPath (Join-Path $root "js") -File -Filter "*.js" |
+            ForEach-Object { $_.Name } |
+            Sort-Object -CaseSensitive
+    )
+    $inventoryDifference = @(
+        Compare-Object -ReferenceObject $expectedNames -DifferenceObject $actualNames -CaseSensitive
+    )
+    if ($inventoryDifference.Count -gt 0) {
+        $details = ($inventoryDifference | ForEach-Object {
+            "$($_.SideIndicator) $($_.InputObject)"
+        }) -join "; "
+        Fail "Runtime JS inventory mismatch (unlisted or missing file): $details"
+    }
+
     $verified = 0
     foreach ($entry in $entries) {
         $name = [string]$entry.Name
