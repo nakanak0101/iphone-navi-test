@@ -39,8 +39,9 @@ def main() -> None:
         assert 'const priorGraphBootAttempt = readGraphBootAttempt();' in app
         assert 'await loadOfflineRegion("chiba");' in app
         assert 'showGraphBootSafeMode("保存データの読み込みに失敗しました。自動再試行を停止しました: " + error.message);' in app
-        assert 'routeTo("千葉駅");' not in app[app.index('const priorGraphBootAttempt ='):],
-            "startup failure path must not fall through to the demo route"
+        assert (
+            'routeTo("千葉駅");' not in app[app.index('const priorGraphBootAttempt ='):]
+        ), "startup failure path must not fall through to the demo route"
         assert html.count('id="retryGraphBoot"') == 1
 
         second = patch_app_dir(app_dir)
