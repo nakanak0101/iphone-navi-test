@@ -1,0 +1,168 @@
+name: iPhone NAVI parallel guardrails
+
+on:
+  pull_request:
+    branches:
+      - experiment/routing-load-step1-validated-20261215
+  push:
+    branches:
+      - test/parallel-ci-guardrails-20261215
+    paths:
+      - "tools/ci/**"
+      - "tools/inspect_pmtiles_transfer_boundary.js"
+      - "tools/iphone-test-https/**"
+      - "tests/test_geofabrik_curl_retry_wrapper.sh"
+      - "tests/test_geofabrik_resume_local_http.sh"
+      - "tests/pmtiles-transfer-boundary.test.js"
+      - "tools/apply_safe_mode_map_only_patch.py"
+      - "tests/test_safe_mode_map_only_patch.py"
+      - "docs/GEOFABRIK_DOWNLOAD_RETRY.md"
+      - "docs/PMTILES_STREAMING_BOUNDARY.md"
+      - "docs/IPHONE_SAFARI_TEMP_HTTPS_TEST_2026-12-15.md"
+      - ".github/workflows/parallel-guardrails.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parallel-guardrails-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-guardrails:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check shell scripts and actual local resume behavior
+        if: hashFiles('tools/ci/curl-retry-wrapper.sh', 'tests/test_geofabrik_curl_retry_wrapper.sh') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n tools/ci/curl-retry-wrapper.sh tests/test_geofabrik_curl_retry_wrapper.sh tests/test_geofabrik_resume_local_http.sh
+          bash tests/test_geofabrik_curl_retry_wrapper.sh
+          bash tests/test_geofabrik_resume_local_http.sh
+
+      - name: Run PMTiles transfer boundary regression against patched app source
+        if: hashFiles('tools/inspect_pmtiles_transfer_boundary.js', 'tests/pmtiles-transfer-boundary.test.js', 'tools/apply_pmtiles_chunk_verification_patch.py') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check tools/inspect_pmtiles_transfer_boundary.js
+          node --check tests/pmtiles-transfer-boundary.test.js
+          APP_ROOT="$RUNNER_TEMP/parallel-guardrails-app"
+          mkdir -p "$APP_ROOT"
+          unzip -q iphone_navi_v1_6.zip -d "$APP_ROOT"
+          APP_DIR="$APP_ROOT/iphone_navi_v1_6"
+          test -s "$APP_DIR/js/data-manager.js"
+          python tools/apply_pmtiles_chunk_verification_patch.py --app-dir "$APP_DIR"
+          python tests/test_pmtiles_chunk_verification_patch.py
+          node --check "$APP_DIR/js/data-manager.js"
+          node tests/pmtiles-chunk-verification.test.js "$APP_DIR/js/data-manager.js"
+          node tests/pmtiles-transfer-boundary.test.js "$APP_DIR/js/data-manager.js"
+          echo "PARALLEL_GUARDRAILS_APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
+
+      - name: Check PowerShell script structure
+        if: hashFiles('tools/iphone-test-https/start-local-server.ps1', 'tools/iphone-test-https/start-quick-tunnel.ps1') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          scripts = [
+              Path("tools/iphone-test-https/start-local-server.ps1"),
+              Path("tools/iphone-test-https/start-quick-tunnel.ps1"),
+          ]
+          for path in scripts:
+              if not path.is_file():
+                  raise SystemExit(f"Missing expected script: {path}")
+              text = path.read_text(encoding="utf-8")
+              if not text.startswith("# "):
+                  raise SystemExit(f"Missing script header: {path}")
+              if "0.0.0.0" in text:
+                  raise SystemExit(f"Unsafe non-loopback bind found: {path}")
+          tunnel = scripts[1].read_text(encoding="utf-8")
+          for required in ("--allowed-mail", "2026.9.2", "tunnel --url"):
+              if required not in tunnel:
+                  raise SystemExit(f"Missing required email-protected tunnel guard: {required}")
+          print("PASS: PowerShell launcher structure and loopback/email-protection guardrails")
+          PY
+          if command -v pwsh >/dev/null 2>&1; then
+            cat > "$RUNNER_TEMP/parse-iphone-test-scripts.ps1" <<'PS'
+          $ErrorActionPreference = "Stop"
+          $paths = @(
+            "tools/iphone-test-https/start-local-server.ps1",
+            "tools/iphone-test-https/start-quick-tunnel.ps1"
+          )
+          foreach ($path in $paths) {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path -LiteralPath $path).Path,
+              [ref]$tokens,
+              [ref]$parseErrors
+            ) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              $parseErrors | ForEach-Object { Write-Error $_.Message }
+              exit 1
+            }
+          }
+          Write-Host "PASS: PowerShell parser accepted both iPhone test scripts"
+          PS
+            pwsh -NoLogo -NoProfile -File "$RUNNER_TEMP/parse-iphone-test-scripts.ps1"
+          else
+            echo "SKIP: pwsh is unavailable on this runner; Python structure checks still ran"
+          fi
+
+      - name: Run Safe Mode map-only regression against the same app fixture
+        if: hashFiles('tools/apply_safe_mode_map_only_patch.py', 'tests/test_safe_mode_map_only_patch.py') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/apply_safe_mode_map_only_patch.py tests/test_safe_mode_map_only_patch.py
+          APP_DIR="${PARALLEL_GUARDRAILS_APP_DIR:-}"
+          if [ -n "$APP_DIR" ] && [ -s "$APP_DIR/js/app.js" ]; then
+            # Map-only recovery depends on the base Safe Mode startup marker.
+            python tools/apply_safe_mode_patch.py --app-dir "$APP_DIR"
+            python tests/test_safe_mode_patcher.py
+            node --check "$APP_DIR/js/app.js"
+            node tests/graph-boot-safemode-contract.test.js
+            python tools/apply_safe_mode_map_only_patch.py --app-dir "$APP_DIR"
+            python tests/test_safe_mode_map_only_patch.py "$APP_DIR"
+            node --check "$APP_DIR/js/app.js"
+          else
+            echo "SKIP: PMTiles fixture was not prepared; no app-source regression executed"
+          fi
+
+      - name: Check docs do not imply completed device test
+        if: hashFiles('docs/IPHONE_SAFARI_TEMP_HTTPS_TEST_2026-12-15.md', 'docs/IPHONE_SAFARI_FIELD_TEST_2026-12-15.md', 'docs/PMTILES_STREAMING_BOUNDARY.md') != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f docs/IPHONE_SAFARI_TEMP_HTTPS_TEST_2026-12-15.md ]; then
+            grep -Fq "PowerShell execution has not yet been run" docs/IPHONE_SAFARI_TEMP_HTTPS_TEST_2026-12-15.md
+            grep -Fq "cloudflared/issues/1752" docs/IPHONE_SAFARI_TEMP_HTTPS_TEST_2026-12-15.md
+            grep -Fq 'Do not remove `--allowed-mail`' docs/IPHONE_SAFARI_TEMP_HTTPS_TEST_2026-12-15.md
+            grep -Fq "tailscale/tailscale/issues/19147" docs/IPHONE_SAFARI_TEMP_HTTPS_TEST_2026-12-15.md
+          fi
+          if [ -f docs/IPHONE_SAFARI_FIELD_TEST_2026-12-15.md ]; then
+            grep -Fq "No physical iPhone test is claimed" docs/IPHONE_SAFARI_FIELD_TEST_2026-12-15.md
+          fi
+          if [ -f docs/PMTILES_STREAMING_BOUNDARY.md ]; then
+            grep -Fq "still retains the full PMTiles response Blob" docs/PMTILES_STREAMING_BOUNDARY.md
+          fi

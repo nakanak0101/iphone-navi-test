@@ -5,10 +5,23 @@ import argparse
 from pathlib import Path
 import sys
 
+MAP_ONLY_LABEL = "地図のみ表示中 · 経路データ Safe Mode"
+LEGACY_BROKEN_LABEL = '    $("mapLegend").textContent = "オフライン地図のみ ‼ number ペ刖のリーーリした ‼ 経路データ Safe Mode";'
+
 
 def patch_app(source: str) -> str:
     marker = "async function loadOfflineMapOnly(region)"
     if marker in source:
+        # Repair an already-patched candidate as well as generating clean output
+        # from the original V1.6.1 source archive.
+        if LEGACY_BROKEN_LABEL in source:
+            if source.count(LEGACY_BROKEN_LABEL) != 1:
+                raise ValueError("Expected exactly one legacy malformed Safe Mode map label")
+            source = source.replace(
+                LEGACY_BROKEN_LABEL,
+                f'    $("mapLegend").textContent = "{MAP_ONLY_LABEL}";',
+                1,
+            )
         required = (
             'mode: "json"',
             "startedAt,",
@@ -17,10 +30,13 @@ def patch_app(source: str) -> str:
             '$("mapLibre").hidden = true;',
             'throw error;',
             'loadOfflineMapOnly(priorGraphBootAttempt.region || "chiba")',
+            f'$("mapLegend").textContent = "{MAP_ONLY_LABEL}";',
         )
         missing = [item for item in required if item not in source]
         if missing:
             raise ValueError("Map-only Safe Mode patch is incomplete: " + ", ".join(missing))
+        if "‼ number" in source:
+            raise ValueError("Malformed legacy Safe Mode label remains")
         return source
 
     marker_old = '''    graphBootAttempt = {
@@ -71,7 +87,7 @@ def patch_app(source: str) -> str:
     patched = patched.replace(show_old, show_new, 1)
 
     helper_anchor = '  async function decodePackageJSON(blob){'
-    helper = '''  async function loadOfflineMapOnly(region){
+    helper = f'''  async function loadOfflineMapOnly(region){{
     // This recovery path reads only the locally stored PMTiles asset.
     // It deliberately does not call loadOfflineRegion() or request the routing graph.
     const tileBlob = await NaviDataManager.getAsset(region, region);
@@ -80,22 +96,22 @@ def patch_app(source: str) -> str:
     $("mapLibre").hidden = false;
     $("mapCanvas").style.visibility = "visible";
     let mapInfo;
-    try {
+    try {{
       mapInfo = await NaviMapLibre.init(region, tileBlob);
-    } catch (error) {
+    }} catch (error) {{
       $("mapLibre").hidden = true;
       $("mapCanvas").style.visibility = "visible";
       throw error;
-    }
+    }}
     NaviMapLibre.setViewMode(viewMode);
     NaviMapLibre.setFollowHeading(followHeading);
     NaviMapLibre.setBuildingsEnabled(building3d);
     $("mapCanvas").style.visibility = "hidden";
-    $("mapLegend").textContent = "オフライン地図のみ ‼ number ペ刖のリーーリした ‼ 経路データ Safe Mode";
+    $("mapLegend").textContent = "{MAP_ONLY_LABEL}";
     if (!mapInfo.buildingsAvailable) status("地図のみ表示中 · 3D建物レイヤーは利用できません。道路データは再試行まで読み込みません");
     else status("地図のみ表示中 · 道路データは再試行まで読み込みません");
     return true;
-  }
+  }}
 '''
     if patched.count(helper_anchor) != 1:
         raise ValueError("Expected exactly one decodePackageJSON helper anchor")
@@ -125,8 +141,7 @@ def patch_index(source: str) -> str:
         raise ValueError("Expected exactly one Safe Mode retry button from the Safe Mode patch")
     source = source.replace(old_button, "", 1)
     status_anchor = '      <div class="status-line" id="statusLine">GPS未開始 · デモ道路網を使用中</div>'
-    notice = status_anchor + '''
-      <section class="data-manager" id="graphBootSafeNotice" hidden>
+    notice = status_anchor + '''\n      <section class="data-manager" id="graphBootSafeNotice" hidden>
         <p class="note" id="graphBootSafeMessage" role="status">前回の道路データ読み込みが完了していません。地図のみ表示しています。</p>
         <button id="retryGraphBoot" class="primary" type="button" hidden>道路データを再試行</button>
       </section>'''
