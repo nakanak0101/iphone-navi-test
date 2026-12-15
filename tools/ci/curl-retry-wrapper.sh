@@ -34,7 +34,7 @@ if [[ "$is_geofabrik_pbf" -eq 1 ]]; then
   if [[ "$is_head_request" -eq 0 ]]; then
     retry_options+=(--continue-at -)
   fi
-  exec "$real_curl" "$@" "${retry_options[@]}"
+  exec "$real_curl" "${retry_options[@]}" "$@"
 fi
 
 exec "$real_curl" "$@"
