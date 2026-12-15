@@ -154,34 +154,53 @@ HELPERS = r'''  async function getStoredValue(key){
     if(stale.length)await removeKeys(stale);
     return stale.length;
   }
-  if(window.__NAVI_TEST__===true)window.__NAVI_PM_STREAM_TEST__={streamPMTilesResponse,createChunkedPMTilesSource,cleanupAbandonedPMTilesStages};
+  if(window.__NAVI_TEST__===true)window.__NAVI_PM_STREAM_TEST__={streamPMTilesResponse,createChunkedPMTilesSource,cleanupAbandonedPMTilesStages,deleteKeys};
 '''
 
 
 def patch_delete_keys(source: str) -> str:
+    if '  async function deleteKeys(keys,openDatabase=openDB){' in source and 'const prefix=key+":chunk:";' in source:
+        return source
     start = source.find("  async function deleteKeys(keys){")
     end = source.find("  async function readWithProgress(", start)
     if start < 0 or end < 0:
         raise ValueError("Expected deleteKeys/readWithProgress section")
-    replacement = '''  async function deleteKeys(keys){
-    if(!keys.length)return;
-    const db=await openDB();
+    replacement = '''  async function deleteKeys(keys,openDatabase=openDB){
+    if(!Array.isArray(keys)||!keys.length)return;
+    const db=await openDatabase();
     await new Promise((resolve,reject)=>{
       const tx=db.transaction(STORE,"readwrite"),store=tx.objectStore(STORE);
-      for(const key of keys){
-        const req=store.get(key);
+      if(typeof store.getAllKeys==="function"){
+        const req=store.getAllKeys();
         req.onsuccess=()=>{
-          const record=req.result;
-          if(record?.kind==="pmtiles-chunks"&&Number.isSafeInteger(record.chunkCount))
-            for(let index=0;index<record.chunkCount;index++)store.delete(key+":chunk:"+index);
-          store.delete(key);store.delete(key+":meta");
+          const existingKeys=req.result||[];
+          for(const key of keys){
+            const prefix=key+":chunk:";
+            for(const storedKey of existingKeys)
+              if(typeof storedKey==="string"&&storedKey.startsWith(prefix))store.delete(storedKey);
+            store.delete(key);store.delete(key+":meta");
+          }
         };
+        req.onerror=()=>reject(req.error);
+      }else{
+        for(const key of keys){
+          const req=store.get(key);
+          req.onsuccess=()=>{
+            const record=req.result;
+            if(record?.kind==="pmtiles-chunks"&&Number.isSafeInteger(record.chunkCount)&&
+               record.chunkCount>=0&&record.chunkCount<=65536)
+              for(let index=0;index<record.chunkCount;index++)store.delete(key+":chunk:"+index);
+            store.delete(key);store.delete(key+":meta");
+          };
+          req.onerror=()=>reject(req.error);
+        }
       }
       tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("削除処理に失敗"));
     });
   }
 '''
     return source[:start] + replacement + source[end:]
+
 
 
 def patch_download_loop(source: str) -> str:
