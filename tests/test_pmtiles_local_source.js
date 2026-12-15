@@ -75,22 +75,33 @@ async function main() {
   const latRad = lat * Math.PI / 180;
   const y = Math.floor(((1 - Math.asinh(Math.tan(latRad)) / Math.PI) / 2) * n);
 
-  const directTile = await archive.getZxy(z, x, y);
-  assert.ok(directTile && directTile.data && directTile.data.byteLength > 0,
-    'No center vector tile found at z=' + z + ', x=' + x + ', y=' + y);
-
-  // Exercise the same registered protocol callback used by MapLibre, backed only by FileSource.
+  // Exercise a 3x3 neighborhood around the Chiba archive center. This catches
+  // broken directory/range lookups beyond a single happy-path tile.
   const protocol = new pmtiles.Protocol();
   protocol.add(archive);
-  const protocolTile = await new Promise((resolve, reject) => {
-    protocol.tile({ url: 'pmtiles://chiba.pmtiles/' + z + '/' + x + '/' + y }, (error, data) => {
-      if (error) return reject(error);
-      resolve(data);
-    });
-  });
-  assert.ok(protocolTile && protocolTile.byteLength > 0, 'PMTiles protocol returned an empty local tile');
-  assert.deepEqual(Buffer.from(protocolTile), Buffer.from(directTile.data),
-    'PMTiles protocol bytes differ from FileSource archive bytes');
+  const testedTiles = [];
+  for (let dy = -1; dy <= 1; dy += 1) {
+    for (let dx = -1; dx <= 1; dx += 1) {
+      const tileX = x + dx;
+      const tileY = y + dy;
+      const directTile = await archive.getZxy(z, tileX, tileY);
+      assert.ok(directTile && directTile.data && directTile.data.byteLength > 0,
+        'No Chiba vector tile found at z=' + z + ', x=' + tileX + ', y=' + tileY);
+
+      // Exercise the same registered protocol callback used by MapLibre, backed only by FileSource.
+      const protocolTile = await new Promise((resolve, reject) => {
+        protocol.tile({ url: 'pmtiles://chiba.pmtiles/' + z + '/' + tileX + '/' + tileY }, (error, data) => {
+          if (error) return reject(error);
+          resolve(data);
+        });
+      });
+      assert.ok(protocolTile && protocolTile.byteLength > 0,
+        'PMTiles protocol returned an empty local tile at x=' + tileX + ', y=' + tileY);
+      assert.deepEqual(Buffer.from(protocolTile), Buffer.from(directTile.data),
+        'PMTiles protocol bytes differ from FileSource bytes at x=' + tileX + ', y=' + tileY);
+      testedTiles.push({ z, x: tileX, y: tileY, bytes: protocolTile.byteLength });
+    }
+  }
 
   process.stdout.write(JSON.stringify({
     result: 'PASS',
@@ -99,7 +110,8 @@ async function main() {
     tileType: header.tileType,
     zoom: { min: header.minZoom, tested: z, max: header.maxZoom },
     vectorLayers: metadata.vector_layers.length,
-    testedTile: { z, x, y, bytes: protocolTile.byteLength },
+    testedTileCount: testedTiles.length,
+    testedTiles,
   }, null, 2) + '\n');
 }
 
