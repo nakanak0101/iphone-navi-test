@@ -236,6 +236,9 @@ jobs:
         run: |
           set -euo pipefail
           cd "$APP_DIR"
+          echo "=== Geofabrik source preflight ==="
+          getent ahosts download.geofabrik.de || true
+          curl --head --fail --location --connect-timeout 10 --max-time 30 "https://download.geofabrik.de/asia/japan/kanto-latest.osm.pbf" || true
           /usr/bin/time -v -o "$RUNNER_TEMP/chiba-build-time.txt" bash tools/build_chiba.sh
           python tools/create_offline_asset_manifest.py
           python "$GITHUB_WORKSPACE/tools/finalize_package_integrity.py" \
