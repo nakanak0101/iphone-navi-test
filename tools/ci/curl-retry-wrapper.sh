@@ -67,7 +67,12 @@ if [[ "$is_geofabrik_pbf" -eq 1 ]]; then
   # an accidental append from a different data release if "latest" changes.
   if [[ "$source_url" == *kanto-latest.osm.pbf ]]; then
     resolver_output="$("$real_curl" --fail --silent --show-error --location --head \
-      --connect-timeout 30 --max-time 60 --write-out 
+      --connect-timeout 30 --max-time 60 --write-out 'EFFECTIVE_URL:%{url_effective}' "$source_url")" || {
+      echo "Geofabrik wrapper: could not resolve the Kanto latest URL to a dated asset" >&2
+      exit 22
+    }
+    # --head writes response headers to stdout; extract only the write-out marker.
+    resolved_url="${resolver_output##*EFFECTIVE_URL:}"
     if [[ "$resolved_url" == "$source_url" || "$resolved_url" != *kanto-*.osm.pbf ]]; then
       echo "Geofabrik wrapper: latest URL did not resolve to a stable dated PBF URL" >&2
       exit 22
