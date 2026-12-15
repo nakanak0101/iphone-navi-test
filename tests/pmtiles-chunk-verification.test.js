@@ -19,40 +19,37 @@ async function sha256(bytes) {
 }
 
 async function main() {
-  const chunkBytes = 65536;\n  const bytes = new Uint8Array(chunkBytes * 2 + 19);
+  const chunkBytes = 65536;
+  const bytes = new Uint8Array(chunkBytes * 2 + 19);
   for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 13 + 7) & 255;
-  const chunkBytes = 8;
   const hashes = [];
   for (let start = 0; start < bytes.length; start += chunkBytes) {
     hashes.push(await sha256(bytes.slice(start, Math.min(bytes.length, start + chunkBytes))));
   }
-  const file = {
-    name: "chiba.pmtiles",
-    bytes: bytes.length,
-    sha256ChunkBytes: chunkBytes,
-    sha256Chunks: hashes
-  };
+
+  let largestSliceBytes = 0;
+  class AuditedBlob extends Blob {
+    slice(start, end, type) {
+      const chunk = super.slice(start, end, type);
+      largestSliceBytes = Math.max(largestSliceBytes, chunk.size);
+      return chunk;
+    }
+  }
+
+  const file = { name: "chiba.pmtiles", bytes: bytes.length, sha256ChunkBytes: chunkBytes, sha256Chunks: hashes };
   const progress = [];
   assert.equal(await verify(new AuditedBlob([bytes]), file, { aborted: false }, p => progress.push(p)), true);
-  assert.deepEqual(progress.map(x => x.verifiedChunks), [1, 2, 3]);\n  assert(largestSliceBytes <= chunkBytes, "verifier slice must never exceed the configured chunk size");
+  assert.deepEqual(progress.map(x => x.verifiedChunks), [1, 2, 3]);
+  assert(largestSliceBytes <= chunkBytes, "verifier slice must never exceed the configured chunk size");
 
   const corrupted = bytes.slice();
-  corrupted[10] ^= 0xff;
-  await assert.rejects(
-    verify(new AuditedBlob([corrupted]), file, { aborted: false }),
-    /分割SHA-256検証に失敗/
-  );
+  corrupted[chunkBytes + 10] ^= 0xff;
+  await assert.rejects(verify(new AuditedBlob([corrupted]), file, { aborted: false }), /分割SHA-256検証に失敗/);
+  await assert.rejects(verify(new AuditedBlob([bytes]), { ...file, sha256Chunks: hashes.slice(0, 2) }, { aborted: false }), /分割SHA-256一覧が不正/);
+  await assert.rejects(verify(new AuditedBlob([bytes]), { ...file, sha256ChunkBytes: 16777217 }, { aborted: false }), /分割SHA-256情報が不正/);
+  await assert.rejects(verify(new AuditedBlob([bytes]), file, { aborted: true }), /aborted/);
 
-  await assert.rejects(
-    verify(new Blob([bytes]), { ...file, sha256Chunks: hashes.slice(0, 2) }, { aborted: false }),
-    /分割SHA-256一覧が不正/
-  );
-  await assert.rejects(
-    verify(new AuditedBlob([bytes]), file, { aborted: true }),
-    /aborted/
-  );
-
-  await assert.rejects(verify(new AuditedBlob([bytes]), { ...file, sha256ChunkBytes: 16777217 }, { aborted: false }), /分割SHA-256情報が不正/);\n\n  console.log(JSON.stringify({pass:true,chunkBytes,verifiedChunks:hashes.length,largestSliceBytes}));
+  console.log(JSON.stringify({ pass: true, chunkBytes, verifiedChunks: hashes.length, largestSliceBytes }));
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });
