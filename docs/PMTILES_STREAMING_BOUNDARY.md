@@ -18,7 +18,7 @@ The PMTiles path now uses a separate streaming pipeline:
 6. Publish the new regional manifest only after all assets are complete. Keep the previous installed generation until the new manifest transaction succeeds.
 7. Give the vendored PMTiles library a custom source implementing \`getKey()\` and \`getBytes(offset, length, signal)\`. Each archive request loads only the chunk(s) covering the requested byte range. One most-recent chunk is cached; each loaded chunk is size-checked and SHA-256 verified on first read.
 8. Normal startup and map-only Safe Mode use the same custom range source. Existing installations whose PMTiles asset is still a Blob remain readable through a legacy FileSource fallback.
-9. Region removal and failed-download cleanup delete PMTiles chunk records as well as metadata. Unreferenced staging records older than 24 hours are cleaned before a later download.
+9. Region removal and failed-download cleanup delete PMTiles chunk records as well as metadata. Chunk deletion enumerates actual stored key prefixes instead of trusting a persisted chunkCount; the legacy fallback is bounded to avoid an unbounded deletion loop if metadata is corrupted. Unreferenced staging records older than 24 hours are cleaned before a later download.
 
 This avoids constructing and retaining a single 98.9 MB response Blob. It is not a claim that total WebKit memory is 4 MiB: browser/network buffering, the current write chunk, requested range buffers, MapLibre/PMTiles caches and JavaScript runtime all use additional memory.
 
