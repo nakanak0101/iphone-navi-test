@@ -77,7 +77,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         type(self).request_count += 1
         with path_log.open("a", encoding="ascii") as stream:
-            stream.write(self.path + "\\n")
+            stream.write(self.path + "\n")
         range_header = self.headers.get("Range", "")
         with range_log.open("a", encoding="ascii") as stream:
             stream.write((range_header or "NO_RANGE") + "\n")
