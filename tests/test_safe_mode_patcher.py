@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+from apply_safe_mode_patch import patch_app_dir  # noqa: E402
+
+
+def main() -> None:
+    archive = ROOT / "iphone_navi_v1_6.zip"
+    if not archive.is_file():
+        raise FileNotFoundError(archive)
+
+    with tempfile.TemporaryDirectory(prefix="navi-safe-mode-test-") as temp:
+        target = Path(temp)
+        with zipfile.ZipFile(archive) as package:
+            package.extractall(target)
+        app_dir = target / "iphone_navi_v1_6"
+        assert (app_dir / "VERSION.txt").read_text().strip() == "1.6.1"
+
+        changed = patch_app_dir(app_dir)
+        assert changed, "first patch must modify the baseline"
+        app = (app_dir / "js" / "app.js").read_text(encoding="utf-8")
+        html = (app_dir / "index.html").read_text(encoding="utf-8")
+
+        assert app.count('const GRAPH_BOOT_MARKER_KEY = "iphone-navi:graph-boot:v1";') == 1
+        assert 'setGraphBootPhase("decompress")' in app
+        assert 'setGraphBootPhase("parse")' in app
+        assert 'setGraphBootPhase("convert")' in app
+        assert 'setGraphBootPhase("poi")' in app
+        assert 'setGraphBootPhase("addresses")' in app
+        assert 'setGraphBootPhase("tiles")' in app
+        assert 'if (graphBootSafeMode) { status("道路データはSafe Mode中です。設定から手動で再試行してください"); return; }' in app
+        assert 'const priorGraphBootAttempt = readGraphBootAttempt();' in app
+        assert 'await loadOfflineRegion("chiba");' in app
+        assert 'showGraphBootSafeMode("保存データの読み込みに失敗しました。自動再試行を停止しました: " + error.message);' in app
+        assert 'routeTo("千葉駅");' not in app[app.index('const priorGraphBootAttempt ='):],
+            "startup failure path must not fall through to the demo route"
+        assert html.count('id="retryGraphBoot"') == 1
+
+        second = patch_app_dir(app_dir)
+        assert not second, "patch must be idempotent"
+        print("PASS: Safe Mode patch applies to the real V1.6.1 archive, fails closed, and is idempotent")
+
+
+if __name__ == "__main__":
+    main()
