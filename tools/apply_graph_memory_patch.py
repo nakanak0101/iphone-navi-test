@@ -225,11 +225,11 @@ def patch_app_dir(app_dir: Path) -> bool:
     navigation_new = patch_navigation(navigation_old)
     changed = graph_new != graph_old or app_new != app_old or navigation_new != navigation_old
     if graph_new != graph_old:
-        graph_path.write_text(graph_new, encoding="utf-8", newline="\\n")
+        graph_path.write_text(graph_new, encoding="utf-8", newline=None)
     if app_new != app_old:
-        app_path.write_text(app_new, encoding="utf-8", newline="\\n")
+        app_path.write_text(app_new, encoding="utf-8", newline=None)
     if navigation_new != navigation_old:
-        navigation_path.write_text(navigation_new, encoding="utf-8", newline="\\n")
+        navigation_path.write_text(navigation_new, encoding="utf-8", newline=None)
     return changed
 
 
