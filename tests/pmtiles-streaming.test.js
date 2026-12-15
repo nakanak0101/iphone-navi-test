@@ -15,6 +15,21 @@ const api = window.__NAVI_PM_STREAM_TEST__;
 assert.equal(typeof api?.streamPMTilesResponse, "function", "streaming test hook exists");
 assert.equal(typeof api?.createChunkedPMTilesSource, "function", "chunked PMTiles source test hook exists");
 
+function createStorageResilienceHarness(seed=new Map()){
+  const records=new Map(seed);
+  const openDatabase=async()=>({
+    transaction(){
+      const tx={objectStore(){return {
+        delete(key){records.delete(key);},
+        put(value,key){records.set(key,value instanceof Uint8Array?value.slice():value);}
+      };}};
+      queueMicrotask(()=>tx.oncomplete?.());
+      return tx;
+    }
+  });
+  return {records,openDatabase};
+}
+
 async function digest(bytes) {
   const hash = await webcrypto.subtle.digest("SHA-256", bytes);
   return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, "0")).join("");
@@ -81,6 +96,59 @@ async function main() {
   await assert.rejects(api.createChunkedPMTilesSource("broken", { kind: "pmtiles-chunks", bytes: 65537,
     chunkBytes: 65536, chunkCount: 2, sha256Chunks: ["0".repeat(64),"0".repeat(64)] }, async () => null).getBytes(0, 2),
     /チャンクを読み出せません/);
+
+  // Expired interrupted transfers are removed without deleting live installed data.
+  {
+    const staleAt=Date.now()-2*86400000;
+    const seed=new Map([
+      ["region:chiba:partial",{kind:"pmtiles-chunks",bytes:chunkBytes*3,chunkBytes,chunkCount:2,
+        storedBytes:chunkBytes*2,createdAt:staleAt,sha256Chunks:hashes}],
+      ["region:chiba:partial:chunk:0",bytes.slice(0,chunkBytes)],
+      ["region:chiba:partial:chunk:1",bytes.slice(chunkBytes,chunkBytes*2)],
+      ["region:chiba:partial:meta",{kind:"pmtiles-chunks"}],
+      ["region:chiba:installed",{kind:"pmtiles-chunks",bytes:bytes.length,chunkBytes,chunkCount:3,
+        storedBytes:bytes.length,createdAt:staleAt,sha256Chunks:hashes}],
+      ["region:chiba:installed:chunk:0",bytes.slice(0,chunkBytes)],
+      ["region:chiba:installed:chunk:1",bytes.slice(chunkBytes,chunkBytes*2)],
+      ["region:chiba:installed:chunk:2",bytes.slice(chunkBytes*2)],
+      ["region:chiba:installed:meta",{kind:"pmtiles-chunks"}]
+    ]);
+    const h=createStorageResilienceHarness(seed);
+    const count=await api.cleanupAbandonedPMTilesStages(86400000,h.openDatabase,
+      async region=>region==="chiba"?{files:["region:chiba:installed"]}:null,
+      async keys=>{
+        const db=await h.openDatabase();
+        await new Promise((resolve,reject)=>{
+          const tx=db.transaction("test","readwrite"),store=tx.objectStore("test");
+          for(const key of keys){
+            const record=h.records.get(key);
+            if(record?.kind==="pmtiles-chunks"&&Number.isSafeInteger(record.chunkCount))
+              for(let i=0;i<record.chunkCount;i++)store.delete(key+":chunk:"+i);
+            store.delete(key);store.delete(key+":meta");
+          }
+          tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+        });
+      },
+      async key=>h.records.get(key));
+    assert.equal(count,1);
+    for(const suffix of ["",":chunk:0",":chunk:1",":meta"])
+      assert.equal(h.records.has("region:chiba:partial"+suffix),false);
+    assert.equal(h.records.has("region:chiba:installed"),true);
+    assert.equal(h.records.has("region:chiba:installed:chunk:0"),true);
+    assert.equal(h.records.has("region:chiba:installed:chunk:2"),true);
+  }
+
+  // Missing/corrupted persisted chunks fail closed instead of returning partial bytes.
+  {
+    const missing=api.createChunkedPMTilesSource("stage-key",records.get("stage-key"),
+      async key=>key.endsWith(":chunk:1")?null:records.get(key));
+    await assert.rejects(missing.getBytes(chunkBytes+2,16),/チャンクを読み出せません/);
+    const changed=records.get("stage-key:chunk:1").slice();
+    changed[9]^=0xff;
+    const corrupt=api.createChunkedPMTilesSource("stage-key",records.get("stage-key"),
+      async key=>key.endsWith(":chunk:1")?changed:records.get(key));
+    await assert.rejects(corrupt.getBytes(chunkBytes+2,16),/保存済みPMTilesチャンクのSHA-256検証に失敗/);
+  }
 
   let actualArchive = null;
   if (process.argv[3]) {

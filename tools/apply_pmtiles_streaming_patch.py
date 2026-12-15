@@ -122,7 +122,7 @@ HELPERS = r'''  async function getStoredValue(key){
   }
   async function getPMTilesSource(region,key){
     if(!REGION_KEYS.includes(region))throw new Error("未対応の地域です");
-    const manifest=await installed(region);
+    const manifest=await readManifest(region);
     const storageKey=manifest?.assets?.[key]||("region:"+region+":"+key);
     const record=await getStoredValue(storageKey);
     if(!record)return null;
@@ -133,8 +133,8 @@ HELPERS = r'''  async function getStoredValue(key){
     }
     return null;
   }
-  async function cleanupAbandonedPMTilesStages(maxAgeMs=86400000){
-    const db=await openDB();
+  async function cleanupAbandonedPMTilesStages(maxAgeMs=86400000,openDatabase=openDB,readManifest=installed,removeKeys=deleteKeys,readValue=getStoredValue){
+    const db=await openDatabase();
     const keys=await new Promise((resolve,reject)=>{
       const store=db.transaction(STORE).objectStore(STORE);
       if(typeof store.getAllKeys!=="function"){resolve([]);return;}
@@ -142,16 +142,16 @@ HELPERS = r'''  async function getStoredValue(key){
     });
     const referenced=new Set();
     for(const region of REGION_KEYS){
-      const manifest=await installed(region);
+      const manifest=await readManifest(region);
       for(const key of manifest?.files||[])referenced.add(key);
     }
     const cutoff=Date.now()-maxAgeMs,stale=[];
     for(const key of keys){
       if(typeof key!=="string"||!key.startsWith("region:")||key.includes(":chunk:")||key.endsWith(":meta")||referenced.has(key))continue;
-      const record=await getStoredValue(key);
+      const record=await readValue(key);
       if(record?.kind==="pmtiles-chunks"&&Number.isFinite(record.createdAt)&&record.createdAt<cutoff)stale.push(key);
     }
-    if(stale.length)await deleteKeys(stale);
+    if(stale.length)await removeKeys(stale);
     return stale.length;
   }
   if(window.__NAVI_TEST__===true)window.__NAVI_PM_STREAM_TEST__={streamPMTilesResponse,createChunkedPMTilesSource,cleanupAbandonedPMTilesStages};
@@ -244,11 +244,11 @@ def patch_remove(source: str) -> str:
     new = """  async function remove(region){
     if(!REGION_KEYS.includes(region))throw new Error("未対応の地域です");
     if(activeDownload?.region===region)throw new Error("ダウンロード中の地域データは削除できません。先に中止してください");
-    const manifest=await installed(region);
+    const manifest=await readManifest(region);
     if(manifest?.files)await deleteKeys(manifest.files);
     await transaction("readwrite",store=>store.delete("region:"+region+":manifest"));
   }"""
-    if "const manifest=await installed(region);" in source:
+    if "const manifest=await readManifest(region);" in source:
         if "await deleteKeys(manifest.files);" not in source:
             raise ValueError("PMTiles chunk cleanup was not integrated into remove()")
         return source
