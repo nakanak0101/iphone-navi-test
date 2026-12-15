@@ -1,0 +1,1 @@
+tools/build_chiba.sh elapsed wall time 56:41.46; max RSS 6,746,368 KiB on GitHub Ubuntu runner; exit status 0. Full /usr/bin/time -v output is in the handover ZIP.
