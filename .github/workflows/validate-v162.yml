@@ -241,7 +241,9 @@ jobs:
           cd "$APP_DIR"
           echo "=== Geofabrik source preflight ==="
           getent ahosts download.geofabrik.de || true
-          curl --head --fail --location --connect-timeout 10 --max-time 30 "https://download.geofabrik.de/asia/japan/kanto-latest.osm.pbf" || true
+          preflight_status=0
+          curl --head --fail --location --connect-timeout 10 --max-time 30 "https://download.geofabrik.de/asia/japan/kanto-latest.osm.pbf" > "$RUNNER_TEMP/geofabrik-preflight.log" 2>&1 || preflight_status=$?
+          cat "$RUNNER_TEMP/geofabrik-preflight.log"
           CURL_RETRY_BIN="$RUNNER_TEMP/geofabrik-curl-bin"
           mkdir -p "$CURL_RETRY_BIN"
           chmod +x "$GITHUB_WORKSPACE/tools/ci/curl-retry-wrapper.sh"
@@ -252,27 +254,32 @@ jobs:
           bash "$GITHUB_WORKSPACE/tests/test_geofabrik_curl_retry_wrapper.sh"
           bash "$GITHUB_WORKSPACE/tests/test_geofabrik_resume_local_http.sh"
           export PATH="$CURL_RETRY_BIN:$PATH"
-          build_status=0
-          /usr/bin/time -v -o "$RUNNER_TEMP/chiba-build-time.txt" bash tools/build_chiba.sh 2>&1 | tee "$RUNNER_TEMP/chiba-build.log" || build_status=$?
-          if [ "$build_status" -ne 0 ]; then
-            if grep -Eq 'curl: \((6|7|28)\).*download\.geofabrik\.de' "$RUNNER_TEMP/chiba-build.log"; then
-              echo "use_fixture=true" >> "$GITHUB_OUTPUT"
-              echo "::warning::Geofabrik is unreachable; reusing the last verified Chiba dataset only for runtime/PMTiles validation. This is not a fresh OSM build."
-            else
-              echo "Chiba source build failed for a reason other than Geofabrik connectivity" >&2
-              exit "$build_status"
-            fi
+          if [ "$preflight_status" -eq 6 ] || [ "$preflight_status" -eq 7 ] || [ "$preflight_status" -eq 28 ]; then
+            echo "use_fixture=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Geofabrik preflight could not resolve/connect/finish; skipping the long PBF transfer and using the clearly labelled verified runtime fixture."
           else
-            python tools/create_offline_asset_manifest.py
-            python "$GITHUB_WORKSPACE/tools/finalize_package_integrity.py" \
-              --region-dir "$APP_DIR/data/regions/chiba" \
-              --catalog "$APP_DIR/data/catalog.json" \
-              --source-commit "$GITHUB_SHA" \
-              --run-id "$GITHUB_RUN_ID" \
-              --run-attempt "$GITHUB_RUN_ATTEMPT"
-            python tools/validate_release.py
-            python "$GITHUB_WORKSPACE/tools/measure_mobile_payload.py" --region-dir "$APP_DIR/data/regions/chiba" --output "$APP_DIR/data/regions/chiba/mobile-payload-report.json"
-            echo "use_fixture=false" >> "$GITHUB_OUTPUT"
+            build_status=0
+            /usr/bin/time -v -o "$RUNNER_TEMP/chiba-build-time.txt" bash tools/build_chiba.sh 2>&1 | tee "$RUNNER_TEMP/chiba-build.log" || build_status=$?
+            if [ "$build_status" -ne 0 ]; then
+              if grep -Eq 'curl: \((6|7|28)\).*download\.geofabrik\.de' "$RUNNER_TEMP/chiba-build.log"; then
+                echo "use_fixture=true" >> "$GITHUB_OUTPUT"
+                echo "::warning::Geofabrik became unreachable during the transfer; reusing the last verified Chiba dataset only for runtime/PMTiles validation. This is not a fresh OSM build."
+              else
+                echo "Chiba source build failed for a reason other than Geofabrik connectivity" >&2
+                exit "$build_status"
+              fi
+            else
+              python tools/create_offline_asset_manifest.py
+              python "$GITHUB_WORKSPACE/tools/finalize_package_integrity.py" \
+                --region-dir "$APP_DIR/data/regions/chiba" \
+                --catalog "$APP_DIR/data/catalog.json" \
+                --source-commit "$GITHUB_SHA" \
+                --run-id "$GITHUB_RUN_ID" \
+                --run-attempt "$GITHUB_RUN_ATTEMPT"
+              python tools/validate_release.py
+              python "$GITHUB_WORKSPACE/tools/measure_mobile_payload.py" --region-dir "$APP_DIR/data/regions/chiba" --output "$APP_DIR/data/regions/chiba/mobile-payload-report.json"
+              echo "use_fixture=false" >> "$GITHUB_OUTPUT"
+            fi
           fi
 
       - name: Download the last verified Chiba package as a runtime-only fixture
