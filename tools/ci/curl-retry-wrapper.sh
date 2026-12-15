@@ -66,11 +66,98 @@ if [[ "$is_geofabrik_pbf" -eq 1 ]]; then
   # per download invocation and use the same target for every retry, avoiding
   # an accidental append from a different data release if "latest" changes.
   if [[ "$source_url" == *kanto-latest.osm.pbf ]]; then
-    resolved_url="$("$real_curl" --fail --silent --show-error --location --head \
-      --connect-timeout 30 --max-time 60 --write-out '%{url_effective}' "$source_url")" || {
+    resolver_output="$("$real_curl" --fail --silent --show-error --location --head \
+      --connect-timeout 30 --max-time 60 --write-out 'EFFECTIVE_URL:%{url_effective}' "$source_url")" || {
       echo "Geofabrik wrapper: could not resolve the Kanto latest URL to a dated asset" >&2
       exit 22
     }
+    # --head writes response headers to stdout; extract only the write-out marker.
+    resolved_url="${resolver_output##*EFFECTIVE_URL:}"
+    if [[ "$resolved_url" == "$source_url" || "$resolved_url" != *kanto-*.osm.pbf ]]; then
+      echo "Geofabrik wrapper: latest URL did not resolve to a stable dated PBF URL" >&2
+      exit 22
+    fi
+    replaced=0
+    for i in "${!passthrough[@]}"; do
+      if [[ "${passthrough[$i]}" == "$source_url" ]]; then
+        passthrough[$i]="$resolved_url"
+        replaced=1
+      fi
+    done
+    if [[ "$replaced" -ne 1 ]]; then
+      echo "Geofabrik wrapper: could not replace latest URL in curl arguments" >&2
+      exit 22
+    fi
+    echo "Geofabrik Kanto download pinned to dated asset URL: $resolved_url" >&2
+  fi
+
+  max_attempts=5
+  attempt=1
+  while (( attempt <= max_attempts )); do
+    if "$real_curl" "${transfer_options[@]}" --continue-at - "${passthrough[@]}"; then
+      exit 0
+    else
+      curl_status=$?
+    fi
+
+    if (( attempt >= max_attempts )); then
+      echo "Geofabrik download failed after $attempt attempts (curl exit $curl_status)" >&2
+      exit "$curl_status"
+    fi
+
+    echo "Geofabrik download attempt $attempt failed (curl exit $curl_status); retrying in 5 seconds with a fresh resume offset" >&2
+    sleep 5
+    attempt=$((attempt + 1))
+  done
+fi
+
+exec "$real_curl" "$@"
+\\n%{url_effective}' "$source_url")" || {
+      echo "Geofabrik wrapper: could not resolve the Kanto latest URL to a dated asset" >&2
+      exit 22
+    }
+    # --head writes response headers to stdout; the final line is curl's URL.
+    resolved_url="${resolver_output##*
+    if [[ "$resolved_url" == "$source_url" || "$resolved_url" != *kanto-*.osm.pbf ]]; then
+      echo "Geofabrik wrapper: latest URL did not resolve to a stable dated PBF URL" >&2
+      exit 22
+    fi
+    replaced=0
+    for i in "${!passthrough[@]}"; do
+      if [[ "${passthrough[$i]}" == "$source_url" ]]; then
+        passthrough[$i]="$resolved_url"
+        replaced=1
+      fi
+    done
+    if [[ "$replaced" -ne 1 ]]; then
+      echo "Geofabrik wrapper: could not replace latest URL in curl arguments" >&2
+      exit 22
+    fi
+    echo "Geofabrik Kanto download pinned to dated asset URL: $resolved_url" >&2
+  fi
+
+  max_attempts=5
+  attempt=1
+  while (( attempt <= max_attempts )); do
+    if "$real_curl" "${transfer_options[@]}" --continue-at - "${passthrough[@]}"; then
+      exit 0
+    else
+      curl_status=$?
+    fi
+
+    if (( attempt >= max_attempts )); then
+      echo "Geofabrik download failed after $attempt attempts (curl exit $curl_status)" >&2
+      exit "$curl_status"
+    fi
+
+    echo "Geofabrik download attempt $attempt failed (curl exit $curl_status); retrying in 5 seconds with a fresh resume offset" >&2
+    sleep 5
+    attempt=$((attempt + 1))
+  done
+fi
+
+exec "$real_curl" "$@"
+\\n'}"
     if [[ "$resolved_url" == "$source_url" || "$resolved_url" != *kanto-*.osm.pbf ]]; then
       echo "Geofabrik wrapper: latest URL did not resolve to a stable dated PBF URL" >&2
       exit 22
