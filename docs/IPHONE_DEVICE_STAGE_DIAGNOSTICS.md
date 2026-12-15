@@ -65,3 +65,22 @@ For the local PMTiles test, the acceptance chain is:
 5. A separate browser/device validation confirms MapLibre actually renders the local tiles offline.
 
 Only steps 1–4 are covered by the current package-level test. Step 5 requires a browser/device rendering check, with iPhone Safari still the final target.
+
+## 6. Latest Chiba package evidence (2026-12-15, Run #49440269900)
+
+Exact source commit: `b8e5e861f0e76a29ddd1d7587d93ecd2dbabf548`.
+
+- Chiba offline package artifact: 188,157,940 bytes (ZIP); 1,113 entries; ZIP CRC validation passed.
+- Chiba PMTiles archive: 98,983,255 bytes. The package-level Node test loaded the packaged `vendor/pmtiles.js`, opened the archive through `FileSource`, and successfully compared Protocol bytes against direct archive reads for all 9 tiles in a 3×3 neighborhood at zoom 12 around the archive center. All 9 tiles were non-empty; the center tile was 76,538 bytes. This validates the archive and PMTiles Protocol path, not MapLibre/WebGL rendering.
+- Vector tile metadata reports 9 vector layers; archive center is approximately longitude 140.3107247, latitude 35.5017401.
+- Routing payload: 77,303,759 compressed bytes and 937,580,555 decompressed bytes (12.129× expansion). The build report verifies gzip integrity/size, but this is not an iPhone memory test.
+- Graph inventory: 1,944,862 nodes, 4,173,048 directed edges, 90,688 POIs.
+- Builder peak RSS: 6,750,768 KiB; elapsed wall time: 50 minutes 7.58 seconds. These are GitHub runner build metrics, not Safari runtime memory.
+
+### Routing restriction caveats in this exact build
+
+The build report found 6,939 restriction relations: 609 compiled, 1,788 unsupported, and 4,523 outside the graph. It also reports 21,330 unsupported access ways skipped and 126 unsupported one-way ways skipped. Warnings include via-way and conditional turn restrictions, same-way non-U-turn restrictions, vehicle-specific dimension/weight limits, conditional access, and conditional one-way handling. Therefore the Chiba routing graph is generated successfully, but full real-world restriction parity is not established.
+
+The separate experimental CSR artifact is 39,790,014 bytes as a ZIP containing a 98,462,501-byte binary. Its metadata reports 597 compiled turn rows and 12 skipped source turn relations (4 missing from-way, 8 missing to-way). It omits road names, route geometry, GPS spatial index, via-way/conditional restrictions, and vehicle dimensions/weight limits. It remains experimental and is not wired into production startup.
+
+These figures must be refreshed from the matching artifact whenever PR #2 produces a new Chiba package. Do not reuse them as facts about a later build.
