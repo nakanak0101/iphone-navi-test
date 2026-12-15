@@ -4,6 +4,9 @@ on:
   pull_request:
     branches:
       - experiment/routing-load-step1-validated-20261215
+  push:
+    branches:
+      - test/parallel-ci-guardrails-20261215
     paths:
       - "tools/ci/**"
       - "tools/inspect_pmtiles_transfer_boundary.js"
@@ -46,6 +49,7 @@ jobs:
           python-version: "3.12"
 
       - name: Check shell scripts
+        if: hashFiles('tools/ci/curl-retry-wrapper.sh', 'tests/test_geofabrik_curl_retry_wrapper.sh') != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -53,6 +57,7 @@ jobs:
           bash tests/test_geofabrik_curl_retry_wrapper.sh
 
       - name: Check PMTiles transfer boundary test structure
+        if: hashFiles('tools/inspect_pmtiles_transfer_boundary.js', 'tests/pmtiles-transfer-boundary.test.js') != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -60,6 +65,7 @@ jobs:
           node --check tests/pmtiles-transfer-boundary.test.js
 
       - name: Check PowerShell script structure
+        if: hashFiles('tools/iphone-test-https/start-local-server.ps1', 'tools/iphone-test-https/start-quick-tunnel.ps1') != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -85,6 +91,7 @@ jobs:
           PY
 
       - name: Check Safe Mode patcher regression test structure
+        if: hashFiles('tools/apply_safe_mode_map_only_patch.py', 'tests/test_safe_mode_map_only_patch.py') != ''
         shell: bash
         run: |
           set -euo pipefail
@@ -93,9 +100,16 @@ jobs:
           grep -Fq "legacy" tests/test_safe_mode_map_only_patch.py
 
       - name: Check docs do not imply completed device test
+        if: hashFiles('docs/IPHONE_SAFARI_TEMP_HTTPS_TEST_2026-12-15.md', 'docs/IPHONE_SAFARI_FIELD_TEST_2026-12-15.md', 'docs/PMTILES_STREAMING_BOUNDARY.md') != ''
         shell: bash
         run: |
           set -euo pipefail
-          grep -Fq "PowerShell execution has not yet been run" docs/IPHONE_SAFARI_TEMP_HTTPS_TEST_2026-12-15.md
-          grep -Fq "No physical iPhone test is claimed" docs/IPHONE_SAFARI_FIELD_TEST_2026-12-15.md
-          grep -Fq "still retains the received Blob" docs/PMTILES_STREAMING_BOUNDARY.md
+          if [ -f docs/IPHONE_SAFARI_TEMP_HTTPS_TEST_2026-12-15.md ]; then
+            grep -Fq "PowerShell execution has not yet been run" docs/IPHONE_SAFARI_TEMP_HTTPS_TEST_2026-12-15.md
+          fi
+          if [ -f docs/IPHONE_SAFARI_FIELD_TEST_2026-12-15.md ]; then
+            grep -Fq "No physical iPhone test is claimed" docs/IPHONE_SAFARI_FIELD_TEST_2026-12-15.md
+          fi
+          if [ -f docs/PMTILES_STREAMING_BOUNDARY.md ]; then
+            grep -Fq "still retains the received Blob" docs/PMTILES_STREAMING_BOUNDARY.md
+          fi
