@@ -12,8 +12,8 @@ printf '%s\n' "$@" > "$CAPTURE_ARGS"
 FAKE
 chmod +x "$TMP/fake-curl"
 
-# Large PBF download: the retry options override the source script's 30-minute
-# ceiling and add resume support.
+# Large PBF download: the wrapper removes the shorter source timeout,
+# applies one authoritative 90-minute ceiling, and enables resume.
 CAPTURE_ARGS="$TMP/download.args" REAL_CURL_PATH="$TMP/fake-curl" \
   bash "$WRAPPER" --fail --location --output "$TMP/kanto.pbf" --max-time 1800 \
   "https://download.geofabrik.de/asia/japan/kanto-latest.osm.pbf"
@@ -23,6 +23,16 @@ for expected in --retry 4 --retry-all-errors --retry-delay 5 --connect-timeout 3
     exit 1
   }
 done
+[[ $(grep -cFx -- "--max-time" "$TMP/download.args") -eq 1 ]] || {
+  echo "The old 30-minute timeout must be removed" >&2
+  exit 1
+}
+retry_line=$(grep -nFx -- "--max-time" "$TMP/download.args" | cut -d: -f1)
+url_line=$(grep -nF "https://download.geofabrik.de/asia/japan/kanto-latest.osm.pbf" "$TMP/download.args" | cut -d: -f1)
+[[ "$retry_line" -lt "$url_line" ]] || {
+  echo "Retry options must appear before the URL" >&2
+  exit 1
+}
 # Transfer options must precede the URL and the source script's shorter max-time.
 retry_line=$(grep -nFx -- "--max-time" "$TMP/download.args" | head -n 1 | cut -d: -f1)
 url_line=$(grep -nF "https://download.geofabrik.de/asia/japan/kanto-latest.osm.pbf" "$TMP/download.args" | cut -d: -f1)
