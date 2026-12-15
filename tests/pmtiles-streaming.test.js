@@ -269,8 +269,20 @@ async function main() {
     const headerData = await archive.getHeader();
     assert.equal(headerData.specVersion, 3, "the real Chiba PMTiles archive must parse through the custom IndexedDB range source");
     assert(headerData.numTileEntries > 0, "the real Chiba PMTiles header must report tile entries");
+    const metadata = await archive.getMetadata();
+    const metadataLayerIds = Array.isArray(metadata?.vector_layers) ? metadata.vector_layers.map(layer => layer.id) : [];
+    assert(metadataLayerIds.includes("roads"), "the real Chiba PMTiles metadata must expose the roads layer");
+    const tileZoom = Math.min(12, headerData.maxZoom);
+    const tileCount = 2 ** tileZoom;
+    const centerX = Math.floor((headerData.centerLon + 180) / 360 * tileCount);
+    const centerLatRad = headerData.centerLat * Math.PI / 180;
+    const centerY = Math.floor((1 - Math.asinh(Math.tan(centerLatRad)) / Math.PI) / 2 * tileCount);
+    const centerTile = await archive.getZxy(tileZoom, centerX, centerY);
+    assert(centerTile && centerTile.data && centerTile.data.byteLength > 0,
+      "the real Chiba center tile must be readable through the chunked range source");
     actualArchive = { specVersion: headerData.specVersion, numTileEntries: headerData.numTileEntries,
-      minZoom: headerData.minZoom, maxZoom: headerData.maxZoom,
+      minZoom: headerData.minZoom, maxZoom: headerData.maxZoom, metadataLayerIds,
+      centerTile: { z: tileZoom, x: centerX, y: centerY, bytes: centerTile.data.byteLength },
       catalogIntegrityVerified: Boolean(catalogEntry), catalogFullSha256: catalogEntry ? actualFullHash : null };
   }
 

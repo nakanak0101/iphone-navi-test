@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: pr16-runtime-hardening-${{ github.ref }}
@@ -23,7 +24,7 @@ concurrency:
 jobs:
   runtime-hardening:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -61,6 +62,49 @@ jobs:
           python tools/apply_pmtiles_chunk_verification_patch.py --app-dir "$APP_DIR"
           python tools/apply_pmtiles_streaming_patch.py --app-dir "$APP_DIR"
           python tools/apply_pmtiles_streaming_patch.py --app-dir "$APP_DIR"
+      - name: Download the last verified Chiba package as a real-data regression fixture
+        uses: actions/download-artifact@v4
+        with:
+          name: iphone-navi-chiba-offline-package
+          run-id: 49574384831
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/chiba-verified-fixture
+      - name: Verify real Chiba routing gzip integrity and schemaVersion 3
+        shell: bash
+        run: |
+          set -euo pipefail
+          FIXTURE="$RUNNER_TEMP/chiba-verified-fixture"
+          python - "$FIXTURE" <<'PY'
+          import gzip, json, pathlib, re, sys
+          root = pathlib.Path(sys.argv[1])
+          info = json.loads((root / "data/build-info.json").read_text(encoding="utf-8"))
+          report = json.loads((root / "data/regions/chiba/mobile-payload-report.json").read_text(encoding="utf-8"))
+          routing = root / "data/regions/chiba/chiba-routing.json.gz"
+          expected = report["payloads"]["routing"]["decompressedBytes"]
+          if info.get("workflowRunId") != "49574384831":
+              raise SystemExit("Unexpected Chiba fixture provenance")
+          total = 0
+          with gzip.open(routing, "rb") as stream:
+              prefix = stream.read(4096)
+              if not re.search(rb'"schemaVersion"\\s*:\\s*3(?:,|\\s)', prefix):
+                  raise SystemExit("Chiba routing JSON is not schemaVersion 3")
+              total += len(prefix)
+              while True:
+                  block = stream.read(8 * 1024 * 1024)
+                  if not block:
+                      break
+                  total += len(block)
+          if total != expected:
+              raise SystemExit(f"Routing gzip expanded bytes mismatch: {total} != {expected}")
+          print(json.dumps({
+              "fixtureRun": info["workflowRunId"],
+              "sourceCommit": info["sourceCommit"],
+              "routingSchemaVersion": 3,
+              "routingCompressedBytes": routing.stat().st_size,
+              "routingExpandedBytes": total,
+              "gzipCrcAndStream": "PASS"
+          }, ensure_ascii=False))
+          PY
       - name: Run integrated Python patcher contracts
         shell: bash
         run: |
