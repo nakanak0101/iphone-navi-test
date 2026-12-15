@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -233,6 +234,7 @@ jobs:
           bash -n "$APP_DIR"/tools/build_chiba.sh "$APP_DIR"/tools/vendor_assets.sh
 
       - name: Build Chiba basemap, routing graph, POI and address indexes
+        id: chiba_build
         shell: bash
         run: |
           set -euo pipefail
@@ -250,7 +252,53 @@ jobs:
           bash "$GITHUB_WORKSPACE/tests/test_geofabrik_curl_retry_wrapper.sh"
           bash "$GITHUB_WORKSPACE/tests/test_geofabrik_resume_local_http.sh"
           export PATH="$CURL_RETRY_BIN:$PATH"
-          /usr/bin/time -v -o "$RUNNER_TEMP/chiba-build-time.txt" bash tools/build_chiba.sh
+          build_status=0
+          /usr/bin/time -v -o "$RUNNER_TEMP/chiba-build-time.txt" bash tools/build_chiba.sh 2>&1 | tee "$RUNNER_TEMP/chiba-build.log" || build_status=$?
+          if [ "$build_status" -ne 0 ]; then
+            if grep -Eq 'curl: \((6|7|28)\).*download\.geofabrik\.de' "$RUNNER_TEMP/chiba-build.log"; then
+              echo "use_fixture=true" >> "$GITHUB_OUTPUT"
+              echo "::warning::Geofabrik is unreachable; reusing the last verified Chiba dataset only for runtime/PMTiles validation. This is not a fresh OSM build."
+            else
+              echo "Chiba source build failed for a reason other than Geofabrik connectivity" >&2
+              exit "$build_status"
+            fi
+          else
+            python tools/create_offline_asset_manifest.py
+            python "$GITHUB_WORKSPACE/tools/finalize_package_integrity.py" \
+              --region-dir "$APP_DIR/data/regions/chiba" \
+              --catalog "$APP_DIR/data/catalog.json" \
+              --source-commit "$GITHUB_SHA" \
+              --run-id "$GITHUB_RUN_ID" \
+              --run-attempt "$GITHUB_RUN_ATTEMPT"
+            python tools/validate_release.py
+            python "$GITHUB_WORKSPACE/tools/measure_mobile_payload.py" --region-dir "$APP_DIR/data/regions/chiba" --output "$APP_DIR/data/regions/chiba/mobile-payload-report.json"
+            echo "use_fixture=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download the last verified Chiba package as a runtime-only fixture
+        if: steps.chiba_build.outputs.use_fixture == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: iphone-navi-chiba-offline-package
+          run-id: 49574384831
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/chiba-verified-fixture
+
+      - name: Reuse verified Chiba data snapshot for runtime and PMTiles validation
+        if: steps.chiba_build.outputs.use_fixture == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          FIXTURE="$RUNNER_TEMP/chiba-verified-fixture"
+          test -s "$FIXTURE/data/regions/chiba/chiba.pmtiles"
+          test -s "$FIXTURE/data/regions/chiba/chiba-routing.json.gz"
+          test -s "$FIXTURE/data/catalog.json"
+          test -d "$APP_DIR/assets/protomaps"
+          rm -rf "$APP_DIR/data/regions/chiba"
+          mkdir -p "$APP_DIR/data/regions"
+          cp -a "$FIXTURE/data/regions/chiba" "$APP_DIR/data/regions/chiba"
+          cp "$FIXTURE/data/catalog.json" "$APP_DIR/data/catalog.json"
+          cd "$APP_DIR"
           python tools/create_offline_asset_manifest.py
           python "$GITHUB_WORKSPACE/tools/finalize_package_integrity.py" \
             --region-dir "$APP_DIR/data/regions/chiba" \
@@ -260,6 +308,22 @@ jobs:
             --run-attempt "$GITHUB_RUN_ATTEMPT"
           python tools/validate_release.py
           python "$GITHUB_WORKSPACE/tools/measure_mobile_payload.py" --region-dir "$APP_DIR/data/regions/chiba" --output "$APP_DIR/data/regions/chiba/mobile-payload-report.json"
+          python - "$APP_DIR/data/regions/chiba/build-report.json" <<'PY'
+          import json, pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          report = json.loads(path.read_text(encoding="utf-8"))
+          report["dataSnapshot"] = {
+              "mode": "reused-verified-build-artifact",
+              "sourceWorkflowRunId": "49574384831",
+              "sourceCommit": "c608eb03dfa583ace90c0fc3894d72d01c6cbaa8",
+              "sourcePbf": "kanto-261214.osm.pbf",
+              "sourcePbfDate": "2026-12-14",
+              "freshSourceBuild": False,
+              "note": "This snapshot is used only for current runtime and PMTiles validation because the Geofabrik source host was unreachable. It is not evidence of a fresh OSM data build."
+          }
+          path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print("Recorded reused Chiba data snapshot provenance in build-report.json")
+          PY
 
       - name: Apply PMTiles streaming patch after Chiba PMTiles generation and run storage compatibility regressions
         shell: bash
