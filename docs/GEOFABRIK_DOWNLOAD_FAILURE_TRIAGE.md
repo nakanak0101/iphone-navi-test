@@ -23,3 +23,11 @@ Runner diagnostics showed about 64 MiB maximum RSS and ample disk and memory. Th
 ## Concurrent work while the data source is unavailable
 
 Continue source-independent tasks: patch contract tests, schemaVersion 3 compatibility checks against already built artifacts, package integrity checker work, Safari field-test documentation, and metadata consistency checks. Do not regenerate or modify the source PBF simply to bypass an unavailable host.
+
+## Runtime-only fallback using an existing verified build artifact
+
+- If the source build fails specifically because `download.geofabrik.de` cannot resolve or establish a connection (curl exit 6, 7 or 28), CI may reuse the existing Chiba package artifact from successful workflow run `49574384831`.
+- That artifact was built from the dated public Geofabrik extract `kanto-261214.osm.pbf` (2026-12-14). It is one snapshot older than the `kanto-261215.osm.pbf` requested by the current build.
+- The fallback is strictly for applying the current runtime patches, validating PMTiles streaming against a real Chiba archive, and producing a clearly labelled iPhone test package. The workflow records the original artifact run, source commit and PBF date in `build-report.json`.
+- This fallback does not count as a fresh OSM rebuild, does not update the dataset, and is not used for claims about current OSM freshness. A new source build remains pending until the official current Geofabrik extract can be downloaded.
+- All other build failures remain fatal; the workflow does not substitute stale data for parser, integrity, or code failures.
