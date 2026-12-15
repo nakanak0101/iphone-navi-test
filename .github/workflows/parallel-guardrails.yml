@@ -100,6 +100,32 @@ jobs:
                   raise SystemExit(f"Missing required email-protected tunnel guard: {required}")
           print("PASS: PowerShell launcher structure and loopback/email-protection guardrails")
           PY
+          if command -v pwsh >/dev/null 2>&1; then
+            cat > "$RUNNER_TEMP/parse-iphone-test-scripts.ps1" <<'PS'
+          $ErrorActionPreference = "Stop"
+          $paths = @(
+            "tools/iphone-test-https/start-local-server.ps1",
+            "tools/iphone-test-https/start-quick-tunnel.ps1"
+          )
+          foreach ($path in $paths) {
+            $tokens = $null
+            $parseErrors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path -LiteralPath $path).Path,
+              [ref]$tokens,
+              [ref]$parseErrors
+            ) | Out-Null
+            if ($parseErrors.Count -gt 0) {
+              $parseErrors | ForEach-Object { Write-Error $_.Message }
+              exit 1
+            }
+          }
+          Write-Host "PASS: PowerShell parser accepted both iPhone test scripts"
+          PS
+            pwsh -NoLogo -NoProfile -File "$RUNNER_TEMP/parse-iphone-test-scripts.ps1"
+          else
+            echo "SKIP: pwsh is unavailable on this runner; Python structure checks still ran"
+          fi
 
       - name: Run Safe Mode map-only regression against the same app fixture
         if: hashFiles('tools/apply_safe_mode_map_only_patch.py', 'tests/test_safe_mode_map_only_patch.py') != ''
