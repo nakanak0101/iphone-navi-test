@@ -123,6 +123,8 @@ jobs:
           set -euo pipefail
           if [ -f docs/IPHONE_SAFARI_TEMP_HTTPS_TEST_2026-12-15.md ]; then
             grep -Fq "PowerShell execution has not yet been run" docs/IPHONE_SAFARI_TEMP_HTTPS_TEST_2026-12-15.md
+            grep -Fq "cloudflared/issues/1752" docs/IPHONE_SAFARI_TEMP_HTTPS_TEST_2026-12-15.md
+            grep -Fq "Do not remove `--allowed-mail`" docs/IPHONE_SAFARI_TEMP_HTTPS_TEST_2026-12-15.md
           fi
           if [ -f docs/IPHONE_SAFARI_FIELD_TEST_2026-12-15.md ]; then
             grep -Fq "No physical iPhone test is claimed" docs/IPHONE_SAFARI_FIELD_TEST_2026-12-15.md
