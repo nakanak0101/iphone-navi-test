@@ -1,0 +1,68 @@
+name: PMTiles storage resilience guardrails
+
+on:
+  push:
+    branches:
+      - test/pmtiles-storage-resilience-pr16-20261216
+    paths:
+      - "tools/apply_pmtiles_streaming_patch.py"
+      - "tests/test_pmtiles_streaming_patch.py"
+      - "tests/pmtiles-streaming.test.js"
+      - ".github/workflows/pmtiles-storage-resilience.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pmtiles-storage-resilience-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  patch-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Extract V1.6.1 source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s iphone_navi_v1_6.zip
+          mkdir -p "$RUNNER_TEMP/navi"
+          unzip -tq iphone_navi_v1_6.zip
+          unzip -q iphone_navi_v1_6.zip -d "$RUNNER_TEMP/navi"
+          APP_DIR="$RUNNER_TEMP/navi/iphone_navi_v1_6"
+          test -f "$APP_DIR/js/data-manager.js"
+          echo "APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
+      - name: Apply baseline runtime patches
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_storage_preflight_patch.py --app-dir "$APP_DIR"
+          python tools/apply_storage_persistence_patch.py --app-dir "$APP_DIR"
+          python tools/apply_safe_mode_patch.py --app-dir "$APP_DIR"
+          python tools/apply_safe_mode_map_only_patch.py --app-dir "$APP_DIR"
+          python tools/apply_stage_diagnostics_patch.py --app-dir "$APP_DIR"
+          python tools/apply_pmtiles_chunk_verification_patch.py --app-dir "$APP_DIR"
+      - name: Run PMTiles storage resilience tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/apply_pmtiles_streaming_patch.py tests/test_pmtiles_streaming_patch.py
+          python tools/apply_pmtiles_streaming_patch.py --app-dir "$APP_DIR"
+          python tests/test_pmtiles_streaming_patch.py "$APP_DIR"
+          node tests/pmtiles-streaming.test.js "$APP_DIR/js/data-manager.js"
+          node --check "$APP_DIR/js/data-manager.js"
+          node --check "$APP_DIR/js/maplibre-adapter.js"
+          node --check "$APP_DIR/js/app.js"

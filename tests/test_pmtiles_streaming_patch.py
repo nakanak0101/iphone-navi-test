@@ -20,7 +20,10 @@ def main() -> None:
     assert "保存済みPMTilesチャンクのSHA-256検証に失敗" in manager
     assert "cleanupAbandonedPMTilesStages" in manager
     assert 'store.put(chunk,key+":chunk:"+index)' in manager
-    assert 'store.delete(key+":chunk:"+index)' in manager
+    assert 'const prefix=key+":chunk:";' in manager
+    assert "store.delete(storedKey)" in manager
+    assert "async function deleteKeys(keys,openDatabase=openDB)" in manager
+    assert "cleanupAbandonedPMTilesStages(maxAgeMs=86400000,openDatabase=openDB,readManifest=installed,removeKeys=deleteKeys,readValue=getStoredValue)" in manager
     assert "await deleteKeys(manifest.files)" in manager, "region removal must also delete staged chunk entries"
     assert "const isPMTiles=file.name?.toLowerCase().endsWith(\".pmtiles\")===true;" in manager
     start = manager.index("if(isPMTiles){", manager.index("const isPMTiles=file.name"))
