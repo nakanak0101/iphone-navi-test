@@ -269,7 +269,11 @@ jobs:
           }
           target = root / "data" / "build-info.json"
           target.parent.mkdir(parents=True, exist_ok=True)
-          target.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+          rendered = json.dumps(metadata, ensure_ascii=False, indent=2)
+          target.write_text(rendered + "\n", encoding="utf-8")
+          parsed = json.loads(target.read_text(encoding="utf-8"))
+          if parsed != metadata:
+              raise SystemExit("build-info JSON round-trip mismatch")
           print(json.dumps({"buildInfo": str(target), "runtimeJsFiles": len(js)}, ensure_ascii=False))
           PY
           echo "Offline package size: $(du -sb "$PACKAGE" | awk '{print $1}') bytes"
