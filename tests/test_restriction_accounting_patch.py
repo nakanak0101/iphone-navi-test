@@ -37,7 +37,14 @@ def main() -> None:
         compile(patched_builder, str(builder), "exec")
         compile(patched_rules, str(rules_path), "exec")
         assert "turnRestrictionAccounting" in patched_builder
+        assert '"scope":"source_pbf_all_restriction_relations"' in patched_builder
+        assert '"sourcePbfRestrictionRelationsSeen":h.restriction_relations' in patched_builder
+        assert '"turnRestrictionsUnsupportedScope":"source_pbf_all_restriction_relations"' in patched_builder
         assert "sum(h.turn_restriction_accounting.values()) != h.restriction_relations" in patched_builder
+        app_path = app_dir / "js" / "app.js"
+        patched_app = app_path.read_text(encoding="utf-8")
+        assert "未対応形式 ${unsupported}件（取得元PBF全域の集計）" in patched_app
+        assert "コンパイル候補の地域グラフ外" in patched_app
         assert patch_app_dir(app_dir) is False, "patch must be idempotent"
         assert builder.read_text(encoding="utf-8") == patched_builder
         assert original != patched_builder
