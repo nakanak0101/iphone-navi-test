@@ -68,6 +68,16 @@ def main() -> None:
         assert dims["viaType"] == "via_node"
         assert dims["vehicleApplicability"] == "motorcar"
         assert dims["conditional"] == "no"
+        for tag, expected_vehicle in (
+            ("restriction:hgv", "hgv"), ("restriction:bus", "bus"),
+            ("restriction:bicycle", "bicycle"), ("restriction:foot", "foot"),
+            ("restriction:taxi", "other"), ("restriction", "generic")
+        ):
+            vehicle_dims = rules.turn_restriction_dimensions(
+                {"type":"restriction",tag:"no_left_turn"}, simple_members
+            )
+            assert vehicle_dims["vehicleApplicability"] == expected_vehicle
+        assert rules.turn_restriction_dimensions({"type":"restriction"}, simple_members)["vehicleApplicability"] == "unknown"
         print("PASS: OSM restriction dispositions reconcile every fixture and secondary dimensions are recorded")
 
 
