@@ -13,6 +13,9 @@ on:
   pull_request:
     branches:
       - main
+      - improve/routing-barriers-v162
+      - integrate/v1.6.2-source-20261205
+
 
 permissions:
   contents: read
@@ -200,6 +203,7 @@ jobs:
         run: |
           set -euo pipefail
           node tests/navigation-ux-contracts.test.js
+          node tests/camera-heading-production.test.js "$APP_DIR"
           node tests/navigation-lifecycle-contracts.test.js
 
       - name: Run V1.6.3 routing contract simulations (spec-only)
@@ -208,6 +212,55 @@ jobs:
           set -euo pipefail
           python tests/test_v163_routing_contracts.py
 
+      - name: Checkout V1.6.2 integration source for offline map checks
+        uses: actions/checkout@v4
+        with:
+          ref: integrate/v1.6.2-source-20261205
+          path: integration-source
+          persist-credentials: false
+
+      - name: Verify offline MapLibre and PMTiles runtime contracts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          MAP_APP="$RUNNER_TEMP/chiba-map-runtime"
+          PR2_JSON="$RUNNER_TEMP/chiba-pr2.json"
+          RUNS_JSON="$RUNNER_TEMP/chiba-map-runs.json"
+          ARTIFACT_JSON="$RUNNER_TEMP/chiba-map-artifacts.json"
+          mkdir -p "$MAP_APP"
+          curl --fail --silent --show-error --location \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/pulls/2" \
+            -o "$PR2_JSON"
+          PR2_HEAD_SHA="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["head"]["sha"])' "$PR2_JSON")"
+          curl --fail --silent --show-error --location \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=$PR2_HEAD_SHA&event=push&per_page=100" \
+            -o "$RUNS_JSON"
+          RUN_ID="$(python -c 'import json,sys; d=json.load(open(sys.argv[1])); sha=sys.argv[2]; xs=[x for x in d["workflow_runs"] if x["name"]=="V1.6.2 Chiba offline build and validation" and x["head_sha"]==sha and x["conclusion"]=="success" and any(p.get("number")==2 for p in x.get("pull_requests",[]))]; xs.sort(key=lambda x:x["run_started_at"],reverse=True); print(xs[0]["id"] if xs else "")' "$RUNS_JSON" "$PR2_HEAD_SHA")"
+          if [[ -z "$RUN_ID" ]]; then
+            echo "::warning::Skipping live Chiba PMTiles payload check: no successful build exists yet for current PR #2 HEAD $PR2_HEAD_SHA."
+            exit 0
+          fi
+          curl --fail --silent --show-error --location \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/$RUN_ID/artifacts" \
+            -o "$ARTIFACT_JSON"
+          ARTIFACT_ID="$(python -c 'import json,sys; d=json.load(open(sys.argv[1])); xs=[x for x in d["artifacts"] if x["name"]=="iphone-navi-chiba-offline-package" and not x["expired"]]; assert len(xs)==1, f"expected one offline package artifact, found {len(xs)}"; print(xs[0]["id"])' "$ARTIFACT_JSON")"
+          curl --fail --silent --show-error --location \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/$ARTIFACT_ID/zip" \
+            -o "$RUNNER_TEMP/chiba-offline-package.zip"
+          unzip -tq "$RUNNER_TEMP/chiba-offline-package.zip"
+          unzip -q "$RUNNER_TEMP/chiba-offline-package.zip" -d "$MAP_APP"
+          python tests/test_offline_map_runtime_contracts.py --app-dir "$MAP_APP" --integration-dir "$GITHUB_WORKSPACE/integration-source"
+          node tests/test_pmtiles_local_source.js --app-dir "$MAP_APP"
       - name: Run Python, syntax and static checks
         shell: bash
         run: |
