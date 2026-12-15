@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Retry and resume only the large Geofabrik Kanto PBF transfer.
-# Each retry starts a fresh curl process so --continue-at - recalculates the
-# Range offset from the current partial output file.
+# Pin the "latest" redirect to one dated asset, then start a fresh curl process
+# for each retry so --continue-at - recalculates the Range offset.
 set -euo pipefail
 
 real_curl="${REAL_CURL_PATH:-/usr/bin/curl}"
@@ -12,6 +12,7 @@ fi
 
 is_geofabrik_pbf=0
 is_head_request=0
+source_url=""
 for arg in "$@"; do
   case "$arg" in
     *kanto-latest.osm.pbf|*kanto-*.osm.pbf)
@@ -19,6 +20,9 @@ for arg in "$@"; do
       ;;
     --head|-I)
       is_head_request=1
+      ;;
+    http://*kanto-*.osm.pbf|https://*kanto-*.osm.pbf)
+      source_url="$arg"
       ;;
   esac
 done
@@ -30,8 +34,8 @@ if [[ "$is_geofabrik_pbf" -eq 1 ]]; then
   )
 
   # Strip shorter or built-in retry settings from the source command. Curl's
-  # internal retry reuses its original resume offset; a new process is needed
-  # after a partial response so --continue-at - can recalculate the Range.
+  # internal retry repeats its original Range offset; a fresh process is needed
+  # after a partial response so --continue-at - can recalculate the next byte.
   passthrough=()
   skip_next=0
   for arg in "$@"; do
@@ -51,9 +55,36 @@ if [[ "$is_geofabrik_pbf" -eq 1 ]]; then
     esac
   done
 
-  # Metadata probes are single-shot; they do not write a resumable file.
+  # Metadata probes remain single-shot and do not create a resumable file.
   if [[ "$is_head_request" -eq 1 ]]; then
     exec "$real_curl" "${transfer_options[@]}" "${passthrough[@]}"
+  fi
+
+  # Geofabrik's "...latest" URLs redirect to a dated asset. Resolve that once
+  # per download invocation and use the same target for every retry, avoiding
+  # an accidental append from a different data release if "latest" changes.
+  if [[ "$source_url" == *kanto-latest.osm.pbf ]]; then
+    resolved_url="$("$real_curl" --fail --silent --show-error --location --head \
+      --connect-timeout 30 --max-time 60 --write-out '%{url_effective}' "$source_url")" || {
+      echo "Geofabrik wrapper: could not resolve the Kanto latest URL to a dated asset" >&2
+      exit 22
+    }
+    if [[ "$resolved_url" == "$source_url" || "$resolved_url" != *kanto-*.osm.pbf ]]; then
+      echo "Geofabrik wrapper: latest URL did not resolve to a stable dated PBF URL" >&2
+      exit 22
+    fi
+    replaced=0
+    for i in "${!passthrough[@]}"; do
+      if [[ "${passthrough[$i]}" == "$source_url" ]]; then
+        passthrough[$i]="$resolved_url"
+        replaced=1
+      fi
+    done
+    if [[ "$replaced" -ne 1 ]]; then
+      echo "Geofabrik wrapper: could not replace latest URL in curl arguments" >&2
+      exit 22
+    fi
+    echo "Geofabrik Kanto download pinned to dated asset URL: $resolved_url" >&2
   fi
 
   max_attempts=5
