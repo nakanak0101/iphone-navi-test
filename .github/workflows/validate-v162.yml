@@ -190,6 +190,12 @@ jobs:
           cd "$APP_DIR"
           /usr/bin/time -v -o "$RUNNER_TEMP/chiba-build-time.txt" bash tools/build_chiba.sh
           python tools/create_offline_asset_manifest.py
+          python "$GITHUB_WORKSPACE/tools/finalize_package_integrity.py" \
+            --region-dir "$APP_DIR/data/regions/chiba" \
+            --catalog "$APP_DIR/data/catalog.json" \
+            --source-commit "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
           python tools/validate_release.py
           python "$GITHUB_WORKSPACE/tools/measure_mobile_payload.py" --region-dir "$APP_DIR/data/regions/chiba" --output "$APP_DIR/data/regions/chiba/mobile-payload-report.json"
 
