@@ -13,6 +13,7 @@ def patch_osm_graph(source: str) -> str:
     if marker in source:
         required = (
             "for (const id in raw.nodes)",
+            "if (consumeGraphInput) raw.nodes[id] = null;",
             "if (consumeGraphInput) raw.nodes = null;",
             "for (let sourceIndex = 0; sourceIndex < raw.edges.length; sourceIndex++)",
             "if (consumeGraphInput) raw.edges[sourceIndex] = null;",
@@ -55,6 +56,12 @@ def patch_osm_graph(source: str) -> str:
             "    for (const id in raw.nodes) {\n"
             "      if (!Object.prototype.hasOwnProperty.call(raw.nodes, id)) continue;\n"
             "      const p = raw.nodes[id];"
+        ),
+        (
+            "      adjacency[id] = [];",
+            "      adjacency[id] = [];\n"
+            "      // Release each parsed node object as soon as its graph node has been created.\n"
+            "      if (consumeGraphInput) raw.nodes[id] = null;"
         ),
         (
             "    let edgeIndex = 0;\n"

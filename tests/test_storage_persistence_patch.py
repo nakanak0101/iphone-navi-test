@@ -52,7 +52,8 @@ class StoragePersistencePatchTests(unittest.TestCase):
 
     def test_app_reports_persistent_and_best_effort_storage_states(self):
         patched = patch_app(APP)
-        self.assertIn("NaviStorage.persisted().catch(()=>null)", patched)
+        self.assertIn('typeof NaviStorage.persisted==="function"?await NaviStorage.persisted().catch(()=>null):null', patched)
+        self.assertIn('typeof NaviStorage.persisted==="function"?await NaviStorage.persisted().catch(()=>null):null', patched)
         self.assertIn("永続化済み", patched)
         self.assertIn("永続化未確認", patched)
         self.assertIn("NaviStorage.requestPersistence()", patched)

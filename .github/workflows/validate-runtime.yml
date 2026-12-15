@@ -4,11 +4,16 @@ on:
   push:
     branches:
       - integrate/v1.6.2-source-20261205
+      - docs/firebase-hosting-iphone-only-setup-20261210
     paths:
       - "iphone_navi_v1_6.zip"
+      - ".github/workflows/deploy-chiba.yml"
+      - "firebase.json"
+      - ".firebaserc"
       - "tools/**"
       - "tests/**"
       - "experiments/**"
+      - "docs/**"
       - ".github/workflows/validate-runtime.yml"
   pull_request:
     branches:
@@ -22,6 +27,84 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  offline-pwa-source-review:
+    name: Package offline PWA source for deployment audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Extract app source, apply validated patches, and collect PWA files
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE_ROOT="$RUNNER_TEMP/navi-source-review"
+          APP="$SOURCE_ROOT/iphone_navi_v1_6"
+          OUT="$RUNNER_TEMP/offline-pwa-source-review"
+          test -s iphone_navi_v1_6.zip
+          unzip -tq iphone_navi_v1_6.zip
+          mkdir -p "$SOURCE_ROOT" "$OUT"
+          unzip -q iphone_navi_v1_6.zip -d "$SOURCE_ROOT"
+          test -f "$APP/index.html"
+          test -f "$APP/manifest.webmanifest"
+          test -f "$APP/sw.js"
+          python "$GITHUB_WORKSPACE/tools/apply_routing_barrier_patch.py" --app-dir "$APP"
+          python "$GITHUB_WORKSPACE/tools/apply_routing_barrier_patch.py" --app-dir "$APP"
+          python "$GITHUB_WORKSPACE/tools/apply_v162_runtime_patches.py" --app-dir "$APP"
+          echo "1.6.2" > "$APP/VERSION.txt"
+          bash -n "$APP/tools/vendor_assets.sh"
+          bash "$APP/tools/vendor_assets.sh"
+          python "$APP/tools/create_offline_asset_manifest.py" --root "$APP/assets/protomaps" --output "$APP/assets/protomaps/offline-assets.json"
+          test -s "$APP/vendor/maplibre-gl.js"
+          test -s "$APP/vendor/maplibre-gl.css"
+          test -s "$APP/vendor/pmtiles.js"
+          test -s "$APP/vendor/basemaps.js"
+          python - "$APP" <<'PY'
+          import json, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          manifest = json.loads((root / "assets/protomaps/offline-assets.json").read_text(encoding="utf-8"))
+          if not isinstance(manifest, list) or len(manifest) < 2:
+              raise SystemExit("Offline glyph/sprite manifest is missing or empty")
+          missing = [url for url in manifest if not (root / url.removeprefix("./")).is_file()]
+          if missing:
+              raise SystemExit("Missing offline map assets: " + ", ".join(missing[:10]))
+          print(f"Vendored offline glyph/sprite assets: {len(manifest)} files")
+          PY
+          cp "$APP/index.html" "$APP/manifest.webmanifest" "$APP/sw.js" "$APP/VERSION.txt" "$OUT/"
+          for directory in css js vendor assets data; do
+            if [ -d "$APP/$directory" ]; then cp -a "$APP/$directory" "$OUT/"; fi
+          done
+          cp firebase.json .firebaserc "$OUT/"
+          cp "$APP/tools/create_offline_asset_manifest.py" "$APP/tools/validate_release.py" "$OUT/"
+          cp "$APP/tools/vendor_assets.sh" "$APP/tools/build_chiba.sh" "$OUT/"
+          python "$GITHUB_WORKSPACE/tools/validate_pwa_package.py" --root "$OUT"
+          find "$OUT" -type f -printf '%P\t%s bytes\n' | sort > "$OUT/FILE_INVENTORY.txt"
+          du -sh "$OUT" | tee "$OUT/TOTAL_SIZE.txt"
+
+      - name: Upload PWA source review artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: iphone-navi-pwa-source-review
+          path: ${{ runner.temp }}/offline-pwa-source-review/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 3
+
   runtime-validation:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -112,10 +195,21 @@ jobs:
         run: |
           set -euo pipefail
           python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
+          python tools/apply_lazy_spatial_indexes_patch.py --app-dir "$APP_DIR"
+          python tools/apply_lazy_spatial_indexes_patch.py --app-dir "$APP_DIR"
           python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
+          python tools/apply_osm_graph_compaction_patch.py --app-dir "$APP_DIR"
+          python tools/apply_osm_graph_compaction_patch.py --app-dir "$APP_DIR"
+          python tools/apply_navigation_overlay_memory_patch.py --app-dir "$APP_DIR"
+          python tools/apply_navigation_overlay_memory_patch.py --app-dir "$APP_DIR"
           python tests/test_graph_memory_patch.py
           node tests/graph-memory-consume.test.js "$APP_DIR"
+          node tests/lazy-spatial-indexes.test.js "$APP_DIR"
           node tests/spatial-index-equivalence.test.js
+          python tests/test_osm_graph_compaction_patch.py
+          node tests/osm-graph-compaction.test.js "$APP_DIR/js/osm-graph.js"
+          python tests/test_navigation_overlay_memory_patch.py
+          node tests/navigation-overlay-memory.test.js "$APP_DIR"
           node --expose-gc tests/graph-memory-benchmark.js "$APP_DIR" 100000
 
       - name: Apply download storage preflight
@@ -208,6 +302,32 @@ jobs:
           set -euo pipefail
           python tests/test_v163_routing_contracts.py
 
+      - name: Parse deployment workflow YAML
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet pyyaml
+          python - <<'PY'
+          import pathlib
+          import sys
+          import yaml
+
+          path = pathlib.Path(".github/workflows/deploy-chiba.yml")
+          source = path.read_text(encoding="utf-8")
+          try:
+              yaml.safe_load(source)
+          except yaml.YAMLError as error:
+              mark = getattr(error, "problem_mark", None)
+              if mark is not None:
+                  lines = source.splitlines()
+                  line = mark.line + 1
+                  print(f"YAML syntax error at line {line}, column {mark.column + 1}: {error}", file=sys.stderr)
+                  for number in range(max(1, line - 3), min(len(lines), line + 2) + 1):
+                      print(f"{number:04d}: {lines[number - 1]}", file=sys.stderr)
+              raise
+          print("deploy-chiba.yml YAML syntax: PASS")
+          PY
+
       - name: Run Python, syntax and static checks
         shell: bash
         run: |
@@ -215,4 +335,14 @@ jobs:
           python -m unittest discover -s "$APP_DIR/tests" -p 'routing_rules_test.py' -v
           python -m py_compile "$APP_DIR"/tools/*.py "$APP_DIR"/tests/*.py tools/*.py tests/*.py
           python tests/test_mobile_payload_report.py
-          bash -n "$APP_DIR"/tools/build_chiba.sh "$APP_DIR"/tools/vendor_assets.sh
+          python tests/test_pwa_ready_status_patch.py
+          python tests/test_lazy_spatial_indexes_patch.py
+          python tests/test_runtime_patch_orchestrator.py
+          python tests/test_navigation_overlay_memory_patch.py
+          node tests/navigation-overlay-memory.test.js "$APP_DIR"
+          python tests/test_vendor_assets_pin_patch.py
+          python tests/test_osm_graph_compaction_patch.py
+          node tests/osm-graph-compaction.test.js "$APP_DIR/js/osm-graph.js"
+          python tools/validate_pwa_package.py --help >/dev/null
+          bash -n "$APP_DIR"/tools/build_chiba.sh "$APP_DIR"/tools/vendor_assets.sh tools/setup_firebase_wif.sh
+          python tests/test_firebase_preview_guardrails.py

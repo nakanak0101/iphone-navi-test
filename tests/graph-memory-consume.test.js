@@ -47,9 +47,23 @@ assert.equal(graphDefault.turnRestrictions.length, 1);
 
 // App startup opts in: raw source node values and edge objects are released as conversion proceeds.
 const consumed = fixture();
+const releasedNodeIds = [];
+const sourceNodes = consumed.nodes;
+consumed.nodes = new Proxy(sourceNodes, {
+  set(target, key, value) {
+    if (value === null && Object.prototype.hasOwnProperty.call(target, key)) {
+      releasedNodeIds.push(String(key));
+    }
+    return Reflect.set(target, key, value);
+  }
+});
 const graphConsumed = O.toGraph(consumed, { consume: true });
+assert.deepEqual(releasedNodeIds.sort(), ["A", "B", "C"],
+  "each parsed node object must be released during its own conversion, not only after the full node loop");
 assert.equal(consumed.nodes, null, "consumed raw node dictionary is released");
 assert.equal(consumed.edges, null, "consumed raw edge array is released");
+assert.equal(graphConsumed.spatial, null, "node spatial index is deferred until nearest() is used");
+assert.equal(graphConsumed.segments, null, "GPS segment index is deferred until nearestSegments() is used");
 assert(graphConsumed.nodes.A && graphConsumed.nodes.C, "converted node dictionary remains available");
 assert.equal(graphConsumed.adjacency.A[0].to, "B");
 assert.equal(graphConsumed.metadata.restrictionRelationsFound, 1);
@@ -57,6 +71,12 @@ assert.equal(graphConsumed.turnRestrictions.length, 1);
 const shortHits = O.nearestSegments(graphConsumed, 139.001, 35.0001, 50, null, 4);
 assert(shortHits.some(hit => hit.edge.way_id === "w1" || hit.edge.way_id === "w2"),
   "short road segments remain available to GPS map matching after consuming conversion");
+assert(graphConsumed.segments && Object.keys(graphConsumed.segments).length > 0,
+  "nearestSegments builds the GPS segment index on demand");
+assert.equal(graphConsumed.spatial, null, "GPS matching does not build the separate node spatial index");
+assert.equal(O.nearest(graphConsumed, 139.001, 35.0001, 0.2)?.id, "B");
+assert(graphConsumed.spatial && Object.keys(graphConsumed.spatial).length > 0,
+  "nearest() builds the node spatial index on demand");
 const blockedRoute = R.findPath(graphConsumed, "A", "C", "shortest");
 assert.equal(blockedRoute, null, "compiled no-turn restriction remains active after consuming conversion");
 
@@ -80,14 +100,15 @@ const longRaw = {
   metadata: {}
 };
 const longGraph = O.toGraph(longRaw, { consume: true });
+assert.equal(longGraph.segments, null, "long-segment index is also lazy");
+const longHits = O.nearestSegments(longGraph, 139.25, 35.0001, 50, null, 4);
+assert(longHits.some(hit => hit.edge.way_id === "long-way"),
+  "long sampled segment remains discoverable by GPS map matching");
 for (const list of Object.values(longGraph.segments)) {
   assert.equal(new Set(list).size, list.length,
     "long-road cell sampling deduplicates repeated spatial-cell references");
 }
 assert(longGraph.segments && Object.keys(longGraph.segments).length > 64,
   "long segment remains indexed across sampled cells");
-const longHits = O.nearestSegments(longGraph, 139.25, 35.0001, 50, null, 4);
-assert(longHits.some(hit => hit.edge.way_id === "long-way"),
-  "long sampled segment remains discoverable by GPS map matching");
 console.log("PASS: input consumption preserves routing; short segments avoid Set; long segments remain deduplicated");
 
