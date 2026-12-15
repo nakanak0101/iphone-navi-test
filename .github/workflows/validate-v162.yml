@@ -241,6 +241,12 @@ jobs:
           echo "=== Geofabrik source preflight ==="
           getent ahosts download.geofabrik.de || true
           curl --head --fail --location --connect-timeout 10 --max-time 30 "https://download.geofabrik.de/asia/japan/kanto-latest.osm.pbf" || true
+          CURL_RETRY_BIN="$RUNNER_TEMP/geofabrik-curl-bin"
+          mkdir -p "$CURL_RETRY_BIN"
+          chmod +x "$GITHUB_WORKSPACE/tools/ci/curl-retry-wrapper.sh"
+          ln -s "$GITHUB_WORKSPACE/tools/ci/curl-retry-wrapper.sh" "$CURL_RETRY_BIN/curl"
+          bash "$GITHUB_WORKSPACE/tests/test_geofabrik_curl_retry_wrapper.sh"
+          export PATH="$CURL_RETRY_BIN:$PATH"
           /usr/bin/time -v -o "$RUNNER_TEMP/chiba-build-time.txt" bash tools/build_chiba.sh
           python tools/create_offline_asset_manifest.py
           python "$GITHUB_WORKSPACE/tools/finalize_package_integrity.py" \
