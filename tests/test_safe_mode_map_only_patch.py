@@ -41,7 +41,7 @@ def main() -> None:
     assert html.index('id="graphBootSafeNotice"') < html.index('id="settingsDialog"'), "retry notice must be visible outside the closed settings dialog"
 
     # A previously patched app with the old malformed label is upgraded in place.
-    legacy = app.replace(f'$("mapLegend").textContent = "{MAP_ONLY_LABEL}";', BROKEN_LABEL.strip(), 1)
+    legacy = app.replace(f'    $("mapLegend").textContent = "{MAP_ONLY_LABEL}";', BROKEN_LABEL, 1)
     repaired = patch_app(legacy)
     assert f'$("mapLegend").textContent = "{MAP_ONLY_LABEL}";' in repaired
     assert "‼ number" not in repaired
