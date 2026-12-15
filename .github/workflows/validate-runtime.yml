@@ -203,6 +203,7 @@ jobs:
         run: |
           set -euo pipefail
           node tests/navigation-ux-contracts.test.js
+          node tests/camera-heading-production.test.js "$APP_DIR"
           node tests/navigation-lifecycle-contracts.test.js
 
       - name: Run V1.6.3 routing contract simulations (spec-only)
