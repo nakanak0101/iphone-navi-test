@@ -24,8 +24,8 @@ iPhone Safari/PWAで使えるオフラインナビ。地図データはiPhone内
 | [#7](https://github.com/nakanak0101/iphone-navi-test/pull/7) | Firebase Hosting / Preview準備 | Open / Draft / 未マージ | `5c8f669ced37e56ce2cae6d06a50098f0cba16e1` |
 | [#8](https://github.com/nakanak0101/iphone-navi-test/pull/8) | 実機ゲート・公開ガードレール | Open / Draft / 未マージ | `98a735c4dcd61a8e90c5cc240573d9332a0bd420` |
 | [#9](https://github.com/nakanak0101/iphone-navi-test/pull/9) | 実機診断ドキュメント | Open / Draft / 未マージ | `a2f1dee574a7062eeb73f824f937a884e0076bf0` |
-| [#10](https://github.com/nakanak0101/iphone-navi-test/pull/10) | 2026-12-15引き継ぎ資料 | Open / Draft / 未マージ | `5d0deefd7fa48895c77a74cd5c3e2ad7ea1d30c9` |
-| [#11](https://github.com/nakanak0101/iphone-navi-test/pull/11) | 非侵襲パッチ・整合性ガード | Open / Draft / 未マージ | `c15f7989a13375f75b3f59c8b6e4c738b0c28c36` |
+| [#10](https://github.com/nakanak0101/iphone-navi-test/pull/10) | 2026-12-15引き継ぎ資料 | Open / Draft / 未マージ | `6cbe04978f619fc6266a77a222d40f651e53ad47` |
+| [#11](https://github.com/nakanak0101/iphone-navi-test/pull/11) | 非侵襲パッチ・整合性ガード | Open / Draft / 未マージ | `23d70ea220a5bd5d76b83434497bd9b5cb9b22e2` |
 
 ## 4. CI
 PR #6 Run #317: [49463489456](https://github.com/nakanak0101/iphone-navi-test/actions/runs/49463489456) — **success**。Job ID `152266127793`。全27工程完了。JS回帰、日本語検索、Service Worker地域分離、メモリ/空間index patch、storage preflight/persistence、CSR builder/loader/typed arrays、Dijkstra差分、track storage/GPX契約シミュレーション、camera/GPS契約、MapLibre/PMTilesランタイム契約、Python/構文/static checksを実行。
@@ -136,6 +136,6 @@ The following items are deliberately recorded as **not yet complete**; a test fi
 - `tools/measure_mobile_payload.py` and `tools/finalize_package_integrity.py` generate streamed PMTiles SHA-256 and 4 MiB chunk hashes in build metadata. The iPhone download/runtime path has not yet been wired to consume these hashes and incrementally verify chunks; client-side verification remains open.
 - The package preparation step in `.github/workflows/validate-v162.yml` had appended the Python string `"\\n"` to `build-info.json`, which writes literal backslash+n and can make strict JSON parsing fail. Fixed in commit `23d70ea220a5bd5d76b83434497bd9b5cb9b22e2`: it now writes a real newline and immediately reloads the file with `json.loads`, asserting a round-trip match. The fix still requires CI verification.
 - PR #11 Run [49480501506](https://github.com/nakanak0101/iphone-navi-test/actions/runs/49480501506) passed the Graph patch, storage, routing simulation, CSR loader, and static-check steps, then failed during Geofabrik Kanto PBF download because the runner could not connect to `download.geofabrik.de:443` after all retries. No Chiba routing data, offline package, or CSR artifact was produced; only diagnostics artifact ID `16851467534` was uploaded.
-- Latest Run [49481641246](https://github.com/nakanak0101/iphone-navi-test/actions/runs/49481641246), for commit `23d70ea220a5bd5d76b83434497bd9b5cb9b22e2`, was at dependency installation at the last status check.
+- Latest Run [49481641246](https://github.com/nakanak0101/iphone-navi-test/actions/runs/49481641246), for commit `23d70ea220a5bd5d76b83434497bd9b5cb9b22e2`, has advanced to the full Chiba basemap/routing/POI/address build and remains in progress as of the latest status check.
 
 These caveats do not invalidate the already-completed source-level and synthetic tests. They define the remaining proof needed before calling the corresponding production behaviors complete.
