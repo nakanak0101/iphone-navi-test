@@ -44,7 +44,8 @@ def patch_data_manager(source: str) -> str:
     if marker in source:
         required = (
             "blob.slice(start, end).arrayBuffer()",
-            "file.sha256ChunkBytes",\n            "chunkBytes > 4 * 1024 * 1024",
+            "file.sha256ChunkBytes",
+            "chunkBytes > 4 * 1024 * 1024",
             "file.sha256Chunks",
             "window.__NAVI_PM_CHUNK_VERIFY__ = verifyPMTilesChunks",
             "const isPMTiles = file.name?.toLowerCase().endsWith(\".pmtiles\") === true;",
