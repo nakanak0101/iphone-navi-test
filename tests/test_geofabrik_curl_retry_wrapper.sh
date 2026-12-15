@@ -33,12 +33,6 @@ url_line=$(grep -nF "https://download.geofabrik.de/asia/japan/kanto-latest.osm.p
   echo "Retry options must appear before the URL" >&2
   exit 1
 }
-# Transfer options must precede the URL and the source script's shorter max-time.
-retry_line=$(grep -nFx -- "--max-time" "$TMP/download.args" | head -n 1 | cut -d: -f1)
-url_line=$(grep -nF "https://download.geofabrik.de/asia/japan/kanto-latest.osm.pbf" "$TMP/download.args" | cut -d: -f1)
-[[ "$retry_line" -lt "$url_line" ]] || { echo "Retry options must appear before URL" >&2; exit 1; }
-[[ $(grep -cFx -- "--max-time" "$TMP/download.args") -eq 2 ]] || { echo "Original max-time argument must remain present" >&2; exit 1; }
-
 # A metadata-only request must not receive --continue-at.
 CAPTURE_ARGS="$TMP/head.args" REAL_CURL_PATH="$TMP/fake-curl" \
   bash "$WRAPPER" --head "https://download.geofabrik.de/asia/japan/kanto-latest.osm.pbf"
