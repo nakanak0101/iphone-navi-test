@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch the offline downloader to verify PMTiles in bounded 4 MiB chunks."""
+"""Patch the offline downloader to verify PMTiles in bounded chunks."""
 
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def patch_data_manager(source: str) -> str:
         required = (
             "blob.slice(start, end).arrayBuffer()",
             "file.sha256ChunkBytes",
-            "chunkBytes > 4 * 1024 * 1024",
+            "chunkBytes < 65536",\n            "chunkBytes > 16777216",
             "file.sha256Chunks",
             "window.__NAVI_PM_CHUNK_VERIFY__ = verifyPMTilesChunks",
             "const isPMTiles = file.name?.toLowerCase().endsWith(\".pmtiles\") === true;",
