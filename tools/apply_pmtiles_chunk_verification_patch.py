@@ -11,7 +11,7 @@ import sys
 HELPER = """  async function verifyPMTilesChunks(blob, file, signal, onProgress = () => {}) {
     const chunkBytes = file.sha256ChunkBytes;
     const hashes = file.sha256Chunks;
-    if (!Number.isSafeInteger(chunkBytes) || chunkBytes <= 0 || !Array.isArray(hashes))
+    if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 65536 || chunkBytes > 16777216 || !Array.isArray(hashes))
       throw new Error(file.name + " の分割SHA-256情報が不正です");
     if (blob.size !== file.bytes) throw new Error(file.name + " のサイズ検証に失敗");
     const expectedCount = Math.ceil(file.bytes / chunkBytes);
@@ -64,7 +64,7 @@ def patch_data_manager(source: str) -> str:
         throw new Error("分割SHA-256情報が不完全です");
       if (hasChunkBytes) {
         if (!f.name.toLowerCase().endsWith(".pmtiles") ||
-            !Number.isSafeInteger(f.sha256ChunkBytes) || f.sha256ChunkBytes <= 0 ||
+            !Number.isSafeInteger(f.sha256ChunkBytes) || f.sha256ChunkBytes < 65536 || f.sha256ChunkBytes > 16777216 ||
             !Array.isArray(f.sha256Chunks) ||
             f.sha256Chunks.length !== Math.ceil(f.bytes / f.sha256ChunkBytes) ||
             f.sha256Chunks.some(hash => typeof hash !== "string" || !/^[a-f0-9]{64}$/i.test(hash)))
