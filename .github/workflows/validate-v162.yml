@@ -254,14 +254,16 @@ jobs:
           bash "$GITHUB_WORKSPACE/tests/test_geofabrik_curl_retry_wrapper.sh"
           bash "$GITHUB_WORKSPACE/tests/test_geofabrik_resume_local_http.sh"
           export PATH="$CURL_RETRY_BIN:$PATH"
-          if [ "$preflight_status" -eq 6 ] || [ "$preflight_status" -eq 7 ] || [ "$preflight_status" -eq 28 ]; then
+          if [ "$preflight_status" -ne 0 ]; then
             echo "use_fixture=true" >> "$GITHUB_OUTPUT"
-            echo "::warning::Geofabrik preflight could not resolve/connect/finish; skipping the long PBF transfer and using the clearly labelled verified runtime fixture."
+            echo "::warning::Geofabrik preflight failed (curl exit $preflight_status); skipping the PBF transfer and using the clearly labelled verified runtime fixture. This is not a fresh OSM build."
           else
             build_status=0
             /usr/bin/time -v -o "$RUNNER_TEMP/chiba-build-time.txt" bash tools/build_chiba.sh 2>&1 | tee "$RUNNER_TEMP/chiba-build.log" || build_status=$?
             if [ "$build_status" -ne 0 ]; then
-              if grep -Eq 'curl: \((6|7|28)\).*download\.geofabrik\.de' "$RUNNER_TEMP/chiba-build.log"; then
+              if grep -Eq 'curl: \((6|7|18|22|28|35|52|55|56)\).*download\.geofabrik\.de' "$RUNNER_TEMP/chiba-build.log" ||
+                grep -Eq 'Geofabrik wrapper: (could not resolve the Kanto latest URL|latest URL did not resolve to a stable dated PBF URL|could not replace latest URL in curl arguments)' "$RUNNER_TEMP/chiba-build.log" ||
+                grep -Eq 'Geofabrik download failed after [0-9]+ attempts \(curl exit (6|7|18|22|28|35|52|55|56)\)' "$RUNNER_TEMP/chiba-build.log"; then
                 echo "use_fixture=true" >> "$GITHUB_OUTPUT"
                 echo "::warning::Geofabrik became unreachable during the transfer; reusing the last verified Chiba dataset only for runtime/PMTiles validation. This is not a fresh OSM build."
               else

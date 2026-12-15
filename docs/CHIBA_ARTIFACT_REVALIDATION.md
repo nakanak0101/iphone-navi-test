@@ -24,7 +24,7 @@ Status: checklist. A package is not accepted merely because the workflow artifac
 - Safe Mode marker clears only after graph activation succeeds.
 - On previous interrupted-load marker, app boot does not automatically start another graph load.
 - A manual retry must first verify that the regional package is installed.
-- PMTiles verification uses bounded chunk ArrayBuffers and rejects bad/missing chunk metadata; note that the current implementation still retains the received Blob before chunk verification.
+- PMTiles installation reads `Response.body` incrementally, verifies each catalog-defined chunk, and stages verified chunks in IndexedDB before publishing the installed-region manifest. Range reads use the custom PMTiles source; legacy Blob-backed installs remain readable.
 - OSM accounting primary categories sum exactly to the source PBF-wide relation count. Scope labels are explicit; unsupported counters are not claimed to be Chiba-only.
 
 ## Expected evidence bundle
@@ -39,6 +39,8 @@ Status: checklist. A package is not accepted merely because the workflow artifac
 - Static asset permissions and package inventory.
 - Device test record from docs/IPHONE_SAFARI_FIELD_TEST_2026-12-15.md.
 
-## Current build-blocker note
+## External source availability and fallback
 
-The integrated run `49499225437` completed with failure because the runner could not connect to `download.geofabrik.de:443`. The OSM/PMTiles setup and all pre-build tests succeeded; no Chiba data files or build report were generated. This was an external source connectivity failure, not a memory or disk exhaustion event.
+The build workflow probes Geofabrik before starting the large Kanto PBF transfer. Any non-zero preflight result now skips that transfer and uses the last verified Chiba package only for runtime/PMTiles validation. A transfer-time failure is eligible for the same fallback only when the log identifies a Geofabrik URL-resolution or network/HTTP transfer failure; unrelated build, parser, validation, or disk errors remain hard failures.
+
+When this fallback is used, the package is **not** a fresh OSM build. The build report must record `dataSnapshot.mode = "reused-verified-build-artifact"`, the source workflow run, `sourcePbfDate = "2026-12-14"`, and `freshSourceBuild = false`. For the currently pinned fixture, the source is workflow run `49574384831`. Such a package is useful to validate the current runtime and PMTiles integration, but must never be described as containing newly fetched OSM data.

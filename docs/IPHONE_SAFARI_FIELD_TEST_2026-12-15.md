@@ -41,7 +41,7 @@ Status: preparation checklist only. No physical iPhone test is claimed by CI.
 
 ## Current limitations to keep visible
 
-- The PMTiles client verifier currently receives a Blob first and then calls `blob.slice(...).arrayBuffer()` per 4MiB chunk. It limits per-chunk digest buffers but does not yet eliminate whole-response Blob retention or implement direct streaming-to-IndexedDB staging/resume.
+- PMTiles installation now prefers an incremental `Response.body` reader, verifies catalog-defined chunks, and writes verified chunks into IndexedDB staging records. The installed-region manifest is published only after the expected bytes and hashes pass, and the PMTiles client reads through a custom range source. The legacy Blob-backed path remains for older installs. CI storage simulations do not prove Safari's actual IndexedDB transaction, quota, eviction, or process-termination behavior; automatic interrupted-transfer HTTP resume is not included.
 - CI synthetic and Node tests do not prove iPhone Safari behavior, storage quotas, tab eviction, device memory pressure, or real GPS accuracy.
 - Build-time performance and Node.js spatial-index microbenchmarks are not Safari device performance measurements.
 - The OSM unsupported-semantics counters currently have source-PBF-wide scope; do not present them as Chiba-only counts.
