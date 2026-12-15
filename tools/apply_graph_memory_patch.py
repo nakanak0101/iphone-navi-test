@@ -145,6 +145,29 @@ def patch_osm_graph(source: str) -> str:
     return patched
 
 
+
+
+def patch_navigation(source: str) -> str:
+    old_nodes = "    const nodes = { ...graph.nodes }, adjacency = { ...graph.adjacency };"
+    new_nodes = (
+        "    // Keep the regional graph shared; only virtual endpoints are own properties.\n"
+        "    const nodes = Object.create(graph.nodes);\n"
+        "    const adjacency = Object.create(graph.adjacency);"
+    )
+    old_overlay = "    const overlay = { ...graph, nodes, adjacency };"
+    new_overlay = (
+        "    const overlay = Object.create(graph);\n"
+        "    overlay.nodes = nodes;\n"
+        "    overlay.adjacency = adjacency;"
+    )
+    if new_nodes in source and new_overlay in source:
+        return source
+    if source.count(old_nodes) != 1 or source.count(old_overlay) != 1:
+        raise ValueError("Expected unique navigation overlay anchors")
+    return source.replace(old_nodes, new_nodes, 1).replace(old_overlay, new_overlay, 1)
+
+
+
 def patch_app(source: str) -> str:
     marker = "NaviOSMGraph.toGraph(raw,{consume:true})"
     if marker in source:
@@ -191,18 +214,28 @@ def patch_app(source: str) -> str:
 def patch_app_dir(app_dir: Path) -> bool:
     graph_path = app_dir / "js" / "osm-graph.js"
     app_path = app_dir / "js" / "app.js"
-    if not graph_path.is_file() or not app_path.is_file():
-        raise FileNotFoundError("Expected js/osm-graph.js and js/app.js in the application tree")
-    graph_old = graph_path.read_text(encoding="utf-8")
-    app_old = app_path.read_text(encoding="utf-8")
-    graph_new = patch_osm_graph(graph_old)
-    app_new = patch_app(app_old)
-    changed = graph_new != graph_old or app_new != app_old
-    if graph_new != graph_old:
-        graph_path.write_text(graph_new, encoding="utf-8", newline="\n")
-    if app_new != app_old:
-        app_path.write_text(app_new, encoding="utf-8", newline="\n")
+    navigation_path = app_dir / "js" / "navigation.js"
+    required = (graph_path, app_path, navigation_path)
+    missing = [str(path) for path in required if not path.is_file()]
+    if missing:
+        raise FileNotFoundError("Missing expected runtime files: " + ", ".join(missing))
+
+    changed = False
+    for path, patch in (
+        (graph_path, patch_osm_graph),
+        (app_path, patch_app),
+        (navigation_path, patch_navigation),
+    ):
+        original = path.read_text(encoding="utf-8")
+        try:
+            updated = patch(original)
+        except Exception as exc:
+            raise RuntimeError(f"Failed to patch {path.name}: {type(exc).__name__}: {exc}") from exc
+        if updated != original:
+            path.write_text(updated, encoding="utf-8")
+            changed = True
     return changed
+
 
 
 def main() -> int:

@@ -13,6 +13,7 @@ on:
   pull_request:
     branches:
       - main
+      - integrate/v1.6.2-source-20261205
 
 permissions:
   contents: read
@@ -140,6 +141,7 @@ jobs:
           python tests/test_graph_memory_patch.py
           node tests/graph-memory-consume.test.js "$APP_DIR"
           node tests/spatial-index-equivalence.test.js
+          node tests/spatial-index-readiness.test.js "$APP_DIR/js/osm-graph.js"
           node --expose-gc tests/graph-memory-benchmark.js "$APP_DIR" 100000
 
       - name: Apply download storage preflight and regression tests
@@ -179,7 +181,9 @@ jobs:
           set -euo pipefail
           python -m unittest discover -s "$APP_DIR/tests" -p 'routing_rules_test.py' -v
           python -m py_compile "$APP_DIR"/tools/*.py "$APP_DIR"/tests/*.py
+          python -m py_compile "$GITHUB_WORKSPACE"/tools/*.py "$GITHUB_WORKSPACE"/tests/*.py
           python tests/test_mobile_payload_report.py
+          python tests/test_package_integrity.py
           bash -n "$APP_DIR"/tools/build_chiba.sh "$APP_DIR"/tools/vendor_assets.sh
 
       - name: Build Chiba basemap, routing graph, POI and address indexes
@@ -189,6 +193,12 @@ jobs:
           cd "$APP_DIR"
           /usr/bin/time -v -o "$RUNNER_TEMP/chiba-build-time.txt" bash tools/build_chiba.sh
           python tools/create_offline_asset_manifest.py
+          python "$GITHUB_WORKSPACE/tools/finalize_package_integrity.py" \
+            --region-dir "$APP_DIR/data/regions/chiba" \
+            --catalog "$APP_DIR/data/catalog.json" \
+            --source-commit "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
           python tools/validate_release.py
           python "$GITHUB_WORKSPACE/tools/measure_mobile_payload.py" --region-dir "$APP_DIR/data/regions/chiba" --output "$APP_DIR/data/regions/chiba/mobile-payload-report.json"
 
@@ -234,6 +244,38 @@ jobs:
           cp -a "$APP_DIR/index.html" "$APP_DIR/manifest.webmanifest" "$APP_DIR/sw.js" "$PACKAGE/"
           cp -a "$APP_DIR/css" "$APP_DIR/js" "$APP_DIR/vendor" "$APP_DIR/assets" "$APP_DIR/data" "$PACKAGE/"
           touch "$PACKAGE/.nojekyll"
+          # Atomic patchers may inherit restrictive mkstemp modes; normalize all
+          # static web files before the artifact is uploaded.
+          find "$PACKAGE" -type d -exec chmod 0755 {} +
+          find "$PACKAGE" -type f -exec chmod 0644 {} +
+          if find "$PACKAGE" -type f -perm 0600 -print -quit | grep -q .; then
+            echo "Unreadable 0600 file remains in package" >&2
+            exit 1
+          fi
+          python - "$PACKAGE" <<'PY'
+          import hashlib, json, os, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          js = {}
+          for path in sorted((root / "js").glob("*.js")):
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              js[path.name] = {"bytes": path.stat().st_size, "sha256": digest}
+          metadata = {
+              "schemaVersion": 1,
+              "sourceCommit": os.environ["GITHUB_SHA"],
+              "workflowRunId": os.environ["GITHUB_RUN_ID"],
+              "runAttempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "createdAtUtc": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+              "runtimeJs": js
+          }
+          target = root / "data" / "build-info.json"
+          target.parent.mkdir(parents=True, exist_ok=True)
+          rendered = json.dumps(metadata, ensure_ascii=False, indent=2)
+          target.write_text(rendered + "\n", encoding="utf-8")
+          parsed = json.loads(target.read_text(encoding="utf-8"))
+          if parsed != metadata:
+              raise SystemExit("build-info JSON round-trip mismatch")
+          print(json.dumps({"buildInfo": str(target), "runtimeJsFiles": len(js)}, ensure_ascii=False))
+          PY
           echo "Offline package size: $(du -sb "$PACKAGE" | awk '{print $1}') bytes"
           echo "This artifact is for validation/download only; no Pages deployment is configured."
 

@@ -5,7 +5,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from apply_graph_memory_patch import patch_app, patch_osm_graph
+from apply_graph_memory_patch import patch_app, patch_navigation, patch_osm_graph
 
 
 GRAPH_FIXTURE = '''  function toGraph(raw) {
@@ -63,6 +63,16 @@ APP_FIXTURE = '''async function loadOfflineRegion(region){
 '''
 
 
+NAVIGATION_FIXTURE = """  function routeFromSnaps(graph, starts, goals) {
+    const nodes = { ...graph.nodes }, adjacency = { ...graph.adjacency };
+    nodes.__nav_start__ = { id: "__nav_start__" };
+    adjacency.__nav_start__ = [];
+    const overlay = { ...graph, nodes, adjacency };
+    return overlay;
+  }
+"""
+
+
 class GraphMemoryPatchTests(unittest.TestCase):
     def test_graph_conversion_patch_is_idempotent_and_streams_node_iteration(self):
         patched = patch_osm_graph(GRAPH_FIXTURE)
@@ -83,6 +93,61 @@ class GraphMemoryPatchTests(unittest.TestCase):
         self.assertIn("for (let y = y0; y <= y1; y++)", patched)
         self.assertIn("addCell(x + dx, y + dy);", patched)
         self.assertEqual(patch_osm_graph(patched), patched)
+
+    def test_navigation_uses_inherited_graph_without_full_dictionary_copies(self):
+        patched = patch_navigation(NAVIGATION_FIXTURE)
+        self.assertIn("Object.create(graph.nodes)", patched)
+        self.assertIn("Object.create(graph.adjacency)", patched)
+        self.assertIn("const overlay = Object.create(graph);", patched)
+        self.assertIn("// Keep the regional graph shared; only virtual endpoints are own properties.\n    const nodes", patched)
+        self.assertNotIn("properties.\\n    const nodes", patched)
+        self.assertIn("overlay.nodes = nodes;\n    overlay.adjacency = adjacency;", patched)
+        self.assertNotIn("{ ...graph.nodes }", patched)
+        self.assertNotIn("{ ...graph.adjacency }", patched)
+        self.assertEqual(patch_navigation(patched), patched)
+
+    def test_navigation_prototype_overlay_preserves_shared_graph_and_isolates_virtual_nodes(self):
+        baseline = {
+            "nodes": {"road-A": {"id": "road-A"}, "road-B": {"id": "road-B"}},
+            "adjacency": {"road-A": [{"to": "road-B"}], "road-B": []},
+            "metadata": {"region": "chiba"},
+        }
+        overlay_nodes = {}
+        overlay_adjacency = {}
+        # Mirrors the patched JavaScript Object.create overlay semantics.
+        class PrototypeOverlay(dict):
+            def __init__(self, prototype):
+                super().__init__()
+                self.prototype = prototype
+            def __getitem__(self, key):
+                if dict.__contains__(self, key):
+                    return dict.__getitem__(self, key)
+                return self.prototype[key]
+            def get(self, key, default=None):
+                if dict.__contains__(self, key):
+                    return dict.__getitem__(self, key)
+                if key in self.prototype:
+                    return self.prototype[key]
+                return default
+            def __contains__(self, key):
+                return dict.__contains__(self, key) or key in self.prototype
+
+        nodes = PrototypeOverlay(baseline["nodes"])
+        adjacency = PrototypeOverlay(baseline["adjacency"])
+        nodes["__nav_start__"] = {"id": "__nav_start__"}
+        adjacency["__nav_start__"] = [{"to": "road-A"}]
+        overlay = PrototypeOverlay(baseline)
+        overlay["nodes"] = nodes
+        overlay["adjacency"] = adjacency
+
+        self.assertIs(overlay.get("metadata"), baseline["metadata"])
+        self.assertIs(nodes.get("road-A"), baseline["nodes"]["road-A"])
+        self.assertEqual(adjacency.get("road-A")[0]["to"], "road-B")
+        self.assertTrue("__nav_start__" in nodes)
+        self.assertFalse("__nav_start__" in baseline["nodes"])
+        self.assertFalse("__nav_start__" in baseline["adjacency"])
+        self.assertEqual(set(baseline["nodes"]), {"road-A", "road-B"})
+        self.assertEqual(set(baseline["adjacency"]), {"road-A", "road-B"})
 
     def test_app_uses_consume_mode_and_reads_graph_metadata_afterward(self):
         patched = patch_app(APP_FIXTURE)
