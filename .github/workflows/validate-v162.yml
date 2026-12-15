@@ -180,7 +180,9 @@ jobs:
           set -euo pipefail
           python -m unittest discover -s "$APP_DIR/tests" -p 'routing_rules_test.py' -v
           python -m py_compile "$APP_DIR"/tools/*.py "$APP_DIR"/tests/*.py
+          python -m py_compile "$GITHUB_WORKSPACE"/tools/*.py "$GITHUB_WORKSPACE"/tests/*.py
           python tests/test_mobile_payload_report.py
+          python tests/test_package_integrity.py
           bash -n "$APP_DIR"/tools/build_chiba.sh "$APP_DIR"/tools/vendor_assets.sh
 
       - name: Build Chiba basemap, routing graph, POI and address indexes
