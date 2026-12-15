@@ -199,8 +199,7 @@ jobs:
           python tools/apply_pmtiles_chunk_verification_patch.py --app-dir "$APP_DIR"
           python tests/test_pmtiles_chunk_verification_patch.py
           node tests/pmtiles-chunk-verification.test.js "$APP_DIR/js/data-manager.js"
-
-      - name: Apply PMTiles streaming source and validate against actual Chiba archive
+      - name: Apply PMTiles streaming patch and run synthetic regression tests
         shell: bash
         run: |
           set -euo pipefail
@@ -209,11 +208,8 @@ jobs:
           node --check "$APP_DIR/js/data-manager.js"
           node --check "$APP_DIR/js/maplibre-adapter.js"
           node --check "$APP_DIR/js/app.js"
-          PMTILES="$APP_DIR/data/regions/chiba/chiba.pmtiles"
-          test -s "$PMTILES"
-          test -s "$APP_DIR/vendor/pmtiles.js"
-          node "$GITHUB_WORKSPACE/tests/pmtiles-streaming.test.js" \
-            "$APP_DIR/js/data-manager.js" "$PMTILES" "$APP_DIR/vendor/pmtiles.js"
+          node "$GITHUB_WORKSPACE/tests/pmtiles-streaming.test.js" "$APP_DIR/js/data-manager.js"
+
 
       - name: Apply OSM turn restriction accounting and regressions
         shell: bash
@@ -277,6 +273,18 @@ jobs:
           python tools/validate_release.py
           python "$GITHUB_WORKSPACE/tools/measure_mobile_payload.py" --region-dir "$APP_DIR/data/regions/chiba" --output "$APP_DIR/data/regions/chiba/mobile-payload-report.json"
 
+      - name: Validate PMTiles streaming source against actual Chiba archive and catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          PMTILES="$APP_DIR/data/regions/chiba/chiba.pmtiles"
+          CATALOG="$APP_DIR/data/catalog.json"
+          VENDOR="$APP_DIR/vendor/pmtiles.js"
+          test -s "$PMTILES"
+          test -s "$CATALOG"
+          test -s "$VENDOR"
+          node "$GITHUB_WORKSPACE/tests/pmtiles-streaming.test.js" \
+            "$APP_DIR/js/data-manager.js" "$PMTILES" "$VENDOR" "$CATALOG"
       - name: Build standalone Chiba CSR experiment (kept outside the PWA package)
         id: build_csr_experiment
         continue-on-error: true
