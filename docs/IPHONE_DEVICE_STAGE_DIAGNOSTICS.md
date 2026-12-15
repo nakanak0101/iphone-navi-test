@@ -40,3 +40,28 @@ Do not record GPS coordinates, headings, addresses, destination names, search qu
 performance.memory, when available, is JavaScript-heap telemetry only. It is not WebKit process peak memory and does not represent all ArrayBuffer, Blob, GPU, renderer, or native allocations. navigator.storage.estimate() reports origin storage usage/quota, not RAM.
 
 A release decision still requires real iPhone Safari measurements on the target device: cold start, regional data load, first map presentation, first route, and repeated offline relaunches. Record device model, iOS/Safari version, build identifier, stage durations, and externally observed process-memory high-water mark separately. Do not promote the experimental CSR path based only on synthetic benchmarks or JavaScript heap readings.
+
+## 5. Verified implementation boundary (2026-12-15)
+
+This section separates production behavior from independent contract simulations. Passing a contract test is not evidence that the corresponding feature is integrated into the PWA.
+
+| Area | Verified in source / CI | Not yet proven |
+|---|---|---|
+| Offline map | The production adapter creates a `File` from the locally stored PMTiles Blob, uses `pmtiles.FileSource`, registers the `pmtiles` protocol, and points the MapLibre vector source at that protocol. A separate local-source test reads a non-empty Chiba MVT tile through `FileSource` and `Protocol`, and compares those bytes with direct archive access. | The protocol test does not instantiate MapLibre in a browser or prove that WebGL rendered pixels. The current source still treats MapLibre `load` as readiness; that event alone is not proof of first local tile render. The latest PR #2 Chiba package must complete before the PR #6 CI can run this check against the exact current build. The earlier archive used for local verification is a prior build, not the latest package. |
+| Startup memory | The production source opts into `NaviOSMGraph.toGraph(raw, {consume:true})`, releases raw node/edge references during conversion, and avoids some temporary collections in spatial-index construction. CI's synthetic 100,000-node / 199,998-directed-edge benchmark measured 133,982,080 bytes after graph conversion in non-consuming mode and 107,660,336 bytes in consuming mode: 26,321,744 bytes (19.65%) lower retained Node.js heap at that checkpoint. | This is a synthetic Node.js heap result, not iPhone Safari process-memory evidence. The routing payload still passes through gzip decompression to a large text string and `JSON.parse`; the benchmark does not measure that full startup peak. The CSR binary path remains experimental and must not replace the production graph until routing, snapping, turn restrictions, route geometry/instructions, and real-device memory are all covered. |
+| Heading-up | The production `js/camera.js` uses circular-angle normalization, shortest-angle smoothing, and a 1.5 m/s GPS-course reliability threshold. A production-source test now loads that actual file and checks wrap-around, smoothing, threshold, invalid inputs, and 2D/3D pitch. | The current heading source is geolocation course (`coords.heading`), not a calibrated device-compass/DeviceOrientation path. The test validates helper logic, not magnetic heading accuracy, sensor permission behavior, or moving-vehicle response on an iPhone. |
+| Routing | CI compares A* against an independent turn-state Dijkstra reference across 500 randomized queries with synthetic `no` / `only` restrictions. Separate experimental CSR tests compare typed-array routing with Map/Set reference results on deterministic graphs. | These are synthetic graphs. The V1.6.3 vehicle-dimension and via-way restriction tests are specification contracts, not the production parser/router. Real Chiba route differential testing against the current package is still required; do not label full restriction parity as complete. |
+| GPS track / GPX | The repository has lifecycle, track-storage, and GPX 1.1 contract tests. They validate sequence continuity, transaction rollback in an in-memory store model, segment gaps, and GPX parsing/export rules. | The inspected production PWA files do not yet contain a track recorder, durable track IndexedDB store, track UI, or GPX export integration. These contract tests are not a browser IndexedDB test and do not mean users can record/export a trip in the current PWA. |
+
+### CI interpretation
+
+The runtime validation run may pass while the live Chiba payload check is explicitly skipped with a warning because no successful build exists for the exact current PR #2 HEAD. In that case, report the static/runtime contracts as passed and the real-data payload check as pending; do not convert a skipped prerequisite into a pass.
+
+For the local PMTiles test, the acceptance chain is:
+1. A successful Chiba build for the exact current PR #2 HEAD exists.
+2. Its `iphone-navi-chiba-offline-package` artifact is downloaded and CRC-checked.
+3. The PMTiles `FileSource` reads a non-empty tile from the packaged archive.
+4. The PMTiles Protocol returns identical tile bytes.
+5. A separate browser/device validation confirms MapLibre actually renders the local tiles offline.
+
+Only steps 1–4 are covered by the current package-level test. Step 5 requires a browser/device rendering check, with iPhone Safari still the final target.
