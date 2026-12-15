@@ -8,7 +8,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from apply_graph_memory_patch import patch_app_dir as patch_graph_memory  # noqa: E402
 from apply_safe_mode_patch import patch_app_dir  # noqa: E402
 
 
@@ -24,13 +23,15 @@ def main() -> None:
         app_dir = target / "iphone_navi_v1_6"
         assert (app_dir / "VERSION.txt").read_text().strip() == "1.6.1"
 
-        patch_graph_memory(app_dir)
         changed = patch_app_dir(app_dir)
         assert changed, "first patch must modify the baseline"
         app = (app_dir / "js" / "app.js").read_text(encoding="utf-8")
         html = (app_dir / "index.html").read_text(encoding="utf-8")
 
         assert app.count('const GRAPH_BOOT_MARKER_KEY = "iphone-navi:graph-boot:v1";') == 1
+        assert "graph=NaviOSMGraph.toGraph(raw);" in app
+        assert "consume:true" not in app, "Step 1 must use the default JSON graph conversion path"
+        assert "raw=null;" in app
         assert 'setGraphBootPhase("decompress")' in app
         assert 'setGraphBootPhase("parse")' in app
         assert 'setGraphBootPhase("convert")' in app
