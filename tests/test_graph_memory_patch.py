@@ -5,7 +5,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from apply_graph_memory_patch import patch_app, patch_osm_graph
+from apply_graph_memory_patch import patch_app, patch_navigation, patch_osm_graph
 
 
 GRAPH_FIXTURE = '''  function toGraph(raw) {
@@ -84,7 +84,15 @@ class GraphMemoryPatchTests(unittest.TestCase):
         self.assertIn("addCell(x + dx, y + dy);", patched)
         self.assertEqual(patch_osm_graph(patched), patched)
 
-    def test_app_uses_consume_mode_and_reads_graph_metadata_afterward(self):
+    def test_navigation_uses_inherited_graph_without_full_dictionary_copies(self):
+        patched = patch_navigation(NAVIGATION_FIXTURE)
+        self.assertIn("Object.create(graph.nodes)", patched)
+        self.assertIn("Object.create(graph.adjacency)", patched)
+        self.assertIn("const overlay = Object.create(graph);", patched)
+        self.assertNotIn("{ ...graph.nodes }", patched)
+        self.assertNotIn("{ ...graph.adjacency }", patched)
+        self.assertEqual(patch_navigation(patched), patched)
+\n    def test_app_uses_consume_mode_and_reads_graph_metadata_afterward(self):
         patched = patch_app(APP_FIXTURE)
         self.assertIn("let raw=JSON.parse", patched)
         self.assertIn("NaviOSMGraph.toGraph(raw,{consume:true})", patched)
