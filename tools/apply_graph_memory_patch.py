@@ -215,21 +215,25 @@ def patch_app_dir(app_dir: Path) -> bool:
     graph_path = app_dir / "js" / "osm-graph.js"
     app_path = app_dir / "js" / "app.js"
     navigation_path = app_dir / "js" / "navigation.js"
-    if not graph_path.is_file() or not app_path.is_file() or not navigation_path.is_file():
-        raise FileNotFoundError("Expected js/osm-graph.js, js/app.js and js/navigation.js")
-    graph_old = graph_path.read_text(encoding="utf-8")
-    app_old = app_path.read_text(encoding="utf-8")
-    navigation_old = navigation_path.read_text(encoding="utf-8")
-    graph_new = patch_osm_graph(graph_old)
-    app_new = patch_app(app_old)
-    navigation_new = patch_navigation(navigation_old)
-    changed = graph_new != graph_old or app_new != app_old or navigation_new != navigation_old
-    if graph_new != graph_old:
-        graph_path.write_text(graph_new, encoding="utf-8", newline=None)
-    if app_new != app_old:
-        app_path.write_text(app_new, encoding="utf-8", newline=None)
-    if navigation_new != navigation_old:
-        navigation_path.write_text(navigation_new, encoding="utf-8", newline=None)
+    required = (graph_path, app_path, navigation_path)
+    missing = [str(path) for path in required if not path.is_file()]
+    if missing:
+        raise FileNotFoundError("Missing expected runtime files: " + ", ".join(missing))
+
+    changed = False
+    for path, patch in (
+        (graph_path, patch_osm_graph),
+        (app_path, patch_app),
+        (navigation_path, patch_navigation),
+    ):
+        original = path.read_text(encoding="utf-8")
+        try:
+            updated = patch(original)
+        except Exception as exc:
+            raise RuntimeError(f"Failed to patch {path.name}: {type(exc).__name__}: {exc}") from exc
+        if updated != original:
+            path.write_text(updated, encoding="utf-8")
+            changed = True
     return changed
 
 
