@@ -162,6 +162,32 @@ jobs:
           python tests/test_storage_persistence_patch.py
           node tests/storage-persistence.test.js "$APP_DIR"
 
+      - name: Apply Safe Mode startup recovery and regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_safe_mode_patch.py --app-dir "$APP_DIR"
+          python tests/test_safe_mode_patcher.py
+          node --check "$APP_DIR/js/app.js"
+          node tests/graph-boot-safemode-contract.test.js
+
+      - name: Apply PMTiles chunk verifier and regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_pmtiles_chunk_verification_patch.py --app-dir "$APP_DIR"
+          python tests/test_pmtiles_chunk_verification_patch.py
+          node tests/pmtiles-chunk-verification.test.js "$APP_DIR/js/data-manager.js"
+
+      - name: Apply OSM turn restriction accounting and regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_restriction_accounting_patch.py --app-dir "$APP_DIR"
+          python tests/test_restriction_accounting_patch.py
+          node tests/production-spatial-lookup.test.js "$APP_DIR/js/osm-graph.js"
+          python -m py_compile "$APP_DIR/tools/build_region.py" "$APP_DIR/tools/routing_rules.py"
+
       - name: Run V1.6.3 routing contract simulations (spec-only)
         shell: bash
         run: |
