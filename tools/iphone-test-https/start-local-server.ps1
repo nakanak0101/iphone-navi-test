@@ -52,22 +52,45 @@ finally {
     $probe.Dispose()
 }
 
-$python = Get-Command -Name "python" -ErrorAction SilentlyContinue
-if ($null -ne $python) {
-    Write-Host "Serving the extracted package at http://127.0.0.1:$Port/"
-    Write-Host "Supports HTTP Range (206 Partial Content) for PMTiles; bound to loopback only."
-    Write-Host "Press Ctrl+C to stop."
-    & $python.Source $serverScript --port $Port --directory $root
-    exit $LASTEXITCODE
-}
+# Prefer the Windows Python launcher; fall back to python only after checking its version.
+$pythonCommand = $null
+$pythonPrefixArgs = @()
 
 $pyLauncher = Get-Command -Name "py" -ErrorAction SilentlyContinue
 if ($null -ne $pyLauncher) {
-    Write-Host "Serving the extracted package at http://127.0.0.1:$Port/"
-    Write-Host "Supports HTTP Range (206 Partial Content) for PMTiles; bound to loopback only."
-    Write-Host "Press Ctrl+C to stop."
-    & $pyLauncher.Source -3 $serverScript --port $Port --directory $root
-    exit $LASTEXITCODE
+    $versionText = (& $pyLauncher.Source -3 --version 2>&1 | Out-String)
+    $versionMatch = [regex]::Match($versionText, "Python\s+(\d+)\.(\d+)")
+    if ($LASTEXITCODE -eq 0 -and $versionMatch.Success) {
+        $major = [int]$versionMatch.Groups[1].Value
+        $minor = [int]$versionMatch.Groups[2].Value
+        if ($major -gt 3 -or ($major -eq 3 -and $minor -ge 7)) {
+            $pythonCommand = $pyLauncher.Source
+            $pythonPrefixArgs = @("-3")
+        }
+    }
 }
 
-throw "Python 3 was not found. Install Python 3, then reopen PowerShell."
+if ($null -eq $pythonCommand) {
+    $python = Get-Command -Name "python" -ErrorAction SilentlyContinue
+    if ($null -ne $python) {
+        $versionText = (& $python.Source --version 2>&1 | Out-String)
+        $versionMatch = [regex]::Match($versionText, "Python\s+(\d+)\.(\d+)")
+        if ($LASTEXITCODE -eq 0 -and $versionMatch.Success) {
+            $major = [int]$versionMatch.Groups[1].Value
+            $minor = [int]$versionMatch.Groups[2].Value
+            if ($major -gt 3 -or ($major -eq 3 -and $minor -ge 7)) {
+                $pythonCommand = $python.Source
+            }
+        }
+    }
+}
+
+if ($null -eq $pythonCommand) {
+    throw "Python 3.7 or later was not found. Install a supported Python 3 release, then reopen PowerShell."
+}
+
+Write-Host "Serving the extracted package at http://127.0.0.1:$Port/"
+Write-Host "Supports HTTP Range (206 Partial Content) for PMTiles; bound to loopback only."
+Write-Host "Press Ctrl+C to stop."
+& $pythonCommand @pythonPrefixArgs $serverScript --port $Port --directory $root
+exit $LASTEXITCODE
