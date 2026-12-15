@@ -19,6 +19,7 @@ def main() -> None:
     assert "createChunkedPMTilesSource" in manager
     assert "保存済みPMTilesチャンクのSHA-256検証に失敗" in manager
     assert "cleanupAbandonedPMTilesStages" in manager
+    assert "async function cleanupAbandonedPMTilesStages(maxAgeMs=86400000,openDatabase=openDB,readManifest=installed,removeKeys=deleteKeys,readValue=getStoredValue)" in manager
     assert 'store.put(chunk,key+":chunk:"+index)' in manager
     assert 'store.delete(key+":chunk:"+index)' in manager
     assert "await deleteKeys(manifest.files)" in manager, "region removal must also delete staged chunk entries"

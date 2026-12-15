@@ -38,6 +38,12 @@ This avoids constructing and retaining a single 98.9 MB response Blob. It is not
 - The patcher test verifies idempotence, normal map startup and Safe Mode integration, cleanup, and absence of Blob construction/readWithProgress in the PMTiles download path.
 - The standalone guardrail workflow tests against the V1.6.1 source archive with the same existing runtime patchers. The full PR #16 build will also run the custom reader against the generated Chiba PMTiles archive and vendored PMTiles library.
 
+## Additional storage resilience guardrails
+
+- CI includes a synthetic expired-partial-stage test that verifies all associated chunk and metadata keys are pruned while currently installed PMTiles data stays available.
+- Missing or tampered stored chunks must fail closed and never return partial range bytes.
+- The test harness injects cleanup dependencies; it is not a substitute for Safari's real IndexedDB transaction, quota, eviction or crash behavior.
+
 ## Still required on an iPhone
 
 CI/Node tests do not reproduce iOS Safari IndexedDB, quota eviction, process termination, backgrounding or actual MapLibre rendering. The real-device test must cover initial download, reload, app restart, map pan/zoom and multiple range requests, airplane mode, cancellation during PMTiles download, recovery/cleanup of staging records, installing an update while an old map remains installed, Safe Mode, storage pressure and Safari termination.
