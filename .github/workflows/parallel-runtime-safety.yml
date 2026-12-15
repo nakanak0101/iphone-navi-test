@@ -1,0 +1,37 @@
+name: Parallel runtime safety contracts
+
+on:
+  pull_request:
+    branches:
+      - archive/iphone-navi-handover-20261215
+  push:
+    branches:
+      - parallel/iphone-navi-runtime-safety-20261215
+
+permissions:
+  contents: read
+
+jobs:
+  safety-contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run Safe Mode boot recovery contract
+        run: node tests/graph-boot-safemode-contract.test.js
+      - name: Validate safety design documents
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          osm = Path("docs/OSM_TURN_RESTRICTION_ACCOUNTING.md").read_text()
+          pm = Path("docs/PMTILES_CHUNK_VERIFICATION_DESIGN.md").read_text()
+          assert "found = compiled + outside_graph + unsupported_semantics + malformed + ambiguous + duplicate + filtered_by_profile" in osm
+          assert "Do not patch the report by assigning the residual 19" in osm
+          assert "Web Crypto" in pm and "not a streaming" in pm.lower()
+          assert "not implemented" in pm.lower()
+          print("PASS: safety documentation invariants")
+          PY
