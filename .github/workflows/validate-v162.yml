@@ -245,7 +245,11 @@ jobs:
           mkdir -p "$CURL_RETRY_BIN"
           chmod +x "$GITHUB_WORKSPACE/tools/ci/curl-retry-wrapper.sh"
           ln -s "$GITHUB_WORKSPACE/tools/ci/curl-retry-wrapper.sh" "$CURL_RETRY_BIN/curl"
+          bash -n "$GITHUB_WORKSPACE/tools/ci/curl-retry-wrapper.sh"
+          bash -n "$GITHUB_WORKSPACE/tests/test_geofabrik_curl_retry_wrapper.sh"
+          bash -n "$GITHUB_WORKSPACE/tests/test_geofabrik_resume_local_http.sh"
           bash "$GITHUB_WORKSPACE/tests/test_geofabrik_curl_retry_wrapper.sh"
+          bash "$GITHUB_WORKSPACE/tests/test_geofabrik_resume_local_http.sh"
           export PATH="$CURL_RETRY_BIN:$PATH"
           /usr/bin/time -v -o "$RUNNER_TEMP/chiba-build-time.txt" bash tools/build_chiba.sh
           python tools/create_offline_asset_manifest.py
