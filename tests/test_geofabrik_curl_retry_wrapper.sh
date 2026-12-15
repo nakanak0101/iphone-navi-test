@@ -10,7 +10,7 @@ cat > "$TMP/fake-curl" <<'FAKE'
 #!/usr/bin/env bash
 if [[ " $* " == *" --write-out "* ]]; then
   printf '%s\n' "$@" > "$CAPTURE_RESOLVE"
-  printf '%s' "$RESOLVED_URL"
+  printf 'HTTP/1.1 302 Found\nAccept-Ranges: bytes\nEFFECTIVE_URL:%s' "$RESOLVED_URL"
 else
   printf '%s\n' "$@" > "$CAPTURE_ARGS"
 fi
@@ -39,7 +39,7 @@ for forbidden in --retry --retry-all-errors --retry-delay "$LATEST_URL"; do
     exit 1
   fi
 done
-for expected in --head --location --connect-timeout 30 --max-time 60 --write-out  "$LATEST_URL"; do
+for expected in --head --location --connect-timeout 30 --max-time 60 --write-out 'EFFECTIVE_URL:%{url_effective}' "$LATEST_URL"; do
   grep -Fx -- "$expected" "$TMP/resolve.args" >/dev/null || {
     echo "Missing expected redirect-resolution argument: $expected" >&2
     exit 1
