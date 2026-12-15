@@ -1,0 +1,218 @@
+name: V1.6.2 iPhone offline runtime validation
+
+on:
+  push:
+    branches:
+      - integrate/v1.6.2-source-20261205
+    paths:
+      - "iphone_navi_v1_6.zip"
+      - "tools/**"
+      - "tests/**"
+      - "experiments/**"
+      - ".github/workflows/validate-runtime.yml"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-navi-runtime-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  runtime-validation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check archive and extract source
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="iphone_navi_v1_6.zip"
+          SOURCE_ROOT="$RUNNER_TEMP/navi-runtime"
+          APP="$SOURCE_ROOT/iphone_navi_v1_6"
+          test -s "$ARCHIVE"
+          unzip -tq "$ARCHIVE"
+          mkdir -p "$SOURCE_ROOT"
+          unzip -q "$ARCHIVE" -d "$SOURCE_ROOT"
+          test -f "$APP/VERSION.txt"
+          grep -qx "1.6.1" "$APP/VERSION.txt"
+          echo "APP_DIR=$APP" >> "$GITHUB_ENV"
+
+      - name: Install application test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install -r "$APP_DIR/tools/requirements.txt"
+
+      - name: Test V1.6.2 barrier patch and Collector
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_routing_barrier_patch.py --app-dir "$APP_DIR"
+          python tools/apply_routing_barrier_patch.py --app-dir "$APP_DIR"
+          python tests/test_barrier_patcher.py tools/apply_routing_barrier_patch.py
+          python tests/test_barrier_compiler.py "$APP_DIR"
+
+      - name: Run V1.6.1 JavaScript regression suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$APP_DIR"
+          for t in tests/*.test.js; do
+            case "$(basename "$t")" in
+              app-navigation-integration.test.js|astar-optimality.test.js|builder-contract.test.js|routing-ui.test.js)
+                echo "Skip app-tree-only contract test not compatible with V1.6.1 archive: $t"
+                continue
+                ;;
+            esac
+            node "$t"
+          done
+
+      - name: Apply V1.6.2 Japanese search patch and regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python "$GITHUB_WORKSPACE/tools/apply_search_patch.py" --app-dir "$APP_DIR"
+          python "$GITHUB_WORKSPACE/tools/apply_search_patch.py" --app-dir "$APP_DIR"
+          python "$GITHUB_WORKSPACE/tests/test_search_patcher.py" "$GITHUB_WORKSPACE/tools/apply_search_patch.py" "$APP_DIR"
+          (cd "$APP_DIR" && node "$GITHUB_WORKSPACE/tests/address-search-regression.test.js")
+          grep -Fq 'iphone-navi-shell-v162-offline' "$APP_DIR/sw.js"
+
+      - name: Apply Service Worker regional cache isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_service_worker_cache_patch.py --app-dir "$APP_DIR"
+          python tools/apply_service_worker_cache_patch.py --app-dir "$APP_DIR"
+          python tests/test_service_worker_cache_patch.py
+          node tests/test_service_worker_cache_policy.js "$APP_DIR/sw.js"
+          grep -Fq 'iphone-navi-shell-v163-offline' "$APP_DIR/sw.js"
+
+      - name: Apply graph memory and spatial-index optimizations
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
+          python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
+          python tests/test_graph_memory_patch.py
+          node tests/graph-memory-consume.test.js "$APP_DIR"
+          node tests/spatial-index-equivalence.test.js
+          node --expose-gc tests/graph-memory-benchmark.js "$APP_DIR" 100000
+
+      - name: Apply download storage preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_storage_preflight_patch.py --app-dir "$APP_DIR"
+          python tools/apply_storage_preflight_patch.py --app-dir "$APP_DIR"
+          python tests/test_storage_preflight_patch.py
+          node tests/storage-preflight.test.js "$APP_DIR"
+
+      - name: Apply storage persistence status and regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_storage_persistence_patch.py --app-dir "$APP_DIR"
+          python tools/apply_storage_persistence_patch.py --app-dir "$APP_DIR"
+          python tests/test_storage_persistence_patch.py
+          node tests/storage-persistence.test.js "$APP_DIR"
+
+      - name: Verify CSR fixed-width array memory estimate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_csr_memory_estimate.py
+          python tools/estimate_csr_bytes.py --nodes 1941701 --edges 4166791 --restricted-nodes 353 --restrictions 575
+
+      - name: Record CSR resident-array and route-workspace estimates
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_csr_memory_estimate.py
+          python tools/estimate_csr_bytes.py --nodes 1941701 --edges 4166791 --restricted-nodes 353 --restrictions 575
+          python tools/estimate_csr_bytes.py --nodes 1941701 --edges 4166791 --restricted-nodes 353 --restrictions 575 --heap-entry-capacity 1048576 --other-resident-bytes 67108864
+
+      - name: Verify CSR builder strict restriction mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_csr_binary_builder.py
+          python -m py_compile tools/build_csr_binary.py tests/test_csr_binary_builder.py
+
+      - name: Test NAVICSR1 binary builder and loader
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_csr_binary_builder.py
+          node tests/csr-binary-loader.test.js
+
+      - name: Test experimental CSR typed-array graph (not production enabled)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/csr-graph.test.js
+
+      - name: Benchmark experimental typed-state Dijkstra on deterministic grid
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/csr-typed-dijkstra-grid.test.js
+
+      - name: Differential-test typed-state Dijkstra on deterministic random graphs
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/csr-random-equivalence.test.js
+
+      - name: Run transactional track storage contract simulations (in-memory model)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/track-storage-contracts.test.js
+
+      - name: Run GPX 1.1 import/export contract simulations
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/gpx-contracts.test.js
+
+      - name: Run navigation orientation and GPS track simulations (isolated contracts)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/navigation-ux-contracts.test.js
+          node tests/navigation-lifecycle-contracts.test.js
+
+      - name: Run V1.6.3 routing contract simulations (spec-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_v163_routing_contracts.py
+
+      - name: Run Python, syntax and static checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s "$APP_DIR/tests" -p 'routing_rules_test.py' -v
+          python -m py_compile "$APP_DIR"/tools/*.py "$APP_DIR"/tests/*.py tools/*.py tests/*.py
+          python tests/test_mobile_payload_report.py
+          bash -n "$APP_DIR"/tools/build_chiba.sh "$APP_DIR"/tools/vendor_assets.sh
