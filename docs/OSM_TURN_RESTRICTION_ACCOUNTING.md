@@ -19,7 +19,7 @@ These are not necessarily mutually exclusive. A single relation may be spatially
 Every relation discovered by the source scan must receive exactly one primary disposition:
 1. `compiled` — all required members resolved and the restriction encoded in the output graph.
 2. `outside_graph` — valid relation, but required members are outside the clipped/emitted graph.
-3. `unsupported_semantics` — relation intersects the target area but requires a semantic feature not implemented by this compiler, such as via-way, conditional, vehicle-specific, or same-way non-U-turn behavior.
+3. `unsupported_semantics` — relation requires a semantic feature not implemented by this compiler, such as via-way, conditional, vehicle-specific, or same-way non-U-turn behavior. The current source scan does not spatially filter relations first, so this bucket is source-PBF-wide and must not be described as Chiba-only.
 4. `malformed` — required tags or members are missing/invalid or the relation violates the source schema.
 5. `ambiguous` — references exist but cannot be mapped to a unique directed transition using available geometry.
 6. `duplicate` — exact semantic duplicate of another relation; retain a reference to the canonical relation.
@@ -43,7 +43,18 @@ Each relation should also record:
 
 Avoid exposing OSM relation IDs in user-facing mobile diagnostics.
 
-## 4. Reconciliation of the historical Chiba report
+## 4. Scope of current source counters
+
+The legacy `Collector.relation()` receives every restriction relation in the input PBF. It does not test relation members against the Chiba polygon before incrementing `restrictionRelationsFound`, classifying unsupported semantics, or counting profile exclusions. Therefore:
+- `restrictionRelationsFound`, `turnRestrictionsUnsupported`, `turnRestrictionAccounting.primary`, reasons, and dimensions are **source-PBF-wide** counters.
+- `turnRestrictionsCompiled` is the number of compiled restrictions retained in the regional graph.
+- `turnRestrictionsOutsideGraph` is the number of otherwise compiled candidates whose via-node is absent from the regional graph. This may include relations outside the target region; it is not a pure Chiba intersection count.
+
+New output must declare this with `turnRestrictionAccounting.scope = source_pbf_all_restriction_relations`, `sourcePbfRestrictionRelationsSeen`, and explicit scope labels for the legacy unsupported/outside-graph counters. The mobile UI should label the unsupported count as source-PBF-wide. Do not interpret it as the number of unsupported restrictions located inside Chiba.
+
+This is intentionally a scope clarification, not a spatial classifier. A future exact regional count needs robust via-node/via-way spatial resolution and should be implemented as an additional dimension before any regional unsupported count is published.
+
+## 5. Reconciliation of the historical Chiba report
 
 The previously observed report contained:
 - `restrictionRelationsFound = 6,939`
@@ -53,9 +64,9 @@ The previously observed report contained:
 
 The three outcome counters total 6,920, leaving 19 not accounted for under the simplistic assumption that the counters are disjoint and exhaustive. That is a discrepancy to investigate, not proof that exactly 19 relations were dropped. The counters may overlap or use different filters/stages.
 
-Do not patch the report by assigning the residual 19 to a guessed category. Rebuild the counter flow from the exact compiler source, add a synthetic relation fixture for every disposition, then run the audit on the same PBF snapshot and region polygon.
+The exact legacy source path was then traced: `Collector.relation()` increments the found counter for every restriction; a successful rule enters the candidate list; every unsuccessful reason increments `turnRestrictionsUnsupported` except the single reason `except_motorcar`. The candidate list is later partitioned into `turnRestrictionsCompiled` and `turnRestrictionsOutsideGraph`. Therefore, under that source logic, the residual 19 is implied to be the number of `except_motorcar` relations—not an arbitrary unknown bucket. The historical artifact did not emit that reason count directly, so the exact number still needs confirmation from the same-PBF rebuild using the new `filtered_by_profile` counter.
 
-## 5. Required tests
+## 6. Required tests
 
 - A fixture for every primary disposition.
 - Exactly-one-primary-disposition assertion per relation.
@@ -67,6 +78,27 @@ Do not patch the report by assigning the residual 19 to a guessed category. Rebu
 - Missing from/to/via references are separately explained.
 - Deterministic output across repeated builds from the same PBF and configuration.
 
-## 6. Acceptance
+## 7. Acceptance
 
 Do not claim the 6,939 historical relations reconcile until the same-source rebuild emits the mutually exclusive breakdown and the primary total matches exactly. Keep the routing policy conservative: an unresolved restriction must not be converted into an unrestricted movement. This is a reporting and audit specification; it does not change routing behavior.
+
+
+## 8. Instrumentation patch status
+
+An isolated patcher, `tools/apply_restriction_accounting_patch.py`, now adds the mutually exclusive primary disposition counters and overlapping secondary dimensions to the extracted builder. The classification helper separates:
+- `except_motorcar` into `filtered_by_profile`;
+- same-way non-U-turn geometry into `ambiguous`;
+- via-way and conditional/unknown restriction semantics into `unsupported_semantics`;
+- missing or invalid members into `malformed`;
+- valid compiled candidates outside the final graph into `outside_graph`.
+
+The builder asserts that the primary disposition sum equals the total relation count before writing the package. The existing `turnRestrictionsUnsupported` field is retained for compatibility as the broad count of non-profile-filtered relations that did not compile; the new nested `turnRestrictionAccounting.primary` object is the authoritative mutually exclusive breakdown.
+
+The current patcher emits five secondary dimensions: restriction kind, via type, conditional presence, vehicle applicability, and a coarse OSM member-resolution class. It does not yet emit geometric clipping status or graph membership of each from/to way. The `duplicate` bucket is reserved but no duplicate canonicalization is performed yet, so it remains zero. The primary sum is still exhaustive because every discovered relation receives exactly one of the current primary dispositions.
+
+Synthetic fixtures now test the implemented classification rules and exact sum invariant against the real V1.6.1 builder source. The exact Chiba PBF has not yet been rebuilt with this instrumentation, so the historical residual 19 remains unresolved. In particular, do not claim those 19 are `except_motorcar` until the rebuilt same-source report proves it.
+
+
+## 9. Scope clarification implementation
+
+The current instrumentation now records the source-PBF scope explicitly in both package metadata and build report. The legacy fields remain intact for schemaVersion 3 compatibility. The app status text distinguishes regional compiled restrictions from the source-PBF-wide unsupported count and labels outside-graph counts as compiled candidates not retained in the regional graph. This does not claim a Chiba-only count of unsupported relations.

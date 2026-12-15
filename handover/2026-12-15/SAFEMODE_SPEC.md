@@ -1,76 +1,85 @@
 # Offline graph startup recovery / Safe Mode specification
 
-**Status:** proposal only; not implemented in production runtime.  
+**Status:** implemented as an isolated runtime patcher and validated against the extracted V1.6.1 source in CI. It is not yet part of a released/deployed Chiba package, and it has not been tested on iPhone Safari hardware.  
 **Scope:** recover from interrupted or failed offline routing-graph startup without deleting the installed package or entering an automatic reload loop.
 
 ## 1. Problem
 
-The Chiba routing asset is a large JSON.gz payload. A failure during asset retrieval, decompression, JSON parsing, graph conversion, or index preparation can leave Safari repeatedly attempting the same expensive startup path. A generic catch handler must not silently start a demo route or retry the same graph load.
+The Chiba routing asset is a large JSON.gz payload. A failure during asset retrieval, decompression, JSON parsing, graph conversion, or index preparation can leave Safari repeatedly attempting the same expensive startup path. The previous generic catch handler could fall through to the demo route, obscuring the failed offline-graph startup.
 
-## 2. Required behavior
+## 2. Implemented behavior
 
-1. Keep the application shell and map UI available when possible, but do not start route calculation until the graph is ready.
-2. Record a small, non-personal boot-attempt marker immediately before the expensive routing-graph load begins.
-3. Clear that marker only after decompression, JSON parsing, graph conversion, and required index setup have completed successfully.
-4. If a later app start finds an unfinished marker, enter Safe Mode: do not automatically load the routing graph again.
-5. Safe Mode must present a clear status and one explicit **Retry graph load** action. No automatic refresh, recursive retry, or demo route fallback.
-6. A failed or interrupted load must not delete the installed region package, manifest, PMTiles file, or valid cached assets.
-7. Preserve schemaVersion 3 JSON.gz as the production loading path. Do not switch the default loader to NAVICSR1.
+The patcher `tools/apply_safe_mode_patch.py` modifies the extracted app runtime and adds a hidden Retry button inside Settings.
+
+1. Writes a small localStorage marker before the expensive routing-graph load.
+2. Updates the marker through `fetch`, `decompress`, `parse`, `convert`, `poi`, `addresses`, and `tiles` phases.
+3. Clears the marker only after the graph, POI/address data and map-tile initialization attempt complete.
+4. If a later app start finds an unfinished or invalid marker, enters Safe Mode and does not automatically reload the graph.
+5. Safe Mode disables route and demo buttons and exposes one explicit **Retry saved road data** button in Settings.
+6. The route handler refuses to calculate routes while Safe Mode is active.
+7. A failure during automatic startup or a user-triggered region load leaves the marker in place and does not fall through to a demo route.
+8. If localStorage cannot be read or written, the app fails closed rather than starting the large graph load without a persistent interruption marker.
+
+A successful explicit retry clears the marker and re-enables route/demo controls. A failed retry leaves Safe Mode active.
 
 ## 3. Boot marker
 
-Use a namespaced, versioned key such as `iphone-navi:graph-boot:v1`. Store only:
-- marker schema version;
-- application/package build identifier;
-- region identifier;
-- phase label (for example `fetch`, `decompress`, `parse`, `convert`, `index`);
-- attempt timestamp.
+Key: `iphone-navi:graph-boot:v1`.
 
-Do not store GPS coordinates, heading, current address, destination, search text, route geometry, POI contents, or road identifiers.
+Stored fields:
+- `schemaVersion`;
+- `region`;
+- `buildId` (best-effort value from `document.documentElement.dataset.buildId`, otherwise `unknown`);
+- `phase`;
+- `attemptedAt`.
 
-The marker is a conservative interruption detector, not proof that the previous run crashed. Safari background suspension or an unexpected page lifecycle transition may also leave it behind. The UI should therefore say that the previous graph load did not record successful completion, not claim that a crash definitely occurred.
+No GPS coordinates, heading, current address, destination, search text, route geometry, POI contents, or road identifiers are stored.
 
-## 4. State transitions
+The marker is a conservative interruption detector, not proof that the previous run crashed. Safari background suspension or an unexpected page lifecycle transition may also leave it behind.
 
-| State | Entry condition | Behavior |
-|---|---|---|
-| Normal boot | No unfinished marker | Continue ordinary startup |
-| Graph loading | User started load; marker written | Load the existing JSON.gz asset |
-| Ready | Graph and required indexes completed | Clear marker; enable route calculation |
-| Safe Mode | An unfinished marker is found on a new app start | Keep shell available; do not auto-load graph |
-| Retry requested | User taps Retry graph load | Start one new attempt and update marker |
-| Failed | A load phase throws or returns invalid data | Keep marker; show phase and manual retry |
-| Ready after retry | All required phases complete | Clear marker and enable route calculation |
+## 4. Current phase transitions
 
-A stale marker for a different region/build must be handled explicitly; it must not trigger deletion of user data. The implementation should document whether it is shown as Safe Mode or replaced only after the user requests a new attempt.
+| Phase | Meaning |
+|---|---|
+| `fetch` | Retrieve the installed routing asset from IndexedDB |
+| `decompress` | Decode the gzip payload |
+| `parse` | Parse the schemaVersion 3 JSON |
+| `convert` | Convert the raw graph and build its spatial indexes |
+| `poi` | Load the POI asset |
+| `addresses` | Load the address asset |
+| `tiles` | Attempt local MapLibre/PMTiles initialization or fallback |
 
-## 5. Failure handling
+A stale or malformed marker is handled conservatively as Safe Mode. It is not used as a reason to delete or replace installed user data. A manual retry starts a new marker for the selected Chiba load.
 
-- Fetch failure: retain the existing installed package and show an asset-read error.
-- Decompression failure: do not continue to JSON parsing.
-- JSON parse/schema failure: reject the graph and keep the marker.
-- Graph conversion/index failure: do not expose a partially built graph to navigation.
-- Any failure: do not call a demo route, do not silently switch region, and do not automatically repeat the load.
+## 5. Tests completed
 
-## 6. Tests required before implementation is accepted
+The parallel runtime audit workflow has passed:
+- synthetic boot state-machine tests for interrupted phases and explicit retry;
+- Safe Mode patcher application against the actual V1.6.1 archive;
+- patcher idempotency (second application makes no change);
+- static checks that the startup failure path does not call the demo route;
+- JavaScript syntax check of patched `app.js`;
+- existing navigation regression tests.
 
-Use deterministic tests with a mocked storage layer and injected failure points:
-1. First boot with no marker follows the normal load path.
-2. Failure at each phase leaves the marker and prevents route activation.
-3. A subsequent boot with an unfinished marker enters Safe Mode without calling the graph loader.
-4. Safe Mode does not delete package or region data.
-5. Retry occurs only after the explicit user action and starts exactly one attempt.
-6. Successful retry clears the marker and enables route calculation.
-7. Invalid/stale marker data is handled conservatively.
-8. No failure path calls a demo route or causes an automatic reload loop.
-9. Existing schemaVersion 3 JSON.gz compatibility tests continue to pass.
+The archive patcher test is not a full browser execution of the app loader. It verifies the exact source transformations and their idempotency. Real IndexedDB failure injection, app lifecycle interruption, and Safari hardware testing remain open.
+
+## 6. Failure handling and data safety
+
+- Fetch/decompression/parse/conversion failures retain the installed package and marker.
+- Partially built graph state is not considered route-ready.
+- No failure path automatically retries, refreshes the page, changes region, or deletes cached package assets.
+- Safe Mode is local to this app origin and does not send diagnostic or personal data to a server.
 
 ## 7. Measurement and privacy
 
-Record phase durations and build/region identifiers only. Keep instrumentation non-blocking and best-effort. Do not treat `performance.memory` as total WebKit process memory; Safari device testing is still required for actual process-memory and crash behavior.
+Phase durations are not yet persisted or exposed in the UI. When added, record only durations and non-personal build/region identifiers. Do not treat `performance.memory` as total WebKit process memory; Safari device testing is still required for actual process-memory and crash behavior.
 
 ## 8. Acceptance gate
 
-Safe Mode is not complete until the state-machine tests above pass against the actual production loader, the current package remains intact after injected failures, and a real iPhone Safari test confirms that a second launch can recover without repeating a failed graph load automatically.
+Safe Mode patching and CI source checks pass, but the feature is not complete for release until:
+1. injected browser-level failures verify marker retention and package integrity;
+2. a real iPhone Safari test confirms a second launch does not automatically repeat a failed graph load;
+3. a successful manual retry is verified to restore routing;
+4. the exact Chiba package is rebuilt with this patch and its source manifest is recorded.
 
-**This document is a design specification only. No production code, deployed preview, or iPhone hardware validation is included.**
+Preserve schemaVersion 3 JSON.gz as the production loading path. Do not switch the default loader to NAVICSR1.

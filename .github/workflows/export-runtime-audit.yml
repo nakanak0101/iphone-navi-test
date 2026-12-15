@@ -1,0 +1,80 @@
+name: Export patched runtime sources for audit
+
+on:
+  pull_request:
+    branches:
+      - archive/iphone-navi-handover-20261215
+    paths:
+      - '.github/workflows/export-runtime-audit.yml'
+      - 'iphone_navi_v1_6.zip'
+      - 'tools/apply_*.py'
+      - 'tests/test_safe_mode_patcher.py'
+  push:
+    branches:
+      - parallel/iphone-navi-runtime-safety-20261215
+    paths:
+      - '.github/workflows/export-runtime-audit.yml'
+      - 'iphone_navi_v1_6.zip'
+      - 'tools/apply_*.py'
+      - 'tests/test_safe_mode_patcher.py'
+
+permissions:
+  contents: read
+
+jobs:
+  export-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Extract baseline and apply production patchers
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/navi"
+          unzip -q iphone_navi_v1_6.zip -d "$ROOT"
+          APP="$ROOT/iphone_navi_v1_6"
+          grep -qx '1.6.1' "$APP/VERSION.txt"
+          python tools/apply_routing_barrier_patch.py --app-dir "$APP"
+          python tools/apply_search_patch.py --app-dir "$APP"
+          python tools/apply_service_worker_cache_patch.py --app-dir "$APP"
+          python tools/apply_graph_memory_patch.py --app-dir "$APP"
+          python tools/apply_storage_preflight_patch.py --app-dir "$APP"
+          python tools/apply_storage_persistence_patch.py --app-dir "$APP"
+          python tools/apply_safe_mode_patch.py --app-dir "$APP"
+          python tools/apply_pmtiles_chunk_verification_patch.py --app-dir "$APP"
+          python tools/apply_restriction_accounting_patch.py --app-dir "$APP"
+          python tests/test_restriction_accounting_patch.py "$APP"
+          python tests/test_safe_mode_patcher.py
+          python tests/test_pmtiles_chunk_verification_patch.py
+          node tests/pmtiles-chunk-verification.test.js "$APP/js/data-manager.js"
+          python tests/test_graph_memory_patch.py
+          node tests/production-spatial-lookup.test.js "$APP/js/osm-graph.js"
+          node --check "$APP/js/navigation.js"
+          node --check "$APP/js/app.js"
+          (cd "$APP" && node tests/navigation.test.js)
+          mkdir -p "$RUNNER_TEMP/runtime-audit"
+          find "$APP" -type f -printf '%P\\t%m\\n' | sort > "$RUNNER_TEMP/runtime-audit/source-modes-before-normalization.tsv"
+          find "$APP" -type d -exec chmod 0755 {} +
+          find "$APP" -type f -exec chmod 0644 {} +
+          SOURCE_COMMIT="${{ github.event.pull_request.head.sha || github.sha }}"
+          python tools/apply_runtime_source_audit.py --app-dir "$APP" --output "$RUNNER_TEMP/runtime-audit/runtime-source-manifest.json" --source-commit "$SOURCE_COMMIT"
+          cp -a "$APP/js" "$APP/sw.js" "$APP/index.html" "$RUNNER_TEMP/runtime-audit/"
+          cp -a "$APP/tools" "$RUNNER_TEMP/runtime-audit/"
+          printf '{"sourceCommit":"%s","workflowRunId":"%s","sourceRef":"%s"}\\n' "$SOURCE_COMMIT" "$GITHUB_RUN_ID" "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" > "$RUNNER_TEMP/runtime-audit/audit-origin.json"
+          find "$RUNNER_TEMP/runtime-audit" -type f -printf '%P\\t%s\\n' | sort
+
+      - name: Upload patched runtime source archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: patched-runtime-source-audit
+          path: ${{ runner.temp }}/runtime-audit/
+          retention-days: 7
+          compression-level: 6
+
+      - name: Safety note
+        run: echo 'Source extraction and patch validation only. No OSM build, Pages deploy, Firebase deploy, or production action.'
