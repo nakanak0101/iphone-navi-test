@@ -15,7 +15,7 @@ def patch_source(source: str) -> str:
         required = (
             "function validateChunkIntegrityMetadata(file)",
             "await verifyPmtilesChunks(blob,file,signal,onProgress)",
-            "!(isPmtiles && Array.isArray(file.sha256Chunks))",
+            "!(isPmtiles&&Array.isArray(file.sha256Chunks))",
             "PMTilesは4MiB単位のSHA-256検証に対応したカタログが必要です",
         )
         missing = [item for item in required if item not in source]
