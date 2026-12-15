@@ -45,7 +45,7 @@ class MobilePayloadReportTests(unittest.TestCase):
             pmtiles = report["payloads"]["pmtiles"]
             self.assertEqual(pmtiles["compressedBytes"], 7)
             self.assertTrue(pmtiles["verified"])
-            self.assertEqual(pmtiles["sha256"], "f3f9dc0c2b48b6ffdbf74c1c6ca1b5536e8d9b4d0c4b5a4a2c67c3e63c7c78d4")
+            self.assertEqual(pmtiles["sha256"], __import__("hashlib").sha256(b"PMTILES").hexdigest())
             self.assertEqual(pmtiles["sha256ChunkBytes"], 4 * 1024 * 1024)
             self.assertEqual(len(pmtiles["sha256Chunks"]), 1)
 
