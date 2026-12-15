@@ -109,6 +109,11 @@ jobs:
           python -m py_compile tools/apply_safe_mode_map_only_patch.py tests/test_safe_mode_map_only_patch.py
           APP_DIR="${PARALLEL_GUARDRAILS_APP_DIR:-}"
           if [ -n "$APP_DIR" ] && [ -s "$APP_DIR/js/app.js" ]; then
+            # Map-only recovery depends on the base Safe Mode startup marker.
+            python tools/apply_safe_mode_patch.py --app-dir "$APP_DIR"
+            python tests/test_safe_mode_patcher.py
+            node --check "$APP_DIR/js/app.js"
+            node tests/graph-boot-safemode-contract.test.js
             python tools/apply_safe_mode_map_only_patch.py --app-dir "$APP_DIR"
             python tests/test_safe_mode_map_only_patch.py "$APP_DIR"
             node --check "$APP_DIR/js/app.js"
