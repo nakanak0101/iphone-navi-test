@@ -188,28 +188,53 @@ def patch_build_region(source: str) -> str:
     patched = patched.replace(old_outside, new_outside, 1)
 
     old_field = '"turnRestrictionsOutsideGraph":turn_restrictions_outside_graph,'
-    new_field = old_field + '\n       "turnRestrictionAccounting":{"primary":h.turn_restriction_accounting,"reasons":h.turn_restriction_reasons,"dimensions":h.turn_restriction_dimensions},'
+    new_field = old_field + (
+        '\n       "sourcePbfRestrictionRelationsSeen":h.restriction_relations,'
+        '\n       "turnRestrictionsUnsupportedScope":"source_pbf_all_restriction_relations",'
+        '\n       "turnRestrictionsOutsideGraphScope":"compiled_candidates_not_in_regional_graph",'
+        '\n       "turnRestrictionAccounting":{"scope":"source_pbf_all_restriction_relations","found":h.restriction_relations,'
+        '"primary":h.turn_restriction_accounting,"reasons":h.turn_restriction_reasons,"dimensions":h.turn_restriction_dimensions,'
+        '"regionalGraph":{"compiled":len(turn_restrictions),"compiledOutsideGraph":turn_restrictions_outside_graph}},'
+    )
     if patched.count(old_field) != 2:
         raise ValueError("Expected metadata and build-report restriction fields")
     patched = patched.replace(old_field, new_field)
     return patched
 
 
+def patch_app(source: str) -> str:
+    marker = "未対応形式 ${unsupported}件（取得元PBF全域の集計）"
+    if marker in source:
+        return source
+    old = "if(restrictions) status(`右左折規制 ${compiled}件を適用 · 未対応形式 ${unsupported}件 · 道路網外 ${outside}件。標識・現地規制を優先してください`);"
+    new = "if(restrictions) status(`右左折規制 ${compiled}件を適用 · 未対応形式 ${unsupported}件（取得元PBF全域の集計） · コンパイル候補の地域グラフ外 ${outside}件。標識・現地規制を優先してください`);"
+    if source.count(old) != 1:
+        raise ValueError("Expected exactly one legacy restriction status line")
+    return source.replace(old, new, 1)
+
+
 def patch_app_dir(app_dir: Path) -> bool:
     tools = app_dir / "tools"
     rules_path = tools / "routing_rules.py"
     builder_path = tools / "build_region.py"
-    if not rules_path.is_file() or not builder_path.is_file():
-        raise FileNotFoundError("Expected tools/routing_rules.py and tools/build_region.py")
+    app_path = app_dir / "js" / "app.js"
+    required_paths = (rules_path, builder_path, app_path)
+    missing = [str(path) for path in required_paths if not path.is_file()]
+    if missing:
+        raise FileNotFoundError("Expected runtime/builder files: " + ", ".join(missing))
     rules_old = rules_path.read_text(encoding="utf-8")
     builder_old = builder_path.read_text(encoding="utf-8")
+    app_old = app_path.read_text(encoding="utf-8")
     rules_new = patch_routing_rules(rules_old)
     builder_new = patch_build_region(builder_old)
+    app_new = patch_app(app_old)
     if rules_new != rules_old:
         rules_path.write_text(rules_new, encoding="utf-8")
     if builder_new != builder_old:
         builder_path.write_text(builder_new, encoding="utf-8")
-    return rules_new != rules_old or builder_new != builder_old
+    if app_new != app_old:
+        app_path.write_text(app_new, encoding="utf-8")
+    return rules_new != rules_old or builder_new != builder_old or app_new != app_old
 
 
 def main() -> int:
