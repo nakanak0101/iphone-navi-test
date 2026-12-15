@@ -1,0 +1,56 @@
+name: Geofabrik retry and resume guardrails
+
+on:
+  push:
+    branches:
+      - fix/geofabrik-resume-20261215
+    paths:
+      - "tools/ci/curl-retry-wrapper.sh"
+      - "tests/test_geofabrik_curl_retry_wrapper.sh"
+      - "tests/test_geofabrik_resume_local_http.sh"
+      - ".github/workflows/geofabrik-retry-guardrails.yml"
+  pull_request:
+    branches:
+      - experiment/routing-load-step1-validated-20261215
+    paths:
+      - "tools/ci/curl-retry-wrapper.sh"
+      - "tests/test_geofabrik_curl_retry_wrapper.sh"
+      - "tests/test_geofabrik_resume_local_http.sh"
+      - ".github/workflows/geofabrik-retry-guardrails.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: geofabrik-resume-guardrails-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local-range-resume:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate shell syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n tools/ci/curl-retry-wrapper.sh
+          bash -n tests/test_geofabrik_curl_retry_wrapper.sh
+          bash -n tests/test_geofabrik_resume_local_http.sh
+
+      - name: Test pinned URL and retry argument handling
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tests/test_geofabrik_curl_retry_wrapper.sh
+
+      - name: Test real Range resume with loopback HTTP fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tests/test_geofabrik_resume_local_http.sh
