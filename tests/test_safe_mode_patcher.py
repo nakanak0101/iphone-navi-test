@@ -33,7 +33,7 @@ def main() -> None:
         assert "consume:true" not in app, "Step 1 must use the default JSON graph conversion path"
         assert "raw=null;" in app
         load_start = app.index("async function loadOfflineRegion(region)")
-        load_end = app.index("async function loadOfflineMapOnly(region)", load_start)
+        load_end = app.index("async function decodePackageJSON(blob)", load_start)
         load_section = app[load_start:load_end]
         raw_release = load_section.index("raw=null;")
         post_release = load_section[raw_release:]
