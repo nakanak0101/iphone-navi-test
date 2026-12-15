@@ -235,6 +235,34 @@ jobs:
           cp -a "$APP_DIR/index.html" "$APP_DIR/manifest.webmanifest" "$APP_DIR/sw.js" "$PACKAGE/"
           cp -a "$APP_DIR/css" "$APP_DIR/js" "$APP_DIR/vendor" "$APP_DIR/assets" "$APP_DIR/data" "$PACKAGE/"
           touch "$PACKAGE/.nojekyll"
+          # Atomic patchers may inherit restrictive mkstemp modes; normalize all
+          # static web files before the artifact is uploaded.
+          find "$PACKAGE" -type d -exec chmod 0755 {} +
+          find "$PACKAGE" -type f -exec chmod 0644 {} +
+          if find "$PACKAGE" -type f -perm 0600 -print -quit | grep -q .; then
+            echo "Unreadable 0600 file remains in package" >&2
+            exit 1
+          fi
+          python - "$PACKAGE" <<'PY'
+          import hashlib, json, os, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          js = {}
+          for path in sorted((root / "js").glob("*.js")):
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              js[path.name] = {"bytes": path.stat().st_size, "sha256": digest}
+          metadata = {
+              "schemaVersion": 1,
+              "sourceCommit": os.environ["GITHUB_SHA"],
+              "workflowRunId": os.environ["GITHUB_RUN_ID"],
+              "runAttempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "createdAtUtc": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+              "runtimeJs": js
+          }
+          target = root / "data" / "build-info.json"
+          target.parent.mkdir(parents=True, exist_ok=True)
+          target.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+          print(json.dumps({"buildInfo": str(target), "runtimeJsFiles": len(js)}, ensure_ascii=False))
+          PY
           echo "Offline package size: $(du -sb "$PACKAGE" | awk '{print $1}') bytes"
           echo "This artifact is for validation/download only; no Pages deployment is configured."
 
