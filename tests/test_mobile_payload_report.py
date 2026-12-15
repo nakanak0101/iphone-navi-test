@@ -42,8 +42,12 @@ class MobilePayloadReportTests(unittest.TestCase):
             }.items():
                 self.assertEqual(report["payloads"][key]["decompressedBytes"], len(content))
                 self.assertTrue(report["payloads"][key]["verified"])
-            self.assertEqual(report["payloads"]["pmtiles"]["compressedBytes"], 7)
-            self.assertFalse(report["payloads"]["pmtiles"]["verified"])
+            pmtiles = report["payloads"]["pmtiles"]
+            self.assertEqual(pmtiles["compressedBytes"], 7)
+            self.assertTrue(pmtiles["verified"])
+            self.assertEqual(pmtiles["sha256"], "f3f9dc0c2b48b6ffdbf74c1c6ca1b5536e8d9b4d0c4b5a4a2c67c3e63c7c78d4")
+            self.assertEqual(pmtiles["sha256ChunkBytes"], 4 * 1024 * 1024)
+            self.assertEqual(len(pmtiles["sha256Chunks"]), 1)
 
     def test_detects_corrupt_gzip(self):
         with tempfile.TemporaryDirectory() as temp:
