@@ -485,14 +485,13 @@
     if (!(input instanceof ArrayBuffer) && !ArrayBuffer.isView(input)) {
       throw new TypeError("CSR binary input must be an ArrayBuffer or typed-array view");
     }
-    // Typed-array views may start at a non-zero offset in a larger backing
-    // buffer. Align a copy of the *view bytes* rather than testing the backing
-    // buffer offset (which may be non-zero even when the view's own data is
-    // already safe to read through DataView).
-    const sourceBytes = input instanceof ArrayBuffer
+    // Blob.arrayBuffer() yields an aligned ArrayBuffer, so keep it as the
+    // backing store for all typed-array sections instead of duplicating the
+    // complete binary payload. Typed-array views can have an arbitrary
+    // byteOffset; copy only those view bytes so section offsets remain aligned.
+    const bytes = input instanceof ArrayBuffer
       ? new Uint8Array(input)
-      : new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
-    const bytes = Uint8Array.from(sourceBytes);
+      : Uint8Array.from(new Uint8Array(input.buffer, input.byteOffset, input.byteLength));
     if (bytes.byteLength < 296) throw new Error("CSR binary is shorter than the NAVICSR1 header");
 
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
