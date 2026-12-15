@@ -29,12 +29,33 @@ if [[ "$is_geofabrik_pbf" -eq 1 ]]; then
     --connect-timeout 30
     --max-time 5400
   )
+  # Remove the build script's shorter max-time setting so it cannot override
+  # the explicit 90-minute bound. Preserve every unrelated curl argument.
+  passthrough=()
+  skip_next=0
+  for arg in "$@"; do
+    if [[ "$skip_next" -eq 1 ]]; then
+      skip_next=0
+      continue
+    fi
+    case "$arg" in
+      --max-time)
+        skip_next=1
+        ;;
+      --max-time=*)
+        ;;
+      *)
+        passthrough+=("$arg")
+        ;;
+    esac
+  done
+
   # The PBF is written to a file by build_chiba.sh. Resume that file after
   # a transient failure instead of downloading hundreds of MB from zero.
   if [[ "$is_head_request" -eq 0 ]]; then
     retry_options+=(--continue-at -)
   fi
-  exec "$real_curl" "${retry_options[@]}" "$@"
+  exec "$real_curl" "${retry_options[@]}" "${passthrough[@]}"
 fi
 
 exec "$real_curl" "$@"
