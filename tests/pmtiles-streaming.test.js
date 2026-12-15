@@ -32,6 +32,26 @@ function responseFromPieces(pieces) {
   }));
 }
 
+function createStorageResilienceHarness(seed=new Map()){
+  const records=new Map(seed);
+  const openDatabase=async()=>({
+    transaction(){
+      const tx={objectStore(){return {
+        getAllKeys(){
+          const request={};
+          queueMicrotask(()=>{request.result=[...records.keys()];request.onsuccess?.();});
+          return request;
+        },
+        delete(key){records.delete(key);},
+        put(value,key){records.set(key,value instanceof Uint8Array?value.slice():value);}
+      };}};
+      queueMicrotask(()=>tx.oncomplete?.());
+      return tx;
+    }
+  });
+  return {records,openDatabase};
+}
+
 async function main() {
   const chunkBytes = 65536;
   const bytes = new Uint8Array(chunkBytes * 2 + 37);
@@ -107,6 +127,66 @@ async function main() {
   await assert.rejects(api.createChunkedPMTilesSource("broken", { kind: "pmtiles-chunks", bytes: 65537,
     chunkBytes: 65536, chunkCount: 2, sha256Chunks: ["0".repeat(64),"0".repeat(64)] }, async () => null).getBytes(0, 2),
     /チャンクを読み出せません/);
+
+  // A storage/quota failure after one committed chunk must clean up the partial stage.
+  {
+    const h=createStorageResilienceHarness();
+    const writeChunk=async(key,index,chunk,metadata,storedBytes)=>{
+      if(index===1)throw new Error("simulated IndexedDB quota failure");
+      h.records.set(key+":chunk:"+index,chunk.slice());
+      h.records.set(key,{kind:"pmtiles-chunks",bytes:metadata.bytes,chunkBytes:metadata.sha256ChunkBytes,
+        chunkCount:index+1,storedBytes,createdAt:Date.now(),sha256Chunks:metadata.sha256Chunks});
+      h.records.set(key+":meta",{kind:"pmtiles-chunks"});
+    };
+    await assert.rejects(api.streamPMTilesResponse(responseFromPieces([bytes]),file,"quota-stage",0,bytes.length,
+      {aborted:false},()=>{},writeChunk),/simulated IndexedDB quota failure/);
+    assert.equal(h.records.has("quota-stage:chunk:0"),true,"first chunk is committed before the simulated storage failure");
+    await api.deleteKeys(["quota-stage"],h.openDatabase);
+    assert.equal([...h.records.keys()].some(key=>key==="quota-stage"||key.startsWith("quota-stage:chunk:")||key==="quota-stage:meta"),false,
+      "failed storage stage and all partial chunks must be removed");
+  }
+
+  // Expired interrupted transfers are removed without deleting live installed data.
+  {
+    const staleAt=Date.now()-2*86400000;
+    const seed=new Map([
+      ["region:chiba:partial",{kind:"pmtiles-chunks",bytes:chunkBytes*3,chunkBytes,chunkCount:Number.MAX_SAFE_INTEGER,
+        storedBytes:chunkBytes*2,createdAt:staleAt,sha256Chunks:hashes}],
+      ["region:chiba:partial:chunk:0",bytes.slice(0,chunkBytes)],
+      ["region:chiba:partial:chunk:1",bytes.slice(chunkBytes,chunkBytes*2)],
+      ["region:chiba:partial:chunk:99",new Uint8Array([1,2,3])],
+      ["region:chiba:partial:meta",{kind:"pmtiles-chunks"}],
+      ["region:chiba:installed",{kind:"pmtiles-chunks",bytes:bytes.length,chunkBytes,chunkCount:3,
+        storedBytes:bytes.length,createdAt:staleAt,sha256Chunks:hashes}],
+      ["region:chiba:installed:chunk:0",bytes.slice(0,chunkBytes)],
+      ["region:chiba:installed:chunk:1",bytes.slice(chunkBytes,chunkBytes*2)],
+      ["region:chiba:installed:chunk:2",bytes.slice(chunkBytes*2)],
+      ["region:chiba:installed:meta",{kind:"pmtiles-chunks"}]
+    ]);
+    const h=createStorageResilienceHarness(seed);
+    const count=await api.cleanupAbandonedPMTilesStages(86400000,h.openDatabase,
+      async region=>region==="chiba"?{files:["region:chiba:installed"]}:null,
+      async keys=>api.deleteKeys(keys,h.openDatabase),
+      async key=>h.records.get(key));
+    assert.equal(count,1);
+    for(const suffix of ["",":chunk:0",":chunk:1",":chunk:99",":meta"])
+      assert.equal(h.records.has("region:chiba:partial"+suffix),false);
+    assert.equal(h.records.has("region:chiba:installed"),true);
+    assert.equal(h.records.has("region:chiba:installed:chunk:0"),true);
+    assert.equal(h.records.has("region:chiba:installed:chunk:2"),true);
+  }
+
+  // Missing/corrupted persisted chunks fail closed instead of returning partial bytes.
+  {
+    const missing=api.createChunkedPMTilesSource("stage-key",records.get("stage-key"),
+      async key=>key.endsWith(":chunk:1")?null:records.get(key));
+    await assert.rejects(missing.getBytes(chunkBytes+2,16),/チャンクを読み出せません/);
+    const changed=records.get("stage-key:chunk:1").slice();
+    changed[9]^=0xff;
+    const corrupt=api.createChunkedPMTilesSource("stage-key",records.get("stage-key"),
+      async key=>key.endsWith(":chunk:1")?changed:records.get(key));
+    await assert.rejects(corrupt.getBytes(chunkBytes+2,16),/保存済みPMTilesチャンクのSHA-256検証に失敗/);
+  }
 
   // Pre-streaming installs stored the archive itself as a Blob. Preserve that
   // read path through the legacy PMTiles FileSource adapter.

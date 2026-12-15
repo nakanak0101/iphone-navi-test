@@ -1,0 +1,86 @@
+name: PR16 runtime hardening integration guardrail
+
+on:
+  push:
+    branches:
+      - integrate/pr16-runtime-hardening-20261216
+    paths:
+      - "tools/apply_*.py"
+      - "tests/*.py"
+      - "tests/*streaming*.js"
+      - "tests/graph-memory-consume.test.js"
+      - "tests/graph-boot-safemode-contract.test.js"
+      - "tests/spatial-index-equivalence.test.js"
+      - ".github/workflows/pr16-runtime-hardening-guardrail.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr16-runtime-hardening-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  runtime-hardening:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Extract clean V1.6.1 source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s iphone_navi_v1_6.zip
+          unzip -tq iphone_navi_v1_6.zip
+          mkdir -p "$RUNNER_TEMP/navi-source"
+          unzip -q iphone_navi_v1_6.zip -d "$RUNNER_TEMP/navi-source"
+          APP_DIR="$RUNNER_TEMP/navi-source/iphone_navi_v1_6"
+          test -s "$APP_DIR/js/app.js"
+          echo "APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
+      - name: Apply PR16 runtime patches in production order
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_storage_preflight_patch.py --app-dir "$APP_DIR"
+          python tools/apply_storage_persistence_patch.py --app-dir "$APP_DIR"
+          python tools/apply_safe_mode_patch.py --app-dir "$APP_DIR"
+          python tools/apply_safe_mode_map_only_patch.py --app-dir "$APP_DIR"
+          python tools/apply_stage_diagnostics_patch.py --app-dir "$APP_DIR"
+          python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
+          python tools/apply_pmtiles_chunk_verification_patch.py --app-dir "$APP_DIR"
+          python tools/apply_pmtiles_streaming_patch.py --app-dir "$APP_DIR"
+          python tools/apply_pmtiles_streaming_patch.py --app-dir "$APP_DIR"
+      - name: Run integrated Python patcher contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/apply_safe_mode_patch.py tools/apply_graph_memory_patch.py tools/apply_pmtiles_chunk_verification_patch.py tools/apply_pmtiles_streaming_patch.py tests/test_safe_mode_patcher.py tests/test_graph_memory_patch.py tests/test_pmtiles_streaming_patch.py
+          python tests/test_safe_mode_patcher.py
+          python tests/test_graph_memory_patch.py
+          python tests/test_pmtiles_streaming_patch.py "$APP_DIR"
+      - name: Run integrated JavaScript runtime contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check "$APP_DIR/js/app.js"
+          node --check "$APP_DIR/js/osm-graph.js"
+          node --check "$APP_DIR/js/navigation.js"
+          node --check "$APP_DIR/js/data-manager.js"
+          node --check "$APP_DIR/js/maplibre-adapter.js"
+          node tests/graph-boot-safemode-contract.test.js
+          node tests/graph-memory-consume.test.js "$APP_DIR"
+          node tests/spatial-index-equivalence.test.js
+          node tests/pmtiles-streaming.test.js "$APP_DIR/js/data-manager.js"
+          node tests/storage-preflight.test.js "$APP_DIR"
+          node tests/storage-persistence.test.js "$APP_DIR"

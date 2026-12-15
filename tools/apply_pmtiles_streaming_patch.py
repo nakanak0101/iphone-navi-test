@@ -136,8 +136,8 @@ HELPERS = r'''  async function getStoredValue(key){
     const record=await getStoredValue(storageKey);
     return createPMTilesSourceFromRecord(region,storageKey,record);
   }
-  async function cleanupAbandonedPMTilesStages(maxAgeMs=86400000){
-    const db=await openDB();
+  async function cleanupAbandonedPMTilesStages(maxAgeMs=86400000,openDatabase=openDB,readManifest=installed,removeKeys=deleteKeys,readValue=getStoredValue){
+    const db=await openDatabase();
     const keys=await new Promise((resolve,reject)=>{
       const store=db.transaction(STORE).objectStore(STORE);
       if(typeof store.getAllKeys!=="function"){resolve([]);return;}
@@ -145,40 +145,58 @@ HELPERS = r'''  async function getStoredValue(key){
     });
     const referenced=new Set();
     for(const region of REGION_KEYS){
-      const manifest=await installed(region);
+      const manifest=await readManifest(region);
       for(const key of manifest?.files||[])referenced.add(key);
     }
     const cutoff=Date.now()-maxAgeMs,stale=[];
     for(const key of keys){
       if(typeof key!=="string"||!key.startsWith("region:")||key.includes(":chunk:")||key.endsWith(":meta")||referenced.has(key))continue;
-      const record=await getStoredValue(key);
+      const record=await readValue(key);
       if(record?.kind==="pmtiles-chunks"&&Number.isFinite(record.createdAt)&&record.createdAt<cutoff)stale.push(key);
     }
-    if(stale.length)await deleteKeys(stale);
+    if(stale.length)await removeKeys(stale);
     return stale.length;
   }
-  if(window.__NAVI_TEST__===true)window.__NAVI_PM_STREAM_TEST__={streamPMTilesResponse,putPMTilesChunk,createChunkedPMTilesSource,createPMTilesSourceFromRecord,cleanupAbandonedPMTilesStages};
+  if(window.__NAVI_TEST__===true)window.__NAVI_PM_STREAM_TEST__={streamPMTilesResponse,putPMTilesChunk,createChunkedPMTilesSource,createPMTilesSourceFromRecord,cleanupAbandonedPMTilesStages,deleteKeys};
 '''
 
 
 def patch_delete_keys(source: str) -> str:
+    if '  async function deleteKeys(keys,openDatabase=openDB){' in source and 'const prefix=key+":chunk:";' in source:
+        return source
     start = source.find("  async function deleteKeys(keys){")
     end = source.find("  async function readWithProgress(", start)
     if start < 0 or end < 0:
         raise ValueError("Expected deleteKeys/readWithProgress section")
-    replacement = '''  async function deleteKeys(keys){
-    if(!keys.length)return;
-    const db=await openDB();
+    replacement = '''  async function deleteKeys(keys,openDatabase=openDB){
+    if(!Array.isArray(keys)||!keys.length)return;
+    const db=await openDatabase();
     await new Promise((resolve,reject)=>{
       const tx=db.transaction(STORE,"readwrite"),store=tx.objectStore(STORE);
-      for(const key of keys){
-        const req=store.get(key);
+      if(typeof store.getAllKeys==="function"){
+        const req=store.getAllKeys();
         req.onsuccess=()=>{
-          const record=req.result;
-          if(record?.kind==="pmtiles-chunks"&&Number.isSafeInteger(record.chunkCount))
-            for(let index=0;index<record.chunkCount;index++)store.delete(key+":chunk:"+index);
-          store.delete(key);store.delete(key+":meta");
+          const existingKeys=req.result||[];
+          for(const key of keys){
+            const prefix=key+":chunk:";
+            for(const storedKey of existingKeys)
+              if(typeof storedKey==="string"&&storedKey.startsWith(prefix))store.delete(storedKey);
+            store.delete(key);store.delete(key+":meta");
+          }
         };
+        req.onerror=()=>reject(req.error);
+      }else{
+        for(const key of keys){
+          const req=store.get(key);
+          req.onsuccess=()=>{
+            const record=req.result;
+            if(record?.kind==="pmtiles-chunks"&&Number.isSafeInteger(record.chunkCount)&&
+               record.chunkCount>=0&&record.chunkCount<=65536)
+              for(let index=0;index<record.chunkCount;index++)store.delete(key+":chunk:"+index);
+            store.delete(key);store.delete(key+":meta");
+          };
+          req.onerror=()=>reject(req.error);
+        }
       }
       tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("削除処理に失敗"));
     });
