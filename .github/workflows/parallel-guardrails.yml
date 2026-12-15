@@ -110,6 +110,7 @@ jobs:
                   raise SystemExit(f"Missing package integrity check: {required}")
           print("PASS: PowerShell launchers and package provenance verifier structure")
           PY
+          python tests/test_offline_package_verifier_contract.py
           if command -v pwsh >/dev/null 2>&1; then
             cat > "$RUNNER_TEMP/parse-iphone-test-scripts.ps1" <<'PS'
           $ErrorActionPreference = "Stop"
