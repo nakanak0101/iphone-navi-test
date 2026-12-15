@@ -200,6 +200,21 @@ jobs:
           python tests/test_pmtiles_chunk_verification_patch.py
           node tests/pmtiles-chunk-verification.test.js "$APP_DIR/js/data-manager.js"
 
+      - name: Apply PMTiles streaming source and validate against actual Chiba archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          python "$GITHUB_WORKSPACE/tools/apply_pmtiles_streaming_patch.py" --app-dir "$APP_DIR"
+          python "$GITHUB_WORKSPACE/tests/test_pmtiles_streaming_patch.py" "$APP_DIR"
+          node --check "$APP_DIR/js/data-manager.js"
+          node --check "$APP_DIR/js/maplibre-adapter.js"
+          node --check "$APP_DIR/js/app.js"
+          PMTILES="$APP_DIR/data/regions/chiba/chiba.pmtiles"
+          test -s "$PMTILES"
+          test -s "$APP_DIR/vendor/pmtiles.js"
+          node "$GITHUB_WORKSPACE/tests/pmtiles-streaming.test.js" \
+            "$APP_DIR/js/data-manager.js" "$PMTILES" "$APP_DIR/vendor/pmtiles.js"
+
       - name: Apply OSM turn restriction accounting and regressions
         shell: bash
         run: |
