@@ -22,6 +22,9 @@ def main() -> None:
     assert "async function cleanupAbandonedPMTilesStages(maxAgeMs=86400000,openDatabase=openDB,readManifest=installed,removeKeys=deleteKeys,readValue=getStoredValue)" in manager
     assert 'store.put(chunk,key+":chunk:"+index)' in manager
     assert 'store.delete(key+":chunk:"+index)' in manager
+    assert "async function deleteKeys(keys,openDatabase=openDB)" in manager
+    assert 'const prefix=key+":chunk:";' in manager
+    assert "record.chunkCount<=65536" in manager
     assert "await deleteKeys(manifest.files)" in manager, "region removal must also delete staged chunk entries"
     assert "const isPMTiles=file.name?.toLowerCase().endsWith(\".pmtiles\")===true;" in manager
     start = manager.index("if(isPMTiles){", manager.index("const isPMTiles=file.name"))
