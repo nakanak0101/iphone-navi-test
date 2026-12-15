@@ -62,6 +62,26 @@ APP_FIXTURE = '''async function loadOfflineRegion(region){
   }
 '''
 
+SAFE_MODE_APP_FIXTURE = '''async function loadOfflineRegion(region){
+    beginGraphBootAttempt(region);
+    setGraphBootPhase("fetch");
+    const blob=await NaviDataManager.getAsset(region,region+"-routing");
+    if(!blob)throw new Error("道路データが保存されていません");
+    setGraphBootPhase("decompress");
+    const decoded=await decodePackageJSON(blob);
+    setGraphBootPhase("parse");
+    let raw=JSON.parse(decoded);
+    setGraphBootPhase("convert");
+    graph=NaviOSMGraph.toGraph(raw);
+    raw=null;
+    setGraphBootPhase("poi");
+    const restrictions=Number(graph.metadata?.restrictionRelationsFound||0);
+    const compiled=Number(graph.metadata?.turnRestrictionsCompiled||graph.turnRestrictions?.length||0);
+    const unsupported=Number(graph.metadata?.turnRestrictionsUnsupported||0);
+    const outside=Number(graph.metadata?.turnRestrictionsOutsideGraph||0);
+  }
+'''
+
 
 NAVIGATION_FIXTURE = """  function routeFromSnaps(graph, starts, goals) {
     const nodes = { ...graph.nodes }, adjacency = { ...graph.adjacency };
@@ -152,6 +172,15 @@ class GraphMemoryPatchTests(unittest.TestCase):
     def test_app_uses_consume_mode_and_reads_graph_metadata_afterward(self):
         patched = patch_app(APP_FIXTURE)
         self.assertIn("let raw=JSON.parse", patched)
+        self.assertIn("NaviOSMGraph.toGraph(raw,{consume:true})", patched)
+        self.assertIn("raw=null;", patched)
+        self.assertIn("Number(graph.metadata?.restrictionRelationsFound||0)", patched)
+        self.assertNotIn("raw.metadata?", patched)
+        self.assertEqual(patch_app(patched), patched)
+
+    def test_app_compose_mode_preserves_safe_mode_phase_and_metadata_lifecycle(self):
+        patched = patch_app(SAFE_MODE_APP_FIXTURE)
+        self.assertIn('setGraphBootPhase("convert");', patched)
         self.assertIn("NaviOSMGraph.toGraph(raw,{consume:true})", patched)
         self.assertIn("raw=null;", patched)
         self.assertIn("Number(graph.metadata?.restrictionRelationsFound||0)", patched)

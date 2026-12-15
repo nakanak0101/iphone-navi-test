@@ -181,18 +181,31 @@ def patch_app(source: str) -> str:
             raise ValueError("App memory patch is incomplete: " + ", ".join(missing))
         return source
 
-    old = (
-        "    const raw=JSON.parse(await decodePackageJSON(blob));\n"
-        "    graph=NaviOSMGraph.toGraph(raw);"
+    safe_mode_old = (
+        "    graph=NaviOSMGraph.toGraph(raw);\n"
+        "    raw=null;"
     )
-    new = (
-        "    let raw=JSON.parse(await decodePackageJSON(blob));\n"
+    safe_mode_new = (
         "    graph=NaviOSMGraph.toGraph(raw,{consume:true});\n"
         "    raw=null;"
     )
-    if source.count(old) != 1:
-        raise ValueError("Expected exactly one known offline graph startup block")
-    patched = source.replace(old, new, 1)
+    if source.count(safe_mode_old) == 1:
+        if "Number(graph.metadata?.restrictionRelationsFound||0)" not in source:
+            raise ValueError("Safe Mode graph loader must read metadata from the retained graph after raw release")
+        patched = source.replace(safe_mode_old, safe_mode_new, 1)
+    else:
+        old = (
+            "    const raw=JSON.parse(await decodePackageJSON(blob));\n"
+            "    graph=NaviOSMGraph.toGraph(raw);"
+        )
+        new = (
+            "    let raw=JSON.parse(await decodePackageJSON(blob));\n"
+            "    graph=NaviOSMGraph.toGraph(raw,{consume:true});\n"
+            "    raw=null;"
+        )
+        if source.count(old) != 1:
+            raise ValueError("Expected exactly one known offline graph startup block")
+        patched = source.replace(old, new, 1)
 
     old_meta = (
         "    const restrictions=Number(raw.metadata?.restrictionRelationsFound||0);\n"
