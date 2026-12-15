@@ -179,6 +179,8 @@ assert "hosting:channel:deploy iphone-navi-preview" in workflow
 assert "--expires 3d" in workflow
 
 # Publishing permissions are isolated from build/test and PR jobs.
+build_job = workflow.split("  build-and-deploy:", 1)[1].split("\n  verify-firebase-wif:", 1)[0]
+assert build_job.strip(), "Could not isolate build-and-deploy job"
 assert "permissions:\n  contents: read\n\nconcurrency:" in workflow
 assert "permissions:\n      contents: read" in build_job
 assert "id-token: write" not in build_job
