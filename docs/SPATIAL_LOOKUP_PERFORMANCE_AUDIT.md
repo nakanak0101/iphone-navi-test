@@ -27,11 +27,11 @@ The eager indexes are built during graph conversion and are part of the large gr
 
 ## Measured CI result
 
-The actual production-function benchmark passed in GitHub Actions run [#49486719725](https://github.com/nakanak0101/iphone-navi-test/actions/runs/49486719725), using the patched runtime generated from the V1.6.1 archive:
+The actual production-function benchmark passed in GitHub Actions run [#49488819760](https://github.com/nakanak0101/iphone-navi-test/actions/runs/49488819760), using the patched runtime generated from the V1.6.1 archive:
 
 - Indexed cells: 80,000
 - Calls: 1,000 per function after warm-up
-- `nearest()` average: **0.3714 ms/call**
+- `nearest()` average: **0.3665 ms/call**
 - `nearestSegments()` average: **0.0188 ms/call**
 
 Both are below the 1 ms CI acceptance threshold. The same run also passed the Safe Mode archive patch test, the five graph-memory patcher tests, and the existing navigation regression. A later app-navigation integration harness step failed because its test stub did not implement the newer `NaviStorage.persisted()` API; it was removed from this post-patch audit step while the baseline suite remains separately run by the main validation workflow.
