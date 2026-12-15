@@ -23,11 +23,15 @@ iPhone Safari/PWAで使えるオフラインナビ。地図データはiPhone内
 | [#6](https://github.com/nakanak0101/iphone-navi-test/pull/6) | MapLibre・PMTilesランタイム契約テスト | Open / Draft / 未マージ | `03ce4970c27886c35041f8a9641152c49041de0b` |
 | [#7](https://github.com/nakanak0101/iphone-navi-test/pull/7) | Firebase Hosting / Preview準備 | Open / Draft / 未マージ | `5c8f669ced37e56ce2cae6d06a50098f0cba16e1` |
 | [#8](https://github.com/nakanak0101/iphone-navi-test/pull/8) | 実機ゲート・公開ガードレール | Open / Draft / 未マージ | `98a735c4dcd61a8e90c5cc240573d9332a0bd420` |
-| [#9](https://github.com/nakanak0101/iphone-navi-test/pull/9) | 実機診断ドキュメント | Open / Draft / 未マージ | `a2f1dee574a7062eeb73f824f937a884e0076bf0` |\n| [#10](https://github.com/nakanak0101/iphone-navi-test/pull/10) | 2026-12-15引き継ぎ資料 | Open / Draft / 未マージ | `5d0deefd7fa48895c77a74cd5c3e2ad7ea1d30c9` |\n| [#11](https://github.com/nakanak0101/iphone-navi-test/pull/11) | 非侵襲パッチ・整合性ガード | Open / Draft / 未マージ | `c15f7989a13375f75b3f59c8b6e4c738b0c28c36` |
+| [#9](https://github.com/nakanak0101/iphone-navi-test/pull/9) | 実機診断ドキュメント | Open / Draft / 未マージ | `a2f1dee574a7062eeb73f824f937a884e0076bf0` |
+| [#10](https://github.com/nakanak0101/iphone-navi-test/pull/10) | 2026-12-15引き継ぎ資料 | Open / Draft / 未マージ | `5d0deefd7fa48895c77a74cd5c3e2ad7ea1d30c9` |
+| [#11](https://github.com/nakanak0101/iphone-navi-test/pull/11) | 非侵襲パッチ・整合性ガード | Open / Draft / 未マージ | `c15f7989a13375f75b3f59c8b6e4c738b0c28c36` |
 
 ## 4. CI
 PR #6 Run #317: [49463489456](https://github.com/nakanak0101/iphone-navi-test/actions/runs/49463489456) — **success**。Job ID `152266127793`。全27工程完了。JS回帰、日本語検索、Service Worker地域分離、メモリ/空間index patch、storage preflight/persistence、CSR builder/loader/typed arrays、Dijkstra差分、track storage/GPX契約シミュレーション、camera/GPS契約、MapLibre/PMTilesランタイム契約、Python/構文/static checksを実行。
-- CI successはSafari実機のWebGL描画、実機メモリ、コンパス精度、production GPX UI統合を証明しない。\n- PR #11 Run [49479658237](https://github.com/nakanak0101/iphone-navi-test/actions/runs/49479658237) はGraph memory patchのPythonテストで失敗。原因はfixture assertionの `set.keys()` 呼び出し（`set` に `keys()` はない）で、production codeの失敗ではない。テストを `set(...)` 比較へ修正したcommit `c15f7989a13375f75b3f59c8b6e4c738b0c28c36` をpush済み。\n- 修正後Run [49480501506](https://github.com/nakanak0101/iphone-navi-test/actions/runs/49480501506) は現在実行中。Run #49479658237はGraph patch工程で停止したため、Chiba build/artifactは生成されていない。
+- CI successはSafari実機のWebGL描画、実機メモリ、コンパス精度、production GPX UI統合を証明しない。
+- PR #11 Run [49479658237](https://github.com/nakanak0101/iphone-navi-test/actions/runs/49479658237) はGraph memory patchのPythonテストで失敗。原因はfixture assertionの `set.keys()` 呼び出し（`set` に `keys()` はない）で、production codeの失敗ではない。テストを `set(...)` 比較へ修正したcommit `c15f7989a13375f75b3f59c8b6e4c738b0c28c36` をpush済み。
+- 修正後Run [49480501506](https://github.com/nakanak0101/iphone-navi-test/actions/runs/49480501506) は現在実行中。Run #49479658237はGraph patch工程で停止したため、Chiba build/artifactは生成されていない。
 
 ## 5. 千葉オフラインデータ
 Build Run [49440269900](https://github.com/nakanak0101/iphone-navi-test/actions/runs/49440269900) 成功。入力commit `b8e5e861f0e76a29ddd1d7587d93ecd2dbabf548`。
