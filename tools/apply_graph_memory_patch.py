@@ -12,6 +12,8 @@ def patch_osm_graph(source: str) -> str:
     marker = "const consumeGraphInput = options?.consume === true;"
     patched = source
     if marker not in source:
+        # V1.6.1 baseline variant is patched below; a review-tree variant already
+        # has consuming conversion and lazy index builders, handled idempotently.
         replacements = [
             (
                 "  function toGraph(raw) {\n"
@@ -77,6 +79,10 @@ def patch_osm_graph(source: str) -> str:
             if count != 1:
                 raise ValueError(f"Graph conversion source block #{index} expected once, found {count}")
             patched = patched.replace(old, new, 1)
+
+    if marker in source:
+        # Current source may use lazy index builders; update only those exact anchors.
+        pass
 
     # Apply lazy-index readiness flags to the review-tree variant. Existing base
     # graph builders that create the indexes eagerly do not contain these helpers.
