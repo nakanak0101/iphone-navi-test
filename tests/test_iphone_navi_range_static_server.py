@@ -8,7 +8,8 @@ import subprocess
 import sys
 import tempfile
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen\nfrom typing import Optional
+from urllib.request import Request, urlopen
+from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "tools" / "iphone-test-https" / "range_static_server.py"
