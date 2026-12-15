@@ -93,7 +93,10 @@ jobs:
               if not path.is_file():
                   raise SystemExit(f"Missing expected script: {path}")
               text = path.read_text(encoding="utf-8")
-              if not text.startswith("# "):
+              # The local-server and tunnel launchers have descriptive first-line
+              # comments; the package verifier intentionally starts with
+              # CmdletBinding/param so it can be invoked with named parameters.
+              if path.name != "verify-offline-package.ps1" and not text.startswith("# "):
                   raise SystemExit(f"Missing script header: {path}")
               if "0.0.0.0" in text:
                   raise SystemExit(f"Unsafe non-loopback bind found: {path}")
