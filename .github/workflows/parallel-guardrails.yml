@@ -112,6 +112,9 @@ jobs:
                           raise SystemExit(f"Range-capable server contract missing: {required}")
               if "0.0.0.0" in text:
                   raise SystemExit(f"Unsafe non-loopback bind found: {path}")
+          local_server = scripts[0].read_text(encoding="utf-8")
+          if 'Join-Path $PSScriptRoot "range_static_server.py"' not in local_server or "-m http.server" in local_server:
+              raise SystemExit("Windows launcher must use the tested Range-capable static server")
           tunnel = scripts[1].read_text(encoding="utf-8")
           for required in ("--allowed-mail", "2026.9.2", "tunnel --url"):
               if required not in tunnel:
@@ -144,7 +147,7 @@ jobs:
               exit 1
             }
           }
-          Write-Host "PASS: PowerShell parser accepted both iPhone test scripts"
+          Write-Host "PASS: PowerShell parser accepted all iPhone test scripts"
           PS
             pwsh -NoLogo -NoProfile -File "$RUNNER_TEMP/parse-iphone-test-scripts.ps1"
             FIXTURE="$RUNNER_TEMP/verified-chiba-fixture"
