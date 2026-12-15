@@ -95,6 +95,7 @@ def patch_app(source: str) -> str:
             "await loadOfflineRegion(\"chiba\");",
             "graph=NaviOSMGraph.toGraph(raw);",
             "raw=null;",
+            "Number(graph.metadata?.restrictionRelationsFound||0)",
         )
         missing = [item for item in required if item not in source]
         if missing:
@@ -134,6 +135,22 @@ def patch_app(source: str) -> str:
     if patched.count(old_tiles) != 1:
         raise ValueError("Expected exactly one address/tile transition")
     patched = patched.replace(old_tiles, new_tiles, 1)
+
+    old_metadata = (
+        "    const restrictions=Number(raw.metadata?.restrictionRelationsFound||0);\\n"
+        "    const compiled=Number(raw.metadata?.turnRestrictionsCompiled||raw.turnRestrictions?.length||0);\\n"
+        "    const unsupported=Number(raw.metadata?.turnRestrictionsUnsupported||0);\\n"
+        "    const outside=Number(raw.metadata?.turnRestrictionsOutsideGraph||0);"
+    )
+    new_metadata = (
+        "    const restrictions=Number(graph.metadata?.restrictionRelationsFound||0);\\n"
+        "    const compiled=Number(graph.metadata?.turnRestrictionsCompiled||graph.turnRestrictions?.length||0);\\n"
+        "    const unsupported=Number(graph.metadata?.turnRestrictionsUnsupported||0);\\n"
+        "    const outside=Number(graph.metadata?.turnRestrictionsOutsideGraph||0);"
+    )
+    if patched.count(old_metadata) != 1:
+        raise ValueError("Expected exactly one routing metadata block after raw release")
+    patched = patched.replace(old_metadata, new_metadata, 1)
 
     old_return = '    }\n    return graph;\n  }\n  async function decodePackageJSON(blob){'
     new_return = '    }\n    clearGraphBootAttempt();\n    return graph;\n  }\n  async function decodePackageJSON(blob){'

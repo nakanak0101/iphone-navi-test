@@ -1,0 +1,41 @@
+name: Safe Mode graph metadata lifecycle guardrail
+
+on:
+  push:
+    branches:
+      - fix/safe-mode-graph-metadata-20261216
+    paths:
+      - "tools/apply_safe_mode_patch.py"
+      - "tests/test_safe_mode_patcher.py"
+      - ".github/workflows/safe-mode-metadata-guardrail.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: safe-mode-metadata-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  safe-mode-metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Test Safe Mode patch against the real source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/apply_safe_mode_patch.py tests/test_safe_mode_patcher.py
+          python tests/test_safe_mode_patcher.py
