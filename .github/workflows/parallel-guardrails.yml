@@ -56,13 +56,24 @@ jobs:
           bash -n tools/ci/curl-retry-wrapper.sh tests/test_geofabrik_curl_retry_wrapper.sh
           bash tests/test_geofabrik_curl_retry_wrapper.sh
 
-      - name: Check PMTiles transfer boundary test structure
-        if: hashFiles('tools/inspect_pmtiles_transfer_boundary.js', 'tests/pmtiles-transfer-boundary.test.js') != ''
+      - name: Run PMTiles transfer boundary regression against patched app source
+        if: hashFiles('tools/inspect_pmtiles_transfer_boundary.js', 'tests/pmtiles-transfer-boundary.test.js', 'tools/apply_pmtiles_chunk_verification_patch.py') != ''
         shell: bash
         run: |
           set -euo pipefail
           node --check tools/inspect_pmtiles_transfer_boundary.js
           node --check tests/pmtiles-transfer-boundary.test.js
+          APP_ROOT="$RUNNER_TEMP/parallel-guardrails-app"
+          mkdir -p "$APP_ROOT"
+          unzip -q iphone_navi_v1_6.zip -d "$APP_ROOT"
+          APP_DIR="$APP_ROOT/iphone_navi_v1_6"
+          test -s "$APP_DIR/js/data-manager.js"
+          python tools/apply_pmtiles_chunk_verification_patch.py --app-dir "$APP_DIR"
+          python tests/test_pmtiles_chunk_verification_patch.py
+          node --check "$APP_DIR/js/data-manager.js"
+          node tests/pmtiles-chunk-verification.test.js "$APP_DIR/js/data-manager.js"
+          node tests/pmtiles-transfer-boundary.test.js "$APP_DIR/js/data-manager.js"
+          echo "PARALLEL_GUARDRAILS_APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
 
       - name: Check PowerShell script structure
         if: hashFiles('tools/iphone-test-https/start-local-server.ps1', 'tools/iphone-test-https/start-quick-tunnel.ps1') != ''
@@ -90,17 +101,19 @@ jobs:
           print("PASS: PowerShell launcher structure and loopback/email-protection guardrails")
           PY
 
-      - name: Check Safe Mode patcher regression test structure
+      - name: Run Safe Mode map-only regression against the same app fixture
         if: hashFiles('tools/apply_safe_mode_map_only_patch.py', 'tests/test_safe_mode_map_only_patch.py') != ''
         shell: bash
         run: |
           set -euo pipefail
           python -m py_compile tools/apply_safe_mode_map_only_patch.py tests/test_safe_mode_map_only_patch.py
-          if grep -Fq "MAP_ONLY_LABEL" tools/apply_safe_mode_map_only_patch.py; then
-            grep -Fq "legacy" tests/test_safe_mode_map_only_patch.py
-            echo "PASS: corrected-label repair is present in this candidate"
+          APP_DIR="${PARALLEL_GUARDRAILS_APP_DIR:-}"
+          if [ -n "$APP_DIR" ] && [ -s "$APP_DIR/js/app.js" ]; then
+            python tools/apply_safe_mode_map_only_patch.py --app-dir "$APP_DIR"
+            python tests/test_safe_mode_map_only_patch.py "$APP_DIR"
+            node --check "$APP_DIR/js/app.js"
           else
-            echo "SKIP: this branch is the pre-fix Safe Mode baseline; PR #18 carries the label repair"
+            echo "SKIP: PMTiles fixture was not prepared; no app-source regression executed"
           fi
 
       - name: Check docs do not imply completed device test
