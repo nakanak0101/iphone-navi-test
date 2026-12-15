@@ -12,8 +12,8 @@ HELPERS = r'''  async function getStoredValue(key){
       req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
     });
   }
-  async function putPMTilesChunk(key,index,chunk,file,storedBytes){
-    const db=await openDB();
+  async function putPMTilesChunk(key,index,chunk,file,storedBytes,openDatabase=openDB){
+    const db=await openDatabase();
     return new Promise((resolve,reject)=>{
       const tx=db.transaction(STORE,"readwrite"),store=tx.objectStore(STORE);
       const record={kind:"pmtiles-chunks",name:file.name,type:file.type||"application/vnd.pmtiles",
@@ -120,18 +120,21 @@ HELPERS = r'''  async function getStoredValue(key){
       }
     };
   }
-  async function getPMTilesSource(region,key){
-    if(!REGION_KEYS.includes(region))throw new Error("未対応の地域です");
-    const manifest=await installed(region);
-    const storageKey=manifest?.assets?.[key]||("region:"+region+":"+key);
-    const record=await getStoredValue(storageKey);
+  function createPMTilesSourceFromRecord(region,storageKey,record,readChunk=getStoredValue){
     if(!record)return null;
-    if(record.kind==="pmtiles-chunks")return createChunkedPMTilesSource(storageKey,record);
+    if(record.kind==="pmtiles-chunks")return createChunkedPMTilesSource(storageKey,record,readChunk);
     if(typeof Blob!=="undefined"&&record instanceof Blob){
       if(!window.pmtiles?.FileSource)throw new Error("PMTiles検証ライブラリが読み込まれていません");
       return new window.pmtiles.FileSource(new File([record],region+".pmtiles",{type:"application/vnd.pmtiles"}));
     }
     return null;
+  }
+  async function getPMTilesSource(region,key){
+    if(!REGION_KEYS.includes(region))throw new Error("未対応の地域です");
+    const manifest=await installed(region);
+    const storageKey=manifest?.assets?.[key]||("region:"+region+":"+key);
+    const record=await getStoredValue(storageKey);
+    return createPMTilesSourceFromRecord(region,storageKey,record);
   }
   async function cleanupAbandonedPMTilesStages(maxAgeMs=86400000){
     const db=await openDB();
@@ -154,7 +157,7 @@ HELPERS = r'''  async function getStoredValue(key){
     if(stale.length)await deleteKeys(stale);
     return stale.length;
   }
-  if(window.__NAVI_TEST__===true)window.__NAVI_PM_STREAM_TEST__={streamPMTilesResponse,createChunkedPMTilesSource,cleanupAbandonedPMTilesStages};
+  if(window.__NAVI_TEST__===true)window.__NAVI_PM_STREAM_TEST__={streamPMTilesResponse,putPMTilesChunk,createChunkedPMTilesSource,createPMTilesSourceFromRecord,cleanupAbandonedPMTilesStages};
 '''
 
 
@@ -261,6 +264,7 @@ def patch_data_manager(source: str) -> str:
     marker = "async function streamPMTilesResponse(response,file,key,baseBytes,total,signal,onProgress,writeChunk=putPMTilesChunk)"
     if marker in source:
         for required in ("function createChunkedPMTilesSource(storageKey,record,readChunk=getStoredValue)",
+                         "function createPMTilesSourceFromRecord(region,storageKey,record,readChunk=getStoredValue)",
                          "async function getPMTilesSource(region,key)",
                          "await streamPMTilesResponse(res,fileInfo,key,received,total,signal,onProgress)",
                          'record?.kind==="pmtiles-chunks"',

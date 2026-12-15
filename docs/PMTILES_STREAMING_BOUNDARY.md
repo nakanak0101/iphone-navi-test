@@ -33,10 +33,13 @@ This avoids constructing and retaining a single 98.9 MB response Blob. It is not
 
 ## Tests
 
-- Synthetic stream tests send uneven response chunks across storage-chunk boundaries and verify exact byte-range reads spanning multiple IndexedDB chunks.
-- They reject a corrupted incoming chunk before staging, a short response, an aborted stream, an invalid byte range, missing stored data and a corrupted stored chunk.
-- The patcher test verifies idempotence, normal map startup and Safe Mode integration, cleanup, and absence of Blob construction/readWithProgress in the PMTiles download path.
-- The standalone guardrail workflow tests against the V1.6.1 source archive with the same existing runtime patchers. The full PR #16 build will also run the custom reader against the generated Chiba PMTiles archive and vendored PMTiles library.
+- Synthetic stream tests send uneven response chunks across storage-chunk boundaries and verify exact byte-range reads spanning multiple stored chunks.
+- A transaction double exercises the IndexedDB writer: the test persists each chunk and metadata record, reconstructs a new source from those persisted records, and verifies range reads after the simulated reload.
+- The legacy Blob compatibility path is executed and checked to produce the existing PMTiles FileSource representation.
+- Tests reject a corrupted incoming chunk before staging, a short response, an aborted stream, an invalid byte range, missing stored data and a corrupted stored chunk.
+- The patcher test verifies idempotence, normal map startup, the post-streaming Safe Mode map-only source path, cleanup, and the absence of Blob construction/readWithProgress in the PMTiles download path.
+- The PR #16 workflow builds Chiba PMTiles first, then applies the streaming patch, runs the storage/compatibility regressions, and parses the generated archive header with the vendored PMTiles v3 reader. The archive's full and per-chunk hashes are compared with the generated catalog.
+- These persistence tests use a transaction double, not iOS Safari's actual IndexedDB implementation. Real-device quota, eviction, process termination and rendering behavior remain unverified.
 
 ## Still required on an iPhone
 

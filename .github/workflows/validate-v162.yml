@@ -199,18 +199,6 @@ jobs:
           python tools/apply_pmtiles_chunk_verification_patch.py --app-dir "$APP_DIR"
           python tests/test_pmtiles_chunk_verification_patch.py
           node tests/pmtiles-chunk-verification.test.js "$APP_DIR/js/data-manager.js"
-      - name: Apply PMTiles streaming patch and run synthetic regression tests
-        shell: bash
-        run: |
-          set -euo pipefail
-          python "$GITHUB_WORKSPACE/tools/apply_pmtiles_streaming_patch.py" --app-dir "$APP_DIR"
-          python "$GITHUB_WORKSPACE/tests/test_pmtiles_streaming_patch.py" "$APP_DIR"
-          node --check "$APP_DIR/js/data-manager.js"
-          node --check "$APP_DIR/js/maplibre-adapter.js"
-          node --check "$APP_DIR/js/app.js"
-          node "$GITHUB_WORKSPACE/tests/pmtiles-streaming.test.js" "$APP_DIR/js/data-manager.js"
-
-
       - name: Apply OSM turn restriction accounting and regressions
         shell: bash
         run: |
@@ -272,6 +260,18 @@ jobs:
             --run-attempt "$GITHUB_RUN_ATTEMPT"
           python tools/validate_release.py
           python "$GITHUB_WORKSPACE/tools/measure_mobile_payload.py" --region-dir "$APP_DIR/data/regions/chiba" --output "$APP_DIR/data/regions/chiba/mobile-payload-report.json"
+
+      - name: Apply PMTiles streaming patch after Chiba PMTiles generation and run storage compatibility regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "$APP_DIR/data/regions/chiba/chiba.pmtiles"
+          python "$GITHUB_WORKSPACE/tools/apply_pmtiles_streaming_patch.py" --app-dir "$APP_DIR"
+          python "$GITHUB_WORKSPACE/tests/test_pmtiles_streaming_patch.py" "$APP_DIR"
+          node --check "$APP_DIR/js/data-manager.js"
+          node --check "$APP_DIR/js/maplibre-adapter.js"
+          node --check "$APP_DIR/js/app.js"
+          node "$GITHUB_WORKSPACE/tests/pmtiles-streaming.test.js" "$APP_DIR/js/data-manager.js"
 
       - name: Validate PMTiles streaming source against actual Chiba archive and catalog
         shell: bash

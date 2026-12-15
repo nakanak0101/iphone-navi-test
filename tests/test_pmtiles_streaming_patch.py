@@ -33,9 +33,20 @@ def main() -> None:
     assert 'url: "pmtiles://" + sourceKey' in adapter
     assert "new pmtiles.PMTiles(source)" in adapter
     assert "const file = isByteSource ? null : new File([blob]" in adapter
+    assert "function createPMTilesSourceFromRecord(region,storageKey,record,readChunk=getStoredValue)" in manager
+    assert "record instanceof Blob" in manager
+    assert "new window.pmtiles.FileSource(new File([record]" in manager
+    assert "async function putPMTilesChunk(key,index,chunk,file,storedBytes,openDatabase=openDB)" in manager
     assert app.count("NaviDataManager.getPMTilesSource(region") == 2
     assert "NaviMapLibre.init(region,tileSource)" in app
     assert "NaviMapLibre.init(region, tileSource)" in app
+
+    safe_start = app.index("async function loadOfflineMapOnly(region)")
+    safe_end = app.index("async function decodePackageJSON(blob)", safe_start)
+    safe_mode_helper = app[safe_start:safe_end]
+    assert "NaviDataManager.getPMTilesSource(region, region)" in safe_mode_helper
+    assert "NaviMapLibre.init(region, tileSource)" in safe_mode_helper
+    assert "NaviDataManager.getAsset(region, region)" not in safe_mode_helper
     print("PASS: PMTiles uses verified chunked IndexedDB staging and a custom range source; removal handles chunk cleanup")
 
 

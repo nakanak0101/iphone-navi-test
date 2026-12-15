@@ -3,17 +3,20 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const assert = require("node:assert/strict");
 const { webcrypto } = require("node:crypto");
+const { Blob, File } = require("node:buffer");
 const sourcePath = process.argv[2];
 if (!sourcePath) throw new Error("Usage: node pmtiles-streaming.test.js <data-manager.js>");
 
 const window = { __NAVI_TEST__: true };
-const context = { window, crypto: webcrypto, DOMException, Uint8Array, ArrayBuffer,
+const context = { window, crypto: webcrypto, DOMException, Uint8Array, ArrayBuffer, Blob, File,
   Number, Math, String, Object, Array, Set, Map, Error, URL, Promise };
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(sourcePath, "utf8"), context, { filename: sourcePath });
 const api = window.__NAVI_PM_STREAM_TEST__;
 assert.equal(typeof api?.streamPMTilesResponse, "function", "streaming test hook exists");
+assert.equal(typeof api?.putPMTilesChunk, "function", "IndexedDB chunk writer test hook exists");
 assert.equal(typeof api?.createChunkedPMTilesSource, "function", "chunked PMTiles source test hook exists");
+assert.equal(typeof api?.createPMTilesSourceFromRecord, "function", "stored PMTiles compatibility resolver test hook exists");
 
 async function digest(bytes) {
   const hash = await webcrypto.subtle.digest("SHA-256", bytes);
@@ -39,13 +42,30 @@ async function main() {
   }
   const file = { name: "chiba.pmtiles", type: "application/vnd.pmtiles", region: "chiba",
     version: "test-v1", bytes: bytes.length, sha256ChunkBytes: chunkBytes, sha256Chunks: hashes };
+  // IndexedDB transaction double: persist values by key, then reopen the source
+  // using only the stored records, as a page reload would.
   const records = new Map();
-  const progress = [];
-  const writeChunk = async (key, index, chunk, metadata, storedBytes) => {
-    records.set(key + ":chunk:" + index, chunk.slice());
-    records.set(key, { kind: "pmtiles-chunks", bytes: metadata.bytes, chunkBytes: metadata.sha256ChunkBytes,
-      chunkCount: index + 1, storedBytes, sha256Chunks: metadata.sha256Chunks });
+  const fakeDatabase = {
+    transaction() {
+      const tx = {
+        objectStore() {
+          return {
+            put(value, key) {
+              const saved = value instanceof Uint8Array ? value.slice() :
+                (value && Array.isArray(value.sha256Chunks) ? { ...value, sha256Chunks: [...value.sha256Chunks] } : value);
+              records.set(key, saved);
+            }
+          };
+        }
+      };
+      queueMicrotask(() => tx.oncomplete?.());
+      return tx;
+    }
   };
+  const openFakeDatabase = async () => fakeDatabase;
+  const progress = [];
+  const writeChunk = (key, index, chunk, metadata, storedBytes) =>
+    api.putPMTilesChunk(key, index, chunk, metadata, storedBytes, openFakeDatabase);
   const pieces = [bytes.slice(0, 11111), bytes.slice(11111, 90000), bytes.slice(90000, 120000), bytes.slice(120000)];
   const result = await api.streamPMTilesResponse(responseFromPieces(pieces), file, "stage-key", 0, bytes.length,
     { aborted: false }, p => progress.push(p), writeChunk);
@@ -56,7 +76,13 @@ async function main() {
   assert.equal(progress.length, 3);
   assert.equal(progress.at(-1).percent, 100);
 
-  const source = api.createChunkedPMTilesSource("stage-key", records.get("stage-key"), async key => records.get(key));
+  const storedRecord = records.get("stage-key");
+  assert.equal(storedRecord.kind, "pmtiles-chunks");
+  assert.equal(storedRecord.chunkCount, 3);
+  assert.equal(records.get("stage-key:chunk:0") instanceof Uint8Array, true);
+  assert.equal(records.get("stage-key:meta").kind, "pmtiles-chunks");
+  const source = api.createPMTilesSourceFromRecord("chiba", "stage-key", storedRecord, async key => records.get(key));
+  assert(source, "a newly loaded page must rebuild a range source from persisted chunk metadata");
   assert.match(source.getKey(), /^navi-idb-/);
   const rangeStart = chunkBytes - 13;
   const rangeLength = 101;
@@ -81,6 +107,23 @@ async function main() {
   await assert.rejects(api.createChunkedPMTilesSource("broken", { kind: "pmtiles-chunks", bytes: 65537,
     chunkBytes: 65536, chunkCount: 2, sha256Chunks: ["0".repeat(64),"0".repeat(64)] }, async () => null).getBytes(0, 2),
     /チャンクを読み出せません/);
+
+  // Pre-streaming installs stored the archive itself as a Blob. Preserve that
+  // read path through the legacy PMTiles FileSource adapter.
+  let legacyFileSource = null;
+  window.pmtiles = {
+    FileSource: class FileSource {
+      constructor(file) { this.file = file; legacyFileSource = this; }
+    }
+  };
+  const legacyBlob = new Blob([bytes], { type: "application/vnd.pmtiles" });
+  const legacySource = api.createPMTilesSourceFromRecord("chiba", "legacy-key", legacyBlob);
+  assert.strictEqual(legacySource, legacyFileSource);
+  assert(legacySource.file instanceof File);
+  assert.equal(legacySource.file.name, "chiba.pmtiles");
+  assert.equal(legacySource.file.size, bytes.length);
+  assert.equal(legacySource.file.type, "application/vnd.pmtiles");
+  delete window.pmtiles;
 
   let actualArchive = null;
   if (process.argv[3]) {
