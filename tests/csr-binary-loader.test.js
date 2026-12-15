@@ -108,6 +108,17 @@ const missingWayReference = Buffer.from(buffer);
 missingWayReference.writeUInt32LE(0, descriptors[10].offset);
 assert.throws(() => CSR.loadBinary(missingWayReference), /restriction row/i);
 
+// ArrayBuffer input (the result of Blob.arrayBuffer() in the browser) must
+// back the typed sections directly; duplicating this ~98 MB payload wastes
+// another full payload-sized allocation on memory-constrained devices.
+const alignedInput = Uint8Array.from(buffer).buffer;
+const zeroCopyGraph = CSR.loadBinary(alignedInput);
+assert.strictEqual(zeroCopyGraph.lonE7.buffer, alignedInput,
+  "ArrayBuffer loads must not allocate a second backing buffer");
+assert.strictEqual(zeroCopyGraph.edgeWay.buffer, alignedInput,
+  "all binary sections must share the original ArrayBuffer");
+assert.equal(CSR.validateBinaryGraph(zeroCopyGraph).edgeCount, 4);
+
 // The loader must honor a view's byteOffset and byteLength, not the backing
 // ArrayBuffer's larger extent.
 const padded = Buffer.concat([Buffer.from([9, 8, 7, 6]), Buffer.from(buffer), Buffer.from([5, 4])]);
