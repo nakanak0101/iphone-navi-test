@@ -172,11 +172,15 @@ def patch_app(source: str) -> str:
     marker = "NaviOSMGraph.toGraph(raw,{consume:true})"
     if marker in source:
         required = (
-            "let raw=JSON.parse(await decodePackageJSON(blob));",
             "raw=null;",
             "Number(graph.metadata?.restrictionRelationsFound||0)",
         )
         missing = [item for item in required if item not in source]
+        if not any(item in source for item in (
+            "let raw=JSON.parse(await decodePackageJSON(blob));",
+            "let raw=JSON.parse(decoded);",
+        )):
+            missing.append("let raw=JSON.parse(<decoded routing JSON>)")
         if missing:
             raise ValueError("App memory patch is incomplete: " + ", ".join(missing))
         return source
