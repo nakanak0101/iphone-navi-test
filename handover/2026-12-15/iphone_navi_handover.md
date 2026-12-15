@@ -111,3 +111,14 @@ E. Track/GPXはIndexedDB transaction、異常終了回復、容量管理を設�
 - Chiba build: https://github.com/nakanak0101/iphone-navi-test/actions/runs/49440269900
 - Runtime Run #317: https://github.com/nakanak0101/iphone-navi-test/actions/runs/49463489456
 - PR #2/#6/#7/#8/#9: https://github.com/nakanak0101/iphone-navi-test/pulls
+
+
+## 14. Binary data package manifest (2026-12-15)
+The full downloadable handover ZIP contains the actual binary artifacts as nested ZIPs; these are not committed into the Git repository to avoid adding ~226MB of generated binary files to source history.
+
+- Chiba offline package: Actions artifact ID `16836386684`, 188,157,940 bytes, SHA-256 `9bb6d2520d50fc1e5c228204285d1ea136a73e3a71da6520176331dd13593f6d`.
+- Chiba build diagnostics: artifact ID `16836981442`, 2,056 bytes, SHA-256 `22b96bcd785b1a85e57f26e6f0af7e7644f862da11ea6d229a9c72151e98faeb`.
+- Experimental CSR: artifact ID `16836452417`, 39,790,014 bytes, SHA-256 `0b2c1993b2e4f273688f453896a70469268731aef68078cb38ab5f86b30ff46a`.
+- PWA source review archive: 7,175,971 bytes, SHA-256 `c827246cc70bcce3aee9817024d5d8734f00388fb83cedb4ab4458abce51821a`.
+
+Original Actions artifacts are available from build Run [49440269900](https://github.com/nakanak0101/iphone-navi-test/actions/runs/49440269900) and expire according to GitHub artifact retention. The complete handover bundle includes a `MANIFEST.json` with all file paths, byte sizes and SHA-256 values, and has passed ZIP CRC validation.
