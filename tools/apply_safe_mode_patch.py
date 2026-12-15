@@ -154,6 +154,17 @@ def patch_app(source: str) -> str:
         1
     )
 
+    download_catch_old = '''    }catch(e){
+      $("downloadStatus").textContent=e.name==="AbortError"?"ダウンロードを中止しました":e.message;
+    }finally{btn.disabled=false;$("cancelDownload").disabled=true;refreshStorage()}'''
+    download_catch_new = '''    }catch(e){
+      $("downloadStatus").textContent=e.name==="AbortError"?"ダウンロードを中止しました":e.message;
+      if (readGraphBootAttempt()) showGraphBootSafeMode("道路データ読み込みに失敗しました。自動再試行を停止しました: " + e.message);
+    }finally{btn.disabled=false;$("cancelDownload").disabled=true;refreshStorage()}'''
+    if patched.count(download_catch_old) != 1:
+        raise ValueError("Expected exactly one region download error handler")
+    patched = patched.replace(download_catch_old, download_catch_new, 1)
+
     boot_old = """  (async()=>{
     try{
       const saved=await NaviDataManager.installed("chiba");
