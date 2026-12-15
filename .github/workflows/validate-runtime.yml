@@ -232,9 +232,6 @@ jobs:
           curl --fail --silent --show-error --location \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
-                      curl --fail --silent --show-error --location \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/pulls/2" \
             -o "$PR2_JSON"
           PR2_HEAD_SHA="$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["head"]["sha"])' "$PR2_JSON")"
@@ -242,7 +239,6 @@ jobs:
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=$PR2_HEAD_SHA&event=push&per_page=100" \
-            -o "$RUNS_JSON" \
             -o "$RUNS_JSON"
           RUN_ID="$(python -c 'import json,sys; d=json.load(open(sys.argv[1])); sha=sys.argv[2]; xs=[x for x in d["workflow_runs"] if x["name"]=="V1.6.2 Chiba offline build and validation" and x["head_sha"]==sha and x["conclusion"]=="success" and any(p.get("number")==2 for p in x.get("pull_requests",[]))]; assert xs, f"no successful Chiba build exists for current PR #2 head {sha}"; xs.sort(key=lambda x:x["run_started_at"],reverse=True); print(xs[0]["id"])' "$RUNS_JSON" "$PR2_HEAD_SHA")"
           curl --fail --silent --show-error --location \
@@ -260,7 +256,6 @@ jobs:
           unzip -q "$RUNNER_TEMP/chiba-offline-package.zip" -d "$MAP_APP"
           python tests/test_offline_map_runtime_contracts.py --app-dir "$MAP_APP" --integration-dir "$GITHUB_WORKSPACE/integration-source"
           node tests/test_pmtiles_local_source.js --app-dir "$MAP_APP"
-
       - name: Run Python, syntax and static checks
         shell: bash
         run: |
