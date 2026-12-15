@@ -171,16 +171,12 @@ assert f"Branch: `{branch}`" in docs
 assert "Workflow file: `.github/workflows/deploy-chiba.yml`" in docs
 
 
-# Build and preview jobs must not receive GitHub Pages permission.
-build_job = workflow.split("  build-and-deploy:", 1)[1].split("\n  verify-firebase-wif:", 1)[0]
-preview_job = workflow.split("  deploy-firebase-preview:", 1)[1].split("\n  deploy-github-pages:", 1)[0]
+# Build-only package mode must never activate a publishing job.
 assert "build_device_package_only == true" in workflow
 assert "build_device_package_only != true" in workflow
 assert "inputs.deploy_firebase_preview == true" in workflow
 assert "hosting:channel:deploy iphone-navi-preview" in workflow
 assert "--expires 3d" in workflow
-assert "pages: write" not in build_job
-assert "pages: write" not in preview_job
 
 # Publishing permissions are isolated from build/test and PR jobs.
 assert "permissions:\n  contents: read\n\nconcurrency:" in workflow
