@@ -5,6 +5,7 @@ on:
     branches:
       - integrate/v1.6.2-source-20261205
       - docs/firebase-hosting-iphone-only-setup-20261210
+      - "test/iphone-device-gate-guardrails-20261215"
     paths:
       - "iphone_navi_v1_6.zip"
       - ".github/workflows/deploy-chiba.yml"
