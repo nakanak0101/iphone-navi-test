@@ -8,13 +8,63 @@ from pathlib import Path
 import sys
 
 
-def patch_osm_graph(source: str) -> str:
-    marker = "const consumeGraphInput = options?.consume === true;"
+def patch_lazy_index_flags(source: str) -> str:
+    pairs = [
+        ("    if (graph.spatial && Object.keys(graph.spatial).length) return graph.spatial;",
+         "    if (graph._spatialReady === true) return graph.spatial;"),
+        ("    graph.spatial = spatial;\\n    return spatial;",
+         "    graph.spatial = spatial;\\n    graph._spatialReady = true;\\n    return spatial;"),
+        ("    if (graph.segments && Object.keys(graph.segments).length) return graph.segments;",
+         "    if (graph._segmentsReady === true) return graph.segments;"),
+        ("    graph.segments = segments;\\n    return segments;\\n  }",
+         "    graph.segments = segments;\\n    graph._segmentsReady = true;\\n    return segments;\\n  }"),
+        ("const spatial = graph.spatial && Object.keys(graph.spatial).length ? graph.spatial : (graph.spatial = buildNodeSpatialIndex(graph));",
+         "const spatial = graph._spatialReady === true ? graph.spatial : buildNodeSpatialIndex(graph);"),
+        ("const segments = graph.segments && Object.keys(graph.segments).length ? graph.segments : (graph.segments = buildSegmentIndex(graph));",
+         "const segments = graph._segmentsReady === true ? graph.segments : buildSegmentIndex(graph);"),
+    ]
     patched = source
-    if marker not in source:
-        # V1.6.1 baseline variant is patched below; a review-tree variant already
-        # has consuming conversion and lazy index builders, handled idempotently.
-        replacements = [
+    for old, new in pairs:
+        if old in patched:
+            if patched.count(old) != 1:
+                raise ValueError("Ambiguous lazy index source anchor: " + old[:90])
+            patched = patched.replace(old, new, 1)
+        elif new not in patched:
+            if "function buildNodeSpatialIndex(graph)" in patched or "function buildSegmentIndex(graph)" in patched:
+                raise ValueError("Missing lazy index source anchor: " + old[:90])
+    if "Object.keys(graph.spatial).length" in patched or "Object.keys(graph.segments).length" in patched:
+        raise ValueError("Per-call Object.keys spatial-index checks remain")
+    return patched
+
+
+    marker = "const consumeGraphInput = options?.consume === true;"
+    if marker in source:
+        required = (
+            "for (const id in raw.nodes)",
+            "if (consumeGraphInput) raw.nodes = null;",
+            "for (let sourceIndex = 0; sourceIndex < raw.edges.length; sourceIndex++)",
+            "if (consumeGraphInput) raw.edges[sourceIndex] = null;",
+            "if (consumeGraphInput) raw.edges = null;",
+            "sourceTurnRestrictions",
+            "sourceEdgeCount",
+            "for (const id in adjacency)",
+            "if (speed > maxSpeedKmh) maxSpeedKmh = speed;",
+            "const area = (x1 - x0 + 1) * (y1 - y0 + 1);",
+            "const seenCells = new Set();",
+            "const addCell = (x, y) => {",
+            "if (seenCells.has(key)) return;",
+            "addCell(x + dx, y + dy);",
+        )
+        missing = [item for item in required if item not in source]
+        if "const cells = [];" in source or "for (const key of new Set(cells))" in source:
+            missing.append("remove per-edge temporary cells array")
+        if "Object.values(adjacency)" in source:
+            missing.append("avoid Object.values(adjacency) temporary allocation")
+        if missing:
+            raise ValueError("Graph conversion patch is incomplete: " + ", ".join(missing))
+        return patch_lazy_index_flags(source)
+
+    replacements = [
             (
                 "  function toGraph(raw) {\n"
                 "    if (!raw || raw.schemaVersion < 2 || !raw.nodes || !Array.isArray(raw.edges)) throw new Error(\\"道路データ形式が不正です\\");\n"
