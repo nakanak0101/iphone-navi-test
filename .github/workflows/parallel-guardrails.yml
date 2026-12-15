@@ -164,5 +164,5 @@ jobs:
             grep -Fq "No physical iPhone test is claimed" docs/IPHONE_SAFARI_FIELD_TEST_2026-12-15.md
           fi
           if [ -f docs/PMTILES_STREAMING_BOUNDARY.md ]; then
-            grep -Fq "still retains the received Blob" docs/PMTILES_STREAMING_BOUNDARY.md
+            grep -Fq "still retains the full PMTiles response Blob" docs/PMTILES_STREAMING_BOUNDARY.md
           fi
