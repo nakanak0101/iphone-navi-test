@@ -48,6 +48,10 @@ jobs:
           python tools/apply_safe_mode_patch.py --app-dir "$APP"
           python tools/apply_safe_mode_patch.py --app-dir "$APP"
           python tests/test_safe_mode_patcher.py
+          python tests/test_graph_memory_patch.py
+          node --check "$APP/js/navigation.js"
+          (cd "$APP" && node tests/navigation.test.js)
+          (cd "$APP" && node tests/app-navigation-integration.test.js)
           mkdir -p "$RUNNER_TEMP/runtime-audit"
           find "$APP" -type f -printf '%P\\t%m\\n' | sort > "$RUNNER_TEMP/runtime-audit/source-modes-before-normalization.tsv"
           find "$APP" -type d -exec chmod 0755 {} +
