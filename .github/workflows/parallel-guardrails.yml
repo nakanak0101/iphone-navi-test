@@ -13,6 +13,8 @@ on:
       - "tools/iphone-test-https/**"
       - "tests/test_geofabrik_curl_retry_wrapper.sh"
       - "tests/test_geofabrik_resume_local_http.sh"
+      - "tests/test_iphone_navi_range_static_server.py"
+      - "tests/test_offline_package_verifier_contract.py"
       - "tests/pmtiles-transfer-boundary.test.js"
       - "tools/apply_safe_mode_map_only_patch.py"
       - "tests/test_safe_mode_map_only_patch.py"
