@@ -8,35 +8,7 @@ from pathlib import Path
 import sys
 
 
-def patch_lazy_index_flags(source: str) -> str:
-    pairs = [
-        ("    if (graph.spatial && Object.keys(graph.spatial).length) return graph.spatial;",
-         "    if (graph._spatialReady === true) return graph.spatial;"),
-        ("    graph.spatial = spatial;\\n    return spatial;",
-         "    graph.spatial = spatial;\\n    graph._spatialReady = true;\\n    return spatial;"),
-        ("    if (graph.segments && Object.keys(graph.segments).length) return graph.segments;",
-         "    if (graph._segmentsReady === true) return graph.segments;"),
-        ("    graph.segments = segments;\\n    return segments;\\n  }",
-         "    graph.segments = segments;\\n    graph._segmentsReady = true;\\n    return segments;\\n  }"),
-        ("const spatial = graph.spatial && Object.keys(graph.spatial).length ? graph.spatial : (graph.spatial = buildNodeSpatialIndex(graph));",
-         "const spatial = graph._spatialReady === true ? graph.spatial : buildNodeSpatialIndex(graph);"),
-        ("const segments = graph.segments && Object.keys(graph.segments).length ? graph.segments : (graph.segments = buildSegmentIndex(graph));",
-         "const segments = graph._segmentsReady === true ? graph.segments : buildSegmentIndex(graph);"),
-    ]
-    patched = source
-    for old, new in pairs:
-        if old in patched:
-            if patched.count(old) != 1:
-                raise ValueError("Ambiguous lazy index source anchor: " + old[:90])
-            patched = patched.replace(old, new, 1)
-        elif new not in patched:
-            if "function buildNodeSpatialIndex(graph)" in patched or "function buildSegmentIndex(graph)" in patched:
-                raise ValueError("Missing lazy index source anchor: " + old[:90])
-    if "Object.keys(graph.spatial).length" in patched or "Object.keys(graph.segments).length" in patched:
-        raise ValueError("Per-call Object.keys spatial-index checks remain")
-    return patched
-
-
+def patch_osm_graph(source: str) -> str:
     marker = "const consumeGraphInput = options?.consume === true;"
     if marker in source:
         required = (
@@ -62,119 +34,159 @@ def patch_lazy_index_flags(source: str) -> str:
             missing.append("avoid Object.values(adjacency) temporary allocation")
         if missing:
             raise ValueError("Graph conversion patch is incomplete: " + ", ".join(missing))
-        return patch_lazy_index_flags(source)
+        return source
 
     replacements = [
-            (
-                "  function toGraph(raw) {\n"
-                "    if (!raw || raw.schemaVersion < 2 || !raw.nodes || !Array.isArray(raw.edges)) throw new Error(\\"道路データ形式が不正です\\");\n"
-                "    const nodes = Object.create(null), adjacency = Object.create(null), spatial = Object.create(null), segments = Object.create(null), segmentSize = 0.005;",
-                "  function toGraph(raw, options = {}) {\n"
-                "    if (!raw || raw.schemaVersion < 2 || !raw.nodes || !Array.isArray(raw.edges)) throw new Error(\\"道路データ形式が不正です\\");\n"
-                "    const consumeGraphInput = options?.consume === true;\n"
-                "    const sourceTurnRestrictions = raw.turnRestrictions;\n"
-                "    const metadata = raw.metadata || {};\n"
-                "    const region = raw.region;\n"
-                "    const sourceEdgeCount = raw.edges.length;\n"
-                "    const nodes = Object.create(null), adjacency = Object.create(null), spatial = Object.create(null), segments = Object.create(null), segmentSize = 0.005;"
-            ),
-            (
-                "    for (const [id, p] of Object.entries(raw.nodes)) {",
-                "    for (const id in raw.nodes) {\n"
-                "      if (!Object.prototype.hasOwnProperty.call(raw.nodes, id)) continue;\n"
-                "      const p = raw.nodes[id];"
-            ),
-            (
-                "    let edgeIndex = 0;\n"
-                "    for (const source of raw.edges) {",
-                "    if (consumeGraphInput) raw.nodes = null;\n"
-                "    let edgeIndex = 0;\n"
-                "    for (let sourceIndex = 0; sourceIndex < raw.edges.length; sourceIndex++) {\n"
-                "      const source = raw.edges[sourceIndex];"
-            ),
-            (
-                "      }\n"
-                "      for (const key of new Set(cells)) (segments[key] || (segments[key] = [])).push(segment);",
-                "      }\n"
-                "      if (consumeGraphInput) raw.edges[sourceIndex] = null;"
-            ),
-            (
-                "    }\n"
-                "    const maxSpeedKmh = Object.values(adjacency).reduce((max, list) => list.reduce((m, edge) => Math.max(m, edge.speed || 25), max), 0);",
-                "    }\n"
-                "    if (consumeGraphInput) raw.edges = null;\n"
-                "    let maxSpeedKmh = 0;\n"
-                "    for (const id in adjacency) {\n"
-                "      if (!Object.prototype.hasOwnProperty.call(adjacency, id)) continue;\n"
-                "      const list = adjacency[id];\n"
-                "      for (let i = 0; i < list.length; i++) {\n"
-                "        const speed = list[i].speed || 25;\n"
-                "        if (speed > maxSpeedKmh) maxSpeedKmh = speed;\n"
-                "      }\n"
-                "    }"
-            ),
-            (
-                "    if (!edgeIndex && raw.edges.length) throw new Error(\\"有効な道路エッジがありません\\");",
-                "    if (!edgeIndex && sourceEdgeCount) throw new Error(\\"有効な道路エッジがありません\\");"
-            ),
-            (
-                "      turnRestrictions: Array.isArray(raw.turnRestrictions) ? raw.turnRestrictions.filter(r => r && r.viaNode != null && r.fromWay != null && r.toWay != null && [\\"no\\", \\"only\\"].includes(r.kind)) : [],\n"
-                "      metadata: raw.metadata || {}, region: raw.region };",
-                "      turnRestrictions: Array.isArray(sourceTurnRestrictions) ? sourceTurnRestrictions.filter(r => r && r.viaNode != null && r.fromWay != null && r.toWay != null && [\\"no\\", \\"only\\"].includes(r.kind)) : [],\n"
-                "      metadata, region, _spatialReady: false, _segmentsReady: false };"
+        (
+            "  function toGraph(raw) {\n"
+            "    if (!raw || raw.schemaVersion < 2 || !raw.nodes || !Array.isArray(raw.edges)) throw new Error(\"道路データ形式が不正です\");\n"
+            "    const nodes = Object.create(null), adjacency = Object.create(null), spatial = Object.create(null), segments = Object.create(null), segmentSize = 0.005;",
+            "  function toGraph(raw, options = {}) {\n"
+            "    if (!raw || raw.schemaVersion < 2 || !raw.nodes || !Array.isArray(raw.edges)) throw new Error(\"道路データ形式が不正です\");\n"
+            "    const consumeGraphInput = options?.consume === true;\n"
+            "    const sourceTurnRestrictions = raw.turnRestrictions;\n"
+            "    const metadata = raw.metadata || {};\n"
+            "    const region = raw.region;\n"
+            "    const sourceEdgeCount = raw.edges.length;\n"
+            "    const nodes = Object.create(null), adjacency = Object.create(null), spatial = Object.create(null), segments = Object.create(null), segmentSize = 0.005;"
+        ),
+        (
+            "    for (const [id, p] of Object.entries(raw.nodes)) {",
+            "    for (const id in raw.nodes) {\n"
+            "      if (!Object.prototype.hasOwnProperty.call(raw.nodes, id)) continue;\n"
+            "      const p = raw.nodes[id];"
+        ),
+        (
+            "    let edgeIndex = 0;\n"
+            "    for (const source of raw.edges) {",
+            "    if (consumeGraphInput) raw.nodes = null;\n"
+            "    let edgeIndex = 0;\n"
+            "    for (let sourceIndex = 0; sourceIndex < raw.edges.length; sourceIndex++) {\n"
+            "      const source = raw.edges[sourceIndex];"
+        ),
+        (
+            "      // Very long segments are indexed by their midpoint as well as endpoints to limit memory.\n"
+            "      const cells = [];\n"
+            "      if ((x1 - x0 + 1) * (y1 - y0 + 1) <= 64) {\n"
+            "        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) cells.push(x + \":\" + y);\n"
+            "      } else {\n"
+            "        // Sample long segments at half-cell intervals so a query near the middle\n"
+            "        // cannot miss a road whose endpoints happen to be far away.\n"
+            "        const steps = Math.max(2, Math.ceil(Math.max(maxLon - minLon, maxLat - minLat) / (segmentSize * 0.5)));\n"
+            "        for (let i = 0; i <= steps; i++) {\n"
+            "          const t = i / steps, lon = a.lon + (b.lon - a.lon) * t, lat = a.lat + (b.lat - a.lat) * t;\n"
+            "          const x = Math.floor(lon / segmentSize), y = Math.floor(lat / segmentSize);\n"
+            "          for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) cells.push((x + dx) + \":\" + (y + dy));\n"
+            "        }\n"
+            "      }\n"
+            "      for (const key of new Set(cells)) (segments[key] || (segments[key] = [])).push(segment);",
+            "      const area = (x1 - x0 + 1) * (y1 - y0 + 1);\n"
+            "      if (area <= 64) {\n"
+            "        // Short segments occupy a unique rectangular cell grid; add directly without an intermediate array or Set.\n"
+            "        for (let x = x0; x <= x1; x++) {\n"
+            "          for (let y = y0; y <= y1; y++) {\n"
+            "            const key = x + \":\" + y;\n"
+            "            (segments[key] || (segments[key] = [])).push(segment);\n"
+            "          }\n"
+            "        }\n"
+            "      } else {\n"
+            "        // Long segments are sampled. Neighboring samples overlap, so deduplicate as each cell is indexed.\n"
+            "        const seenCells = new Set();\n"
+            "        const addCell = (x, y) => {\n"
+            "          const key = x + \":\" + y;\n"
+            "          if (seenCells.has(key)) return;\n"
+            "          seenCells.add(key);\n"
+            "          (segments[key] || (segments[key] = [])).push(segment);\n"
+            "        };\n"
+            "        const steps = Math.max(2, Math.ceil(Math.max(maxLon - minLon, maxLat - minLat) / (segmentSize * 0.5)));\n"
+            "        for (let i = 0; i <= steps; i++) {\n"
+            "          const t = i / steps, lon = a.lon + (b.lon - a.lon) * t, lat = a.lat + (b.lat - a.lat) * t;\n"
+            "          const x = Math.floor(lon / segmentSize), y = Math.floor(lat / segmentSize);\n"
+            "          for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) addCell(x + dx, y + dy);\n"
+            "        }\n"
+            "      }\n"
+            "      if (consumeGraphInput) raw.edges[sourceIndex] = null;"
+        ),
+        (
+            "    }\n"
+            "    const maxSpeedKmh = Object.values(adjacency).reduce((max, list) => list.reduce((m, edge) => Math.max(m, edge.speed || 25), max), 0);",
+            "    }\n"
+            "    if (consumeGraphInput) raw.edges = null;\n"
+            "    let maxSpeedKmh = 0;\n"
+            "    for (const id in adjacency) {\n"
+            "      if (!Object.prototype.hasOwnProperty.call(adjacency, id)) continue;\n"
+            "      const list = adjacency[id];\n"
+            "      for (let i = 0; i < list.length; i++) {\n"
+            "        const speed = list[i].speed || 25;\n"
+            "        if (speed > maxSpeedKmh) maxSpeedKmh = speed;\n"
+            "      }\n"
+            "    }"
+        ),
+        (
+            "    if (!edgeIndex && raw.edges.length) throw new Error(\"有効な道路エッジがありません\");",
+            "    if (!edgeIndex && sourceEdgeCount) throw new Error(\"有効な道路エッジがありません\");"
+        ),
+        (
+            "      turnRestrictions: Array.isArray(raw.turnRestrictions) ? raw.turnRestrictions.filter(r => r && r.viaNode != null && r.fromWay != null && r.toWay != null && [\"no\", \"only\"].includes(r.kind)) : [],\n"
+            "      metadata: raw.metadata || {}, region: raw.region };",
+            "      turnRestrictions: Array.isArray(sourceTurnRestrictions) ? sourceTurnRestrictions.filter(r => r && r.viaNode != null && r.fromWay != null && r.toWay != null && [\"no\", \"only\"].includes(r.kind)) : [],\n"
+            "      metadata, region };"
+        ),
+    ]
+    patched = source
+    for block_index, (old, new) in enumerate(replacements, start=1):
+        matches = patched.count(old)
+        if matches != 1:
+            preview = old[:120].replace("\\n", "\\\\n")
+            raise ValueError(
+                f"Graph conversion source block #{block_index} expected once, found {matches}: {preview}"
             )
-        ]
-        for index, (old, new) in enumerate(replacements, start=1):
-            count = patched.count(old)
-            if count != 1:
-                raise ValueError(f"Graph conversion source block #{index} expected once, found {count}")
-            patched = patched.replace(old, new, 1)
+        patched = patched.replace(old, new, 1)
+    return patched
 
-    if marker in source:
-        # Current source may use lazy index builders; update only those exact anchors.
-        pass
 
-    # Apply lazy-index readiness flags to the review-tree variant. Existing base
-    # graph builders that create the indexes eagerly do not contain these helpers.
-    index_pairs = [
+
+def patch_review_lazy_indexes(source: str) -> str:
+    """Replace repeated key enumeration in the source-review lazy-index variant."""
+    if "function buildNodeSpatialIndex(graph)" not in source or "function buildSegmentIndex(graph)" not in source:
+        return source
+    pairs = [
         ("    if (graph.spatial && Object.keys(graph.spatial).length) return graph.spatial;",
          "    if (graph._spatialReady === true) return graph.spatial;"),
-        ("    graph.spatial = spatial;\n    return spatial;",
-         "    graph.spatial = spatial;\n    graph._spatialReady = true;\n    return spatial;"),
+        ("    graph.spatial = spatial;\\n    return spatial;",
+         "    graph.spatial = spatial;\\n    graph._spatialReady = true;\\n    return spatial;"),
         ("    if (graph.segments && Object.keys(graph.segments).length) return graph.segments;",
          "    if (graph._segmentsReady === true) return graph.segments;"),
-        ("    graph.segments = segments;\n    return segments;\n  }",
-         "    graph.segments = segments;\n    graph._segmentsReady = true;\n    return segments;\n  }"),
+        ("    graph.segments = segments;\\n    return segments;\\n  }",
+         "    graph.segments = segments;\\n    graph._segmentsReady = true;\\n    return segments;\\n  }"),
         ("const spatial = graph.spatial && Object.keys(graph.spatial).length ? graph.spatial : (graph.spatial = buildNodeSpatialIndex(graph));",
          "const spatial = graph._spatialReady === true ? graph.spatial : buildNodeSpatialIndex(graph);"),
         ("const segments = graph.segments && Object.keys(graph.segments).length ? graph.segments : (graph.segments = buildSegmentIndex(graph));",
          "const segments = graph._segmentsReady === true ? graph.segments : buildSegmentIndex(graph);"),
     ]
-    for old, new in index_pairs:
+    patched = source
+    for old, new in pairs:
         if old in patched:
             if patched.count(old) != 1:
-                raise ValueError("Ambiguous spatial-index readiness anchor: " + old[:90])
+                raise ValueError("Ambiguous lazy-index anchor: " + old[:90])
             patched = patched.replace(old, new, 1)
         elif new not in patched:
-            # No lazy builder in this source variant: eager indexes are already O(1).
-            if "function buildNodeSpatialIndex(graph)" in patched or "function buildSegmentIndex(graph)" in patched:
-                raise ValueError("Missing spatial-index readiness anchor: " + old[:90])
-
+            raise ValueError("Missing lazy-index anchor: " + old[:90])
+    if "_spatialReady: false" not in patched:
+        anchor = "      metadata, region };"
+        if patched.count(anchor) != 1:
+            raise ValueError("Expected one toGraph return anchor for readiness flags")
+        patched = patched.replace(anchor, "      _spatialReady: false, _segmentsReady: false,\\n" + anchor, 1)
     if "Object.keys(graph.spatial).length" in patched or "Object.keys(graph.segments).length" in patched:
-        raise ValueError("Per-call Object.keys spatial-index checks remain")
-    if marker in patched:
-        required = ("_spatialReady: false", "_segmentsReady: false", "if (graph._spatialReady === true) return graph.spatial;", "if (graph._segmentsReady === true) return graph.segments;")
-        missing = [item for item in required if item not in patched]
-        if missing:
-            raise ValueError("Spatial-index readiness markers missing: " + ", ".join(missing))
+        raise ValueError("Repeated Object.keys spatial-index checks remain")
     return patched
 
 
 def patch_navigation(source: str) -> str:
-    # Avoid copying the full node and adjacency dictionaries for every route request.
+    """Avoid copying full graph dictionaries for virtual route endpoints."""
     old_nodes = "    const nodes = { ...graph.nodes }, adjacency = { ...graph.adjacency };"
     new_nodes = (
-        "    // Prototype overlays keep the regional graph shared; only virtual endpoints are own properties.\\n"
+        "    // Prototype overlays share the regional graph and add only virtual endpoint properties.\\n"
         "    const nodes = Object.create(graph.nodes);\\n"
         "    const adjacency = Object.create(graph.adjacency);"
     )
@@ -187,8 +199,9 @@ def patch_navigation(source: str) -> str:
     if new_nodes in source and new_overlay in source:
         return source
     if source.count(old_nodes) != 1 or source.count(old_overlay) != 1:
-        raise ValueError("Expected exact legacy navigation overlay anchors")
+        raise ValueError("Expected one exact legacy navigation overlay")
     return source.replace(old_nodes, new_nodes, 1).replace(old_overlay, new_overlay, 1)
+
 
 
 def patch_app(source: str) -> str:
@@ -243,7 +256,7 @@ def patch_app_dir(app_dir: Path) -> bool:
     graph_old = graph_path.read_text(encoding="utf-8")
     app_old = app_path.read_text(encoding="utf-8")
     navigation_old = navigation_path.read_text(encoding="utf-8")
-    graph_new = patch_osm_graph(graph_old)
+    graph_new = patch_review_lazy_indexes(patch_osm_graph(graph_old))
     app_new = patch_app(app_old)
     navigation_new = patch_navigation(navigation_old)
     changed = graph_new != graph_old or app_new != app_old or navigation_new != navigation_old
@@ -254,6 +267,7 @@ def patch_app_dir(app_dir: Path) -> bool:
     if navigation_new != navigation_old:
         navigation_path.write_text(navigation_new, encoding="utf-8", newline="\\n")
     return changed
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
