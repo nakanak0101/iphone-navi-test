@@ -32,6 +32,15 @@ def patch_osm_graph(source: str) -> str:
             missing.append("remove per-edge temporary cells array")
         if "Object.values(adjacency)" in source:
             missing.append("avoid Object.values(adjacency) temporary allocation")
+        required = (
+            "graph._spatialReady === true",
+            "graph._segmentsReady === true",
+            "if (graph._spatialReady === true) return graph.spatial;",
+            "if (graph._segmentsReady === true) return graph.segments;",
+        )
+        missing.extend(item for item in required if item not in source)
+        if "Object.keys(graph.spatial).length" in source or "Object.keys(graph.segments).length" in source:
+            missing.append("remove repeated Object.keys spatial-index checks")
         if missing:
             raise ValueError("Graph conversion patch is incomplete: " + ", ".join(missing))
         return source
@@ -130,7 +139,7 @@ def patch_osm_graph(source: str) -> str:
             "      turnRestrictions: Array.isArray(raw.turnRestrictions) ? raw.turnRestrictions.filter(r => r && r.viaNode != null && r.fromWay != null && r.toWay != null && [\"no\", \"only\"].includes(r.kind)) : [],\n"
             "      metadata: raw.metadata || {}, region: raw.region };",
             "      turnRestrictions: Array.isArray(sourceTurnRestrictions) ? sourceTurnRestrictions.filter(r => r && r.viaNode != null && r.fromWay != null && r.toWay != null && [\"no\", \"only\"].includes(r.kind)) : [],\n"
-            "      metadata, region };"
+            "      metadata, region, _spatialReady: false, _segmentsReady: false };"
         ),
     ]
     patched = source
@@ -142,7 +151,66 @@ def patch_osm_graph(source: str) -> str:
                 f"Graph conversion source block #{block_index} expected once, found {matches}: {preview}"
             )
         patched = patched.replace(old, new, 1)
+
+    index_replacements = [
+        (
+            "    if (graph.spatial && Object.keys(graph.spatial).length) return graph.spatial;",
+            "    if (graph._spatialReady === true) return graph.spatial;"
+        ),
+        (
+            "    graph.spatial = spatial;\\n    return spatial;",
+            "    graph.spatial = spatial;\\n    graph._spatialReady = true;\\n    return spatial;"
+        ),
+        (
+            "    if (graph.segments && Object.keys(graph.segments).length) return graph.segments;",
+            "    if (graph._segmentsReady === true) return graph.segments;"
+        ),
+        (
+            "    graph.segments = segments;\\n    return segments;\\n  }",
+            "    graph.segments = segments;\\n    graph._segmentsReady = true;\\n    return segments;\\n  }"
+        ),
+        (
+            "const spatial = graph.spatial && Object.keys(graph.spatial).length ? graph.spatial : (graph.spatial = buildNodeSpatialIndex(graph));",
+            "const spatial = graph._spatialReady === true ? graph.spatial : buildNodeSpatialIndex(graph);"
+        ),
+        (
+            "const segments = graph.segments && Object.keys(graph.segments).length ? graph.segments : (graph.segments = buildSegmentIndex(graph));",
+            "const segments = graph._segmentsReady === true ? graph.segments : buildSegmentIndex(graph);"
+        ),
+    ]
+    for old, new in index_replacements:
+        if old not in patched:
+            if new in patched:
+                continue
+            raise ValueError("Missing spatial-index readiness anchor: " + old[:100])
+        if patched.count(old) != 1:
+            raise ValueError("Ambiguous spatial-index readiness anchor: " + old[:100])
+        patched = patched.replace(old, new, 1)
+
+    if "Object.keys(graph.spatial).length" in patched or "Object.keys(graph.segments).length" in patched:
+        raise ValueError("Per-call Object.keys index checks remain")
     return patched
+
+
+def patch_navigation(source: str) -> str:
+    # Avoid copying the full node and adjacency dictionaries for every route request.
+    old_nodes = "    const nodes = { ...graph.nodes }, adjacency = { ...graph.adjacency };"
+    new_nodes = (
+        "    // Prototype overlays keep the regional graph shared; only virtual endpoints are own properties.\\n"
+        "    const nodes = Object.create(graph.nodes);\\n"
+        "    const adjacency = Object.create(graph.adjacency);"
+    )
+    old_overlay = "    const overlay = { ...graph, nodes, adjacency };"
+    new_overlay = (
+        "    const overlay = Object.create(graph);\\n"
+        "    overlay.nodes = nodes;\\n"
+        "    overlay.adjacency = adjacency;"
+    )
+    if new_nodes in source and new_overlay in source:
+        return source
+    if source.count(old_nodes) != 1 or source.count(old_overlay) != 1:
+        raise ValueError("Expected exact legacy navigation overlay anchors")
+    return source.replace(old_nodes, new_nodes, 1).replace(old_overlay, new_overlay, 1)
 
 
 def patch_app(source: str) -> str:
