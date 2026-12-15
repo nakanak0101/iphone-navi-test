@@ -42,6 +42,7 @@ This avoids constructing and retaining a single 98.9 MB response Blob. It is not
 
 - CI includes a synthetic expired-partial-stage test that verifies all associated chunk and metadata keys are pruned while currently installed PMTiles data stays available.
 - Missing or tampered stored chunks must fail closed and never return partial range bytes.
+- A simulated IndexedDB quota/write failure after the first committed chunk must trigger stage cleanup, leaving no partial stage key, metadata key, or chunk record.
 - The test harness injects cleanup dependencies; it is not a substitute for Safari's real IndexedDB transaction, quota, eviction or crash behavior.
 
 ## Still required on an iPhone
