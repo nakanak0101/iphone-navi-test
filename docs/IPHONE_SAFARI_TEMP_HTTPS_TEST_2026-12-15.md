@@ -9,7 +9,7 @@ Open a successfully built Chiba offline package on a real iPhone using Safari ov
 ## Requirements
 
 - A Chiba offline package ZIP from a **successful** GitHub Actions run.
-- Windows PowerShell and Python 3.
+- Windows PowerShell and Python 3.7 or later (required by the threaded test server).
 - `cloudflared` installed and available in PATH, version **2026.9.2 or later**. The minimum version is required for Quick Tunnel email protection.
 - An email inbox that can receive Cloudflare's one-time PIN.
 
