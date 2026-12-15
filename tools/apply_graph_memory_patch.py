@@ -259,19 +259,23 @@ def patch_app(source: str) -> str:
 def patch_app_dir(app_dir: Path) -> bool:
     graph_path = app_dir / "js" / "osm-graph.js"
     app_path = app_dir / "js" / "app.js"
-    if not graph_path.is_file() or not app_path.is_file():
-        raise FileNotFoundError("Expected js/osm-graph.js and js/app.js in the application tree")
+    navigation_path = app_dir / "js" / "navigation.js"
+    if not graph_path.is_file() or not app_path.is_file() or not navigation_path.is_file():
+        raise FileNotFoundError("Expected js/osm-graph.js, js/app.js and js/navigation.js in the application tree")
     graph_old = graph_path.read_text(encoding="utf-8")
     app_old = app_path.read_text(encoding="utf-8")
+    navigation_old = navigation_path.read_text(encoding="utf-8")
     graph_new = patch_osm_graph(graph_old)
     app_new = patch_app(app_old)
-    changed = graph_new != graph_old or app_new != app_old
+    navigation_new = patch_navigation(navigation_old)
+    changed = graph_new != graph_old or app_new != app_old or navigation_new != navigation_old
     if graph_new != graph_old:
-        graph_path.write_text(graph_new, encoding="utf-8", newline="\n")
+        graph_path.write_text(graph_new, encoding="utf-8", newline="\\n")
     if app_new != app_old:
-        app_path.write_text(app_new, encoding="utf-8", newline="\n")
+        app_path.write_text(app_new, encoding="utf-8", newline="\\n")
+    if navigation_new != navigation_old:
+        navigation_path.write_text(navigation_new, encoding="utf-8", newline="\\n")
     return changed
-
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
