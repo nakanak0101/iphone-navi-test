@@ -1,0 +1,101 @@
+name: iPhone NAVI parallel guardrails
+
+on:
+  pull_request:
+    branches:
+      - experiment/routing-load-step1-validated-20261215
+    paths:
+      - "tools/ci/**"
+      - "tools/inspect_pmtiles_transfer_boundary.js"
+      - "tools/iphone-test-https/**"
+      - "tests/test_geofabrik_curl_retry_wrapper.sh"
+      - "tests/pmtiles-transfer-boundary.test.js"
+      - "tools/apply_safe_mode_map_only_patch.py"
+      - "tests/test_safe_mode_map_only_patch.py"
+      - "docs/GEOFABRIK_DOWNLOAD_RETRY.md"
+      - "docs/PMTILES_STREAMING_BOUNDARY.md"
+      - "docs/IPHONE_SAFARI_TEMP_HTTPS_TEST_2026-12-15.md"
+      - ".github/workflows/parallel-guardrails.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parallel-guardrails-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-guardrails:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check shell scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n tools/ci/curl-retry-wrapper.sh tests/test_geofabrik_curl_retry_wrapper.sh
+          bash tests/test_geofabrik_curl_retry_wrapper.sh
+
+      - name: Check PMTiles transfer boundary test structure
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check tools/inspect_pmtiles_transfer_boundary.js
+          node --check tests/pmtiles-transfer-boundary.test.js
+
+      - name: Check PowerShell script structure
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          scripts = [
+              Path("tools/iphone-test-https/start-local-server.ps1"),
+              Path("tools/iphone-test-https/start-quick-tunnel.ps1"),
+          ]
+          for path in scripts:
+              if not path.is_file():
+                  raise SystemExit(f"Missing expected script: {path}")
+              text = path.read_text(encoding="utf-8")
+              if not text.startswith("# "):
+                  raise SystemExit(f"Missing script header: {path}")
+              if "0.0.0.0" in text:
+                  raise SystemExit(f"Unsafe non-loopback bind found: {path}")
+          tunnel = scripts[1].read_text(encoding="utf-8")
+          for required in ("--allowed-mail", "2026.9.2", "tunnel --url"):
+              if required not in tunnel:
+                  raise SystemExit(f"Missing required email-protected tunnel guard: {required}")
+          print("PASS: PowerShell launcher structure and loopback/email-protection guardrails")
+          PY
+
+      - name: Check Safe Mode patcher regression test structure
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/apply_safe_mode_map_only_patch.py tests/test_safe_mode_map_only_patch.py
+          grep -Fq "MAP_ONLY_LABEL" tools/apply_safe_mode_map_only_patch.py
+          grep -Fq "legacy" tests/test_safe_mode_map_only_patch.py
+
+      - name: Check docs do not imply completed device test
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fq "PowerShell execution has not yet been run" docs/IPHONE_SAFARI_TEMP_HTTPS_TEST_2026-12-15.md
+          grep -Fq "No physical iPhone test is claimed" docs/IPHONE_SAFARI_FIELD_TEST_2026-12-15.md
+          grep -Fq "still retains the received Blob" docs/PMTILES_STREAMING_BOUNDARY.md
