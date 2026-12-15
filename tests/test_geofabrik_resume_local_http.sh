@@ -83,9 +83,9 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.close_connection = True
 
-        if type(self).request_count == 1:
-            # Deliberately break the first resumed response after 128 KiB.
-            # curl must retry and request the remaining bytes from the new offset.
+        if type(self).request_count in (1, 3):
+            # Interrupt both test transfers after 128 KiB. The first starts
+            # from a seeded partial file; the second starts with no output file.
             try:
                 self.wfile.write(source[start:start + 131072])
                 self.wfile.flush()
@@ -133,22 +133,31 @@ if ! cmp -s "$SOURCE" "$OUTPUT"; then
   cmp -l "$SOURCE" "$OUTPUT" | head -5 || true
   exit 1
 fi
+
+# Also verify a brand-new download starts without a Range header, then resumes
+# from the bytes already written when its first response is interrupted.
+FRESH_OUTPUT="$TMP/kanto-fresh.pbf"
+timeout 40s env REAL_CURL_PATH="$CURL" bash "$WRAPPER" \
+  --fail --silent --show-error --location --output "$FRESH_OUTPUT" --max-time 1800 "$URL"
+if ! cmp -s "$SOURCE" "$FRESH_OUTPUT"; then
+  echo "Fresh download differs from source" >&2
+  exit 1
+fi
+
 "$PYTHON" - "$RANGE_LOG" <<'PY'
 from pathlib import Path
 import re
 import sys
 lines = Path(sys.argv[1]).read_text(encoding="ascii").splitlines()
-if len(lines) < 2:
-    raise SystemExit(f"Expected a retry request after the interrupted response; got {lines!r}")
-starts = []
-for line in lines:
-    match = re.fullmatch(r"bytes=(\d+)-", line)
-    if not match:
-        raise SystemExit(f"Expected a byte Range request, got {line!r}")
-    starts.append(int(match.group(1)))
-if starts[0] != 1048576:
-    raise SystemExit(f"First request did not resume the seeded partial file: {starts!r}")
-if starts[1] <= starts[0]:
-    raise SystemExit(f"Retry did not resume beyond the first partial response: {starts!r}")
-print(f"PASS: curl resumed the interrupted local PBF response at byte {starts[1]}; final file matches source")
+expected_prefix = ["bytes=1048576-", "bytes=1179648-", "NO_RANGE", "bytes=131072-"]
+if lines != expected_prefix:
+    raise SystemExit(f"Unexpected Range request sequence: {lines!r}")
+partial_start = int(re.fullmatch(r"bytes=(\d+)-", lines[0]).group(1))
+resumed_start = int(re.fullmatch(r"bytes=(\d+)-", lines[1]).group(1))
+fresh_resumed_start = int(re.fullmatch(r"bytes=(\d+)-", lines[3]).group(1))
+if partial_start != 1048576 or resumed_start <= partial_start:
+    raise SystemExit(f"Seeded partial file did not resume from the advanced offset: {lines!r}")
+if fresh_resumed_start != 131072:
+    raise SystemExit(f"Fresh download did not resume from byte 131072: {lines!r}")
+print("PASS: seeded partial and fresh downloads both resumed from the correct local HTTP Range offsets")
 PY
