@@ -9,10 +9,10 @@ trap 'rm -rf "$TMP"' EXIT
 cat > "$TMP/fake-curl" <<'FAKE'
 #!/usr/bin/env bash
 if [[ " $* " == *" --write-out "* ]]; then
-  printf '%s\\n' "$@" > "$CAPTURE_RESOLVE"
+  printf '%s\n' "$@" > "$CAPTURE_RESOLVE"
   printf '%s' "$RESOLVED_URL"
 else
-  printf '%s\\n' "$@" > "$CAPTURE_ARGS"
+  printf '%s\n' "$@" > "$CAPTURE_ARGS"
 fi
 FAKE
 chmod +x "$TMP/fake-curl"
@@ -71,7 +71,7 @@ fi
 # Unrelated small asset requests must pass through unchanged.
 CAPTURE_ARGS="$TMP/other.args" REAL_CURL_PATH="$TMP/fake-curl" \
   bash "$WRAPPER" --fail --location "https://example.com/vendor.js"
-printf '%s\\n' --fail --location "https://example.com/vendor.js" > "$TMP/expected.args"
+printf '%s\n' --fail --location "https://example.com/vendor.js" > "$TMP/expected.args"
 cmp "$TMP/expected.args" "$TMP/other.args"
 
 echo "PASS: Geofabrik latest URL is pinned to a dated asset; retries use fresh resume offsets; unrelated curl requests remain unchanged"
