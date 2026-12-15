@@ -42,7 +42,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\tools\iphone-test-https\start-local-server.ps1 -PackageDir "C:\iPhoneNaviTest\chiba-package"
 ```
 
-Keep this PowerShell window open. The script checks for core package files and starts Python's static server on `127.0.0.1:8080` only. It deliberately does not bind to `0.0.0.0` or the PC's LAN address.
+Keep this PowerShell window open. The script checks for core package files and starts the repository's `range_static_server.py` on `127.0.0.1:8080` only. Unlike Python's basic `http.server` command, this helper supports single-byte HTTP Range requests with `206 Partial Content`, which the PMTiles reader needs to fetch archive sections. It streams the requested byte interval in bounded 256 KiB reads, answers HEAD metadata requests, rejects malformed/unsatisfiable ranges, blocks path traversal and symlinks escaping the extracted package, and never binds to `0.0.0.0` or the PC's LAN address.
 
 To use another port, add `-Port 8090` to this command and use the same port in the tunnel command.
 
