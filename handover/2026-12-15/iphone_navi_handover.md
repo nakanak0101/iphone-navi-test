@@ -126,3 +126,15 @@ The full downloadable handover ZIP contains the actual binary artifacts as neste
 - PWA source review archive: 7,175,971 bytes, SHA-256 `c827246cc70bcce3aee9817024d5d8734f00388fb83cedb4ab4458abce51821a`.
 
 Original Actions artifacts are available from build Run [49440269900](https://github.com/nakanak0101/iphone-navi-test/actions/runs/49440269900) and expire according to GitHub artifact retention. The complete handover bundle includes a `MANIFEST.json` with all file paths, byte sizes and SHA-256 values, and has passed ZIP CRC validation.
+
+
+## 15. PR #11 review caveats found during follow-up (2026-12-15)
+The following items are deliberately recorded as **not yet complete**; a test fixture or build-time metadata must not be described as a production-runtime implementation.
+
+- `tests/spatial-index-readiness.test.js` loads the graph module, but defines its own local `nearest()`, `nearestSegments()`, and index-builder functions. Its 80,000-cell / 2,000-call timing result is a synthetic contract check; it does not call or benchmark the production lookup functions.
+- `tools/apply_graph_memory_patch.py` does not currently add `_spatialReady` / `_segmentsReady` flags or patch the production `nearest` / `nearestSegments` functions. Avoid claiming that repeated production key enumeration has been fixed. The real implementation and an actual-runtime benchmark remain open.
+- `tools/measure_mobile_payload.py` and `tools/finalize_package_integrity.py` generate streamed PMTiles SHA-256 and 4 MiB chunk hashes in build metadata. The iPhone download/runtime path has not yet been wired to consume these hashes and incrementally verify chunks; client-side verification remains open.
+- The package preparation step in `.github/workflows/validate-v162.yml` currently appends the Python string `"\\n"` to `build-info.json`. In a Python string literal this writes the two characters backslash+n, not a line break, and can make strict JSON parsing fail. Correct it to `"\n"` and add a CI test that parses the emitted file before treating package provenance as verified.
+- PR #11 Run [49480501506](https://github.com/nakanak0101/iphone-navi-test/actions/runs/49480501506) had reached the full Chiba data build at the last status check. Do not interrupt that build to apply the above fixes; verify its result, then batch the small workflow/test corrections and rerun.
+
+These caveats do not invalidate the already-completed source-level and synthetic tests. They define the remaining proof needed before calling the corresponding production behaviors complete.
