@@ -62,7 +62,7 @@ def main() -> None:
     args = parser.parse_args()
     manifest = build_manifest(args.app_dir, args.source_commit, args.workflow_run_id)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    args.output.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"PASS: audited {manifest['fileCount']} runtime files; source={args.source_commit}; run={args.workflow_run_id}")
 
 
