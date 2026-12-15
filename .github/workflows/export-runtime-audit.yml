@@ -64,10 +64,11 @@ jobs:
           find "$APP" -type f -printf '%P\\t%m\\n' | sort > "$RUNNER_TEMP/runtime-audit/source-modes-before-normalization.tsv"
           find "$APP" -type d -exec chmod 0755 {} +
           find "$APP" -type f -exec chmod 0644 {} +
-          python tools/apply_runtime_source_audit.py --app-dir "$APP" --output "$RUNNER_TEMP/runtime-audit/runtime-source-manifest.json"
+          SOURCE_COMMIT="${{ github.event.pull_request.head.sha || github.sha }}"
+          python tools/apply_runtime_source_audit.py --app-dir "$APP" --output "$RUNNER_TEMP/runtime-audit/runtime-source-manifest.json" --source-commit "$SOURCE_COMMIT"
           cp -a "$APP/js" "$APP/sw.js" "$APP/index.html" "$RUNNER_TEMP/runtime-audit/"
           cp -a "$APP/tools" "$RUNNER_TEMP/runtime-audit/"
-          printf '{"sourceCommit":"%s","workflowRunId":"%s"}\\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/runtime-audit/audit-origin.json"
+          printf '{"sourceCommit":"%s","workflowRunId":"%s","sourceRef":"%s"}\\n' "$SOURCE_COMMIT" "$GITHUB_RUN_ID" "${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}" > "$RUNNER_TEMP/runtime-audit/audit-origin.json"
           find "$RUNNER_TEMP/runtime-audit" -type f -printf '%P\\t%s\\n' | sort
 
       - name: Upload patched runtime source archive
