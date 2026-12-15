@@ -20,6 +20,11 @@ function createStorageResilienceHarness(seed=new Map()){
   const openDatabase=async()=>({
     transaction(){
       const tx={objectStore(){return {
+        getAllKeys(){
+          const request={};
+          queueMicrotask(()=>{request.result=[...records.keys()];request.onsuccess?.();});
+          return request;
+        },
         delete(key){records.delete(key);},
         put(value,key){records.set(key,value instanceof Uint8Array?value.slice():value);}
       };}};
