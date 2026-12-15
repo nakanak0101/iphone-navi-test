@@ -91,6 +91,7 @@ def patch_app(source: str) -> str:
             "if (graphBootSafeMode) { status(\"道路データはSafe Mode中です。設定から手動で再試行してください\"); return; }",
             'const priorGraphBootAttempt = readGraphBootAttempt();',
             'retryGraphBootButton = $("retryGraphBoot")',
+            'const saved = await NaviDataManager.installed("chiba");',
             "await loadOfflineRegion(\"chiba\");",
         )
         missing = [item for item in required if item not in source]
@@ -185,8 +186,12 @@ def patch_app(source: str) -> str:
     boot_new = """  const retryGraphBootButton = $("retryGraphBoot");
   retryGraphBootButton.addEventListener("click", async () => {
     retryGraphBootButton.disabled = true;
-    status("保存済み道路データを手動で再読み込みしています…");
+    status("保存済み道路データの状態を確認しています…");
     try {
+      const saved = await NaviDataManager.installed("chiba");
+      if (!saved) {
+        throw new Error("千葉県のオフラインデータが見つかりません。先に地域データをダウンロードしてください");
+      }
       await loadOfflineRegion("chiba");
       $("turnInstruction").textContent = "目的地を入力してください";
       status("千葉県の保存済みオフラインデータを再読み込みしました");
