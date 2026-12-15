@@ -117,9 +117,15 @@ class GraphMemoryPatchTests(unittest.TestCase):
                 super().__init__()
                 self.prototype = prototype
             def __getitem__(self, key):
-                return super().__getitem__(key) if key in self else self.prototype[key]
+                if dict.__contains__(self, key):
+                    return dict.__getitem__(self, key)
+                return self.prototype[key]
             def get(self, key, default=None):
-                return self[key] if key in self or key in self.prototype else default
+                if dict.__contains__(self, key):
+                    return dict.__getitem__(self, key)
+                if key in self.prototype:
+                    return self.prototype[key]
+                return default
             def __contains__(self, key):
                 return dict.__contains__(self, key) or key in self.prototype
 
