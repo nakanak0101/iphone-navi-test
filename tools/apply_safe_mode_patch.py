@@ -90,7 +90,7 @@ def patch_app(source: str) -> str:
             "function showGraphBootSafeMode(message)",
             "if (graphBootSafeMode) { status(\"道路データはSafe Mode中です。設定から手動で再試行してください\"); return; }",
             'const priorGraphBootAttempt = readGraphBootAttempt();',
-            'id="retryGraphBoot"',
+            'retryGraphBootButton = $("retryGraphBoot")',
             "await loadOfflineRegion(\"chiba\");",
         )
         missing = [item for item in required if item not in source]
