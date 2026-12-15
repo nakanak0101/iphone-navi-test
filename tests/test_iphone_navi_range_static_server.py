@@ -107,7 +107,8 @@ def main() -> int:
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait(timeout=5)
-            if outside.exists():\n                outside.unlink()
+            if outside.exists():
+                outside.unlink()
     return 0
 
 
