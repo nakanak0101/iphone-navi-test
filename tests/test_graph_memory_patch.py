@@ -143,8 +143,8 @@ class GraphMemoryPatchTests(unittest.TestCase):
         self.assertTrue("__nav_start__" in nodes)
         self.assertFalse("__nav_start__" in baseline["nodes"])
         self.assertFalse("__nav_start__" in baseline["adjacency"])
-        self.assertEqual(baseline["nodes"].keys(), {"road-A", "road-B"}.keys())
-        self.assertEqual(baseline["adjacency"].keys(), {"road-A", "road-B"}.keys())
+        self.assertEqual(set(baseline["nodes"]), {"road-A", "road-B"})
+        self.assertEqual(set(baseline["adjacency"]), {"road-A", "road-B"})
 
     def test_app_uses_consume_mode_and_reads_graph_metadata_afterward(self):
         patched = patch_app(APP_FIXTURE)
