@@ -97,6 +97,24 @@ async function main() {
     { aborted: false }, () => {}, async () => {}), /サイズ検証に失敗/);
   await assert.rejects(api.streamPMTilesResponse(responseFromPieces([bytes]), file, "abort-key", 0, bytes.length,
     { aborted: true }, () => {}, async () => {}), /aborted/);
+
+  // A storage/quota failure after one committed chunk must clean up the partial stage.
+  {
+    const h=createStorageResilienceHarness();
+    const writeChunk=async(key,index,chunk,metadata,storedBytes)=>{
+      if(index===1)throw new Error("simulated IndexedDB quota failure");
+      h.records.set(key+":chunk:"+index,chunk.slice());
+      h.records.set(key,{kind:"pmtiles-chunks",bytes:metadata.bytes,chunkBytes:metadata.sha256ChunkBytes,
+        chunkCount:index+1,storedBytes,createdAt:Date.now(),sha256Chunks:metadata.sha256Chunks});
+      h.records.set(key+":meta",{kind:"pmtiles-chunks"});
+    };
+    await assert.rejects(api.streamPMTilesResponse(responseFromPieces([bytes]),file,"quota-stage",0,bytes.length,
+      {aborted:false},()=>{},writeChunk),/simulated IndexedDB quota failure/);
+    assert.equal(h.records.has("quota-stage:chunk:0"),true,"first chunk is committed before the simulated storage failure");
+    await api.deleteKeys(["quota-stage"],h.openDatabase);
+    assert.equal([...h.records.keys()].some(key=>key==="quota-stage"||key.startsWith("quota-stage:chunk:")||key==="quota-stage:meta"),false,
+      "failed storage stage and all partial chunks must be removed");
+  }
   await assert.rejects(source.getBytes(bytes.length - 2, 4), /読み出し範囲が不正/);
   await assert.rejects(api.createChunkedPMTilesSource("broken", { kind: "pmtiles-chunks", bytes: 65537,
     chunkBytes: 65536, chunkCount: 2, sha256Chunks: ["0".repeat(64),"0".repeat(64)] }, async () => null).getBytes(0, 2),
