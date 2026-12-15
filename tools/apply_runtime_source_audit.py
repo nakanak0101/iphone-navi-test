@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a reproducible manifest for the extracted, patched iPhone NAVI runtime."""
+"""Create a reproducible manifest after the runtime package mode-normalization step."""
 
 from __future__ import annotations
 
