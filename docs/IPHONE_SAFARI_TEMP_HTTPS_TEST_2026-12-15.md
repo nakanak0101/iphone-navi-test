@@ -74,6 +74,19 @@ Press **Ctrl+C** in the tunnel window, then press **Ctrl+C** in the local-server
 - Do not put personal information, tokens, API keys, or private user data in the package.
 - This route does not publish to GitHub Pages or Firebase and does not modify production deployment settings.
 
+
+## Upstream authentication caveat (checked 2026-12-15)
+
+Cloudflare's official documentation now describes email PIN protection for Quick Tunnels through `--allowed-mail` (cloudflared 2026.9.2 or later):
+https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/
+
+However, the upstream cloudflared issue [#1752](https://github.com/cloudflare/cloudflared/issues/1752) remains open as checked on 2026-12-15. It reports that an email-authenticated Quick Tunnel can challenge the same browser again only seconds after a successful PIN login. Later comments include Windows and iPhone reproductions; the exact root cause and a verified fixed release are not established.
+
+Therefore, treat this route as **not yet confirmed reliable for the full PWA test**. After completing the PIN step, verify that the app shell, JavaScript, CSS, manifest, and subsequent requests all continue loading. If Safari is repeatedly redirected to the email check or receives authentication errors, stop both processes and record the result. **Do not remove `--allowed-mail` to work around the problem**, because that would expose the package to anyone holding the temporary URL.
+
+A private alternative is Tailscale Serve: it can proxy a loopback HTTP server to an HTTPS URL available only within the same tailnet, with access governed by tailnet ACLs. It requires Tailscale on both the PC and iPhone and HTTPS certificates enabled for the tailnet. It is a separate option, not part of these scripts:
+https://tailscale.com/docs/use-cases/application-testing/share-local-dev-server-with-team
+
 ## Known limitations
 
 Quick Tunnels are for development/testing and have no uptime guarantee. The URL is temporary and changes on restart. This is a test access route, not a permanent hosting design. Cloudflare documents a 200 in-flight-request limit per Quick Tunnel and no Server-Sent Events support; the current static PWA test does not require SSE.
