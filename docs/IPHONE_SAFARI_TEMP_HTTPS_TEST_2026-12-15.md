@@ -84,8 +84,10 @@ However, the upstream cloudflared issue [#1752](https://github.com/cloudflare/cl
 
 Therefore, treat this route as **not yet confirmed reliable for the full PWA test**. After completing the PIN step, verify that the app shell, JavaScript, CSS, manifest, and subsequent requests all continue loading. If Safari is repeatedly redirected to the email check or receives authentication errors, stop both processes and record the result. **Do not remove `--allowed-mail` to work around the problem**, because that would expose the package to anyone holding the temporary URL.
 
-A private alternative is Tailscale Serve: it can proxy a loopback HTTP server to an HTTPS URL available only within the same tailnet, with access governed by tailnet ACLs. It requires Tailscale on both the PC and iPhone and HTTPS certificates enabled for the tailnet. It is a separate option, not part of these scripts:
+A private alternative candidate is Tailscale Serve: it can proxy a loopback HTTP server to an HTTPS URL available only within the same tailnet, with access governed by tailnet ACLs. It requires Tailscale on both the PC and iPhone and HTTPS certificates enabled for the tailnet. It is a separate option, not part of these scripts:
 https://tailscale.com/docs/use-cases/application-testing/share-local-dev-server-with-team
+
+Tailscale is not a guaranteed iPhone fallback either: upstream issue [#19147](https://github.com/tailscale/tailscale/issues/19147) records Safari HTTPS/DNS failures on some iOS devices; a comment dated 2026-12-12 reports iPhone 13 / iOS 27.2.1 and a tailnet-policy workaround. Test the actual iPhone before relying on this route. Do not change broad tailnet ACLs or DNS policy just to make the test work; keep any policy change narrow to the intended device and revert it afterward.
 
 ## Known limitations
 
