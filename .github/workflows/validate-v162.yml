@@ -78,14 +78,33 @@ jobs:
 
       - name: Install OSM and PMTiles build dependencies
         shell: bash
+        env:
+          PIP_DISABLE_PIP_VERSION_CHECK: "1"
+          PIP_DEFAULT_TIMEOUT: "45"
         run: |
           set -euo pipefail
-          python -m pip install --upgrade pip
-          python -m pip install -r "$APP_DIR/tools/requirements.txt"
-          go install github.com/protomaps/go-pmtiles@v1.31.2
+          python -m pip install --no-cache-dir --retries 2 -r "$APP_DIR/tools/requirements.txt"
           GOBIN="$(go env GOPATH)/bin"
-          test -x "$GOBIN/go-pmtiles"
-          ln -sfn "$GOBIN/go-pmtiles" "$GOBIN/pmtiles"
+          mkdir -p "$GOBIN"
+          # Prefer the pinned release binary. Fall back to the same pinned Go module if needed.
+          PMTILES_VERSION="1.31.2"
+          PMTILES_URL="https://github.com/protomaps/go-pmtiles/releases/download/v${PMTILES_VERSION}/go-pmtiles_${PMTILES_VERSION}_Linux_x86_64.tar.gz"
+          if curl --fail --location --retry 2 --connect-timeout 15 --max-time 120 "$PMTILES_URL" -o "$RUNNER_TEMP/go-pmtiles.tar.gz"; then
+            tar -xzf "$RUNNER_TEMP/go-pmtiles.tar.gz" -C "$RUNNER_TEMP"
+            if [ -x "$RUNNER_TEMP/pmtiles" ]; then
+              install -m 0755 "$RUNNER_TEMP/pmtiles" "$GOBIN/pmtiles"
+            elif [ -x "$RUNNER_TEMP/go-pmtiles" ]; then
+              install -m 0755 "$RUNNER_TEMP/go-pmtiles" "$GOBIN/go-pmtiles"
+              ln -sfn "$GOBIN/go-pmtiles" "$GOBIN/pmtiles"
+            else
+              echo "Pinned PMTiles archive did not contain an expected binary" >&2
+              exit 1
+            fi
+          else
+            go install github.com/protomaps/go-pmtiles@v${PMTILES_VERSION}
+            test -x "$GOBIN/go-pmtiles"
+            ln -sfn "$GOBIN/go-pmtiles" "$GOBIN/pmtiles"
+          fi
           echo "$GOBIN" >> "$GITHUB_PATH"
           "$GOBIN/pmtiles" --help >/dev/null
 
