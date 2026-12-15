@@ -1,0 +1,72 @@
+# OSM turn-restriction accounting contract
+
+Status: specification and audit checklist. This does not claim that the historical Chiba counts have been fully reconciled.
+
+## 1. Why the counters must not be added blindly
+
+A compiler pipeline often reports overlapping dimensions:
+- all OSM restriction relations found in the PBF extract;
+- relations spatially relevant to the clipped region;
+- relations whose via-node/via-way geometry intersects the emitted graph;
+- relations supported by the compiler;
+- relations rejected as malformed or unsupported;
+- relations whose referenced from/to way or via element is outside the graph.
+
+These are not necessarily mutually exclusive. A single relation may be spatially relevant, unsupported because it is conditional, and also have a missing way reference. Adding such counters can double-count.
+
+## 2. Required mutually exclusive primary disposition
+
+Every relation discovered by the source scan must receive exactly one primary disposition:
+1. `compiled` — all required members resolved and the restriction encoded in the output graph.
+2. `outside_graph` — valid relation, but required members are outside the clipped/emitted graph.
+3. `unsupported_semantics` — relation intersects the target area but requires a semantic feature not implemented by this compiler, such as via-way, conditional, vehicle-specific, or same-way non-U-turn behavior.
+4. `malformed` — required tags or members are missing/invalid or the relation violates the source schema.
+5. `ambiguous` — references exist but cannot be mapped to a unique directed transition using available geometry.
+6. `duplicate` — exact semantic duplicate of another relation; retain a reference to the canonical relation.
+7. `filtered_by_profile` — relation is outside the configured routing profile by an explicit documented rule. Do not use this for unknown or unsupported semantics.
+
+The total identity must hold:
+`found = compiled + outside_graph + unsupported_semantics + malformed + ambiguous + duplicate + filtered_by_profile`.
+
+No relation may remain unclassified. The audit should also report secondary flags, but secondary flags must not be included in the primary sum.
+
+## 3. Secondary dimensions
+
+Each relation should also record:
+- restriction value: `no_*`, `only_*`, or unknown;
+- via type: `via_node`, `via_way`, multiple via members, or invalid;
+- conditional: absent, supported expression, or unsupported expression;
+- vehicle applicability: generic, motor_vehicle, motorcar, hgv, bus, bicycle, foot, other, or unknown;
+- member resolution: from-way present/missing, to-way present/missing, via element present/missing;
+- clipping: wholly inside, intersects boundary, wholly outside;
+- relation source ID for diagnostics in build artifacts only.
+
+Avoid exposing OSM relation IDs in user-facing mobile diagnostics.
+
+## 4. Reconciliation of the historical Chiba report
+
+The previously observed report contained:
+- `restrictionRelationsFound = 6,939`
+- `turnRestrictionsCompiled = 609`
+- `turnRestrictionsUnsupported = 1,788`
+- `turnRestrictionsOutsideGraph = 4,523`
+
+The three outcome counters total 6,920, leaving 19 not accounted for under the simplistic assumption that the counters are disjoint and exhaustive. That is a discrepancy to investigate, not proof that exactly 19 relations were dropped. The counters may overlap or use different filters/stages.
+
+Do not patch the report by assigning the residual 19 to a guessed category. Rebuild the counter flow from the exact compiler source, add a synthetic relation fixture for every disposition, then run the audit on the same PBF snapshot and region polygon.
+
+## 5. Required tests
+
+- A fixture for every primary disposition.
+- Exactly-one-primary-disposition assertion per relation.
+- Sum-to-found invariant.
+- Secondary flags may overlap without changing the primary sum.
+- Duplicate canonicalization remains deterministic.
+- Boundary-crossing way/via members resolve consistently.
+- Unsupported conditional and via-way relations remain visible as unsupported; they must not silently become unrestricted.
+- Missing from/to/via references are separately explained.
+- Deterministic output across repeated builds from the same PBF and configuration.
+
+## 6. Acceptance
+
+Do not claim the 6,939 historical relations reconcile until the same-source rebuild emits the mutually exclusive breakdown and the primary total matches exactly. Keep the routing policy conservative: an unresolved restriction must not be converted into an unrestricted movement. This is a reporting and audit specification; it does not change routing behavior.
