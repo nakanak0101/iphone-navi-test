@@ -246,6 +246,31 @@ jobs:
           node tests/production-spatial-lookup.test.js "$APP_DIR/js/osm-graph.js"
           python -m py_compile "$APP_DIR/tools/build_region.py" "$APP_DIR/tools/routing_rules.py"
 
+      - name: Prepare exact routing builder source audit bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          AUDIT_DIR="$RUNNER_TEMP/routing-builder-source-audit"
+          mkdir -p "$AUDIT_DIR/tools" "$AUDIT_DIR/tests"
+          cp "$APP_DIR/tools/routing_rules.py" "$AUDIT_DIR/tools/"
+          cp "$APP_DIR/tools/build_region.py" "$AUDIT_DIR/tools/"
+          cp "$APP_DIR/tests/routing_rules_test.py" "$AUDIT_DIR/tests/"
+          {
+            echo "source_archive=iphone_navi_v1_6.zip"
+            echo "source_version=$(cat "$APP_DIR/VERSION.txt")"
+            echo "workflow_run=\${GITHUB_RUN_ID}"
+            echo "workflow_sha=\${GITHUB_SHA}"
+            sha256sum "$AUDIT_DIR/tools/routing_rules.py" "$AUDIT_DIR/tools/build_region.py" "$AUDIT_DIR/tests/routing_rules_test.py"
+          } > "$AUDIT_DIR/SHA256SUMS.txt"
+
+      - name: Upload exact routing builder source audit bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: routing-builder-source-audit
+          path: \${{ runner.temp }}/routing-builder-source-audit/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Run V1.6.3 routing contract simulations (spec-only)
         shell: bash
         run: |
