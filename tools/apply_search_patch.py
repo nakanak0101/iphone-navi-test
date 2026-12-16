@@ -4,14 +4,19 @@ from __future__ import annotations
 
 import argparse
 import os
+import stat
 import subprocess
 import tempfile
 from pathlib import Path
 
 
 def write_atomic(path: Path, content: str) -> None:
+    # mkstemp creates mode 0600 by design. Preserve the target's existing mode
+    # so an atomic content replacement does not silently make web assets unreadable.
+    original_mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644
     fd, tmp = tempfile.mkstemp(prefix=path.name + ".", dir=path.parent)
     try:
+        os.fchmod(fd, original_mode)
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
             stream.write(content)
         os.replace(tmp, path)

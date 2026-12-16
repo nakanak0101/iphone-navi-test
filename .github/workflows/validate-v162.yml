@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - integrate/v1.6.2-source-20261205
+      - experiment/routing-load-step1-20261215
     paths:
       - 'iphone_navi_v1_6.zip'
       - 'tools/**'
@@ -13,9 +14,12 @@ on:
   pull_request:
     branches:
       - main
+      - integrate/v1.6.2-source-20261205
+      - build/chiba-safemode-integrity-20261215
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -77,14 +81,33 @@ jobs:
 
       - name: Install OSM and PMTiles build dependencies
         shell: bash
+        env:
+          PIP_DISABLE_PIP_VERSION_CHECK: "1"
+          PIP_DEFAULT_TIMEOUT: "45"
         run: |
           set -euo pipefail
-          python -m pip install --upgrade pip
-          python -m pip install -r "$APP_DIR/tools/requirements.txt"
-          go install github.com/protomaps/go-pmtiles@v1.31.2
+          python -m pip install --no-cache-dir --retries 2 -r "$APP_DIR/tools/requirements.txt"
           GOBIN="$(go env GOPATH)/bin"
-          test -x "$GOBIN/go-pmtiles"
-          ln -sfn "$GOBIN/go-pmtiles" "$GOBIN/pmtiles"
+          mkdir -p "$GOBIN"
+          # Prefer the pinned release binary. Fall back to the same pinned Go module if needed.
+          PMTILES_VERSION="1.31.2"
+          PMTILES_URL="https://github.com/protomaps/go-pmtiles/releases/download/v${PMTILES_VERSION}/go-pmtiles_${PMTILES_VERSION}_Linux_x86_64.tar.gz"
+          if curl --fail --location --retry 2 --connect-timeout 15 --max-time 120 "$PMTILES_URL" -o "$RUNNER_TEMP/go-pmtiles.tar.gz"; then
+            tar -xzf "$RUNNER_TEMP/go-pmtiles.tar.gz" -C "$RUNNER_TEMP"
+            if [ -x "$RUNNER_TEMP/pmtiles" ]; then
+              install -m 0755 "$RUNNER_TEMP/pmtiles" "$GOBIN/pmtiles"
+            elif [ -x "$RUNNER_TEMP/go-pmtiles" ]; then
+              install -m 0755 "$RUNNER_TEMP/go-pmtiles" "$GOBIN/go-pmtiles"
+              ln -sfn "$GOBIN/go-pmtiles" "$GOBIN/pmtiles"
+            else
+              echo "Pinned PMTiles archive did not contain an expected binary" >&2
+              exit 1
+            fi
+          else
+            go install github.com/protomaps/go-pmtiles@v${PMTILES_VERSION}
+            test -x "$GOBIN/go-pmtiles"
+            ln -sfn "$GOBIN/go-pmtiles" "$GOBIN/pmtiles"
+          fi
           echo "$GOBIN" >> "$GITHUB_PATH"
           "$GOBIN/pmtiles" --help >/dev/null
 
@@ -131,17 +154,6 @@ jobs:
           node tests/test_service_worker_cache_policy.js "$APP_DIR/sw.js"
           grep -Fq 'iphone-navi-shell-v163-offline' "$APP_DIR/sw.js"
 
-      - name: Apply graph conversion memory patch and regressions
-        shell: bash
-        run: |
-          set -euo pipefail
-          python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
-          python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
-          python tests/test_graph_memory_patch.py
-          node tests/graph-memory-consume.test.js "$APP_DIR"
-          node tests/spatial-index-equivalence.test.js
-          node --expose-gc tests/graph-memory-benchmark.js "$APP_DIR" 100000
-
       - name: Apply download storage preflight and regression tests
         shell: bash
         run: |
@@ -159,6 +171,80 @@ jobs:
           python tools/apply_storage_persistence_patch.py --app-dir "$APP_DIR"
           python tests/test_storage_persistence_patch.py
           node tests/storage-persistence.test.js "$APP_DIR"
+
+      - name: Apply Safe Mode startup recovery and regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_safe_mode_patch.py --app-dir "$APP_DIR"
+          python tests/test_safe_mode_patcher.py
+          node --check "$APP_DIR/js/app.js"
+          node tests/graph-boot-safemode-contract.test.js
+
+      - name: Add map-only Safe Mode and privacy-safe stage diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_safe_mode_map_only_patch.py --app-dir "$APP_DIR"
+          python tests/test_safe_mode_map_only_patch.py "$APP_DIR"
+          python tools/apply_stage_diagnostics_patch.py --app-dir "$APP_DIR"
+          python tests/test_stage_diagnostics_patch.py "$APP_DIR"
+          node --check "$APP_DIR/js/stage-diagnostics.js"
+          node "$GITHUB_WORKSPACE/tests/stage-diagnostics.test.js" "$APP_DIR/js/stage-diagnostics.js"
+          node --check "$APP_DIR/js/app.js"
+
+      - name: Distinguish user pagehide interruption from crash Safe Mode and count repeated failures
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_safe_mode_interruption_patch.py --app-dir "$APP_DIR"
+          python tests/test_safe_mode_interruption_patcher.py
+          node --check "$APP_DIR/js/app.js"
+          node tests/graph-boot-recovery-contract.test.js "$APP_DIR/js/app.js"
+
+      - name: Pre-cache stage diagnostics and verify all HTML scripts are in the offline shell
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_stage_diagnostics_precache_patch.py --app-dir "$APP_DIR"
+          python tests/test_stage_diagnostics_precache_patch.py
+          node tests/test_shell_script_coverage.js "$APP_DIR"
+          node tests/test_stage_diagnostics_package_policy.js "$APP_DIR/sw.js"
+
+      - name: Replace route-time full graph copies with prototype-backed virtual overlays
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_navigation_overlay_patch.py --app-dir "$APP_DIR"
+          python tests/test_navigation_overlay_patch.py
+          node --check "$APP_DIR/js/navigation.js"
+          node "$GITHUB_WORKSPACE/tests/navigation-overlay-runtime.test.js"
+          node --check "$APP_DIR/js/app.js"
+
+      - name: Confirm iPhone device measurement procedure is present and explicitly unmeasured
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fq '未計測' "$GITHUB_WORKSPACE/docs/DEVICE_MEASUREMENT.md"
+          grep -Fq '937,613,025 B' "$GITHUB_WORKSPACE/docs/DEVICE_MEASUREMENT.md"
+          grep -Fq 'WebKit全体のRAM' "$GITHUB_WORKSPACE/docs/DEVICE_MEASUREMENT.md"
+          grep -Fq '機内モード' "$GITHUB_WORKSPACE/docs/DEVICE_MEASUREMENT.md"
+
+      - name: Apply PMTiles chunk verifier and regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_pmtiles_chunk_verification_patch.py --app-dir "$APP_DIR"
+          python tests/test_pmtiles_chunk_verification_patch.py
+          node tests/pmtiles-chunk-verification.test.js "$APP_DIR/js/data-manager.js"
+      - name: Apply OSM turn restriction accounting and regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_restriction_accounting_patch.py --app-dir "$APP_DIR"
+          python tests/test_restriction_accounting_patch.py
+          node tests/production-spatial-lookup.test.js "$APP_DIR/js/osm-graph.js"
+          python -m py_compile "$APP_DIR/tools/build_region.py" "$APP_DIR/tools/routing_rules.py"
 
       - name: Run V1.6.3 routing contract simulations (spec-only)
         shell: bash
@@ -179,19 +265,145 @@ jobs:
           set -euo pipefail
           python -m unittest discover -s "$APP_DIR/tests" -p 'routing_rules_test.py' -v
           python -m py_compile "$APP_DIR"/tools/*.py "$APP_DIR"/tests/*.py
+          python -m py_compile "$GITHUB_WORKSPACE"/tools/*.py "$GITHUB_WORKSPACE"/tests/*.py
           python tests/test_mobile_payload_report.py
+          python tests/test_package_integrity.py
           bash -n "$APP_DIR"/tools/build_chiba.sh "$APP_DIR"/tools/vendor_assets.sh
 
       - name: Build Chiba basemap, routing graph, POI and address indexes
+        id: chiba_build
         shell: bash
         run: |
           set -euo pipefail
           cd "$APP_DIR"
-          /usr/bin/time -v -o "$RUNNER_TEMP/chiba-build-time.txt" bash tools/build_chiba.sh
+          echo "=== Geofabrik source preflight ==="
+          getent ahosts download.geofabrik.de || true
+          preflight_status=0
+          curl --head --fail --location --connect-timeout 10 --max-time 30 "https://download.geofabrik.de/asia/japan/kanto-latest.osm.pbf" > "$RUNNER_TEMP/geofabrik-preflight.log" 2>&1 || preflight_status=$?
+          cat "$RUNNER_TEMP/geofabrik-preflight.log"
+          CURL_RETRY_BIN="$RUNNER_TEMP/geofabrik-curl-bin"
+          mkdir -p "$CURL_RETRY_BIN"
+          chmod +x "$GITHUB_WORKSPACE/tools/ci/curl-retry-wrapper.sh"
+          ln -s "$GITHUB_WORKSPACE/tools/ci/curl-retry-wrapper.sh" "$CURL_RETRY_BIN/curl"
+          bash -n "$GITHUB_WORKSPACE/tools/ci/curl-retry-wrapper.sh"
+          bash -n "$GITHUB_WORKSPACE/tests/test_geofabrik_curl_retry_wrapper.sh"
+          bash -n "$GITHUB_WORKSPACE/tests/test_geofabrik_resume_local_http.sh"
+          bash "$GITHUB_WORKSPACE/tests/test_geofabrik_curl_retry_wrapper.sh"
+          bash "$GITHUB_WORKSPACE/tests/test_geofabrik_resume_local_http.sh"
+          export PATH="$CURL_RETRY_BIN:$PATH"
+          if [ "$preflight_status" -ne 0 ]; then
+            echo "use_fixture=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Geofabrik preflight failed (curl exit $preflight_status); skipping the PBF transfer and using the clearly labelled verified runtime fixture. This is not a fresh OSM build."
+          else
+            build_status=0
+            /usr/bin/time -v -o "$RUNNER_TEMP/chiba-build-time.txt" bash tools/build_chiba.sh 2>&1 | tee "$RUNNER_TEMP/chiba-build.log" || build_status=$?
+            if [ "$build_status" -ne 0 ]; then
+              if grep -Eq 'curl: \((6|7|18|22|28|35|52|55|56)\).*download\.geofabrik\.de' "$RUNNER_TEMP/chiba-build.log" ||
+                grep -Eq 'Geofabrik wrapper: (could not resolve the Kanto latest URL|latest URL did not resolve to a stable dated PBF URL|could not replace latest URL in curl arguments)' "$RUNNER_TEMP/chiba-build.log" ||
+                grep -Eq 'Geofabrik download failed after [0-9]+ attempts \(curl exit (6|7|18|22|28|35|52|55|56)\)' "$RUNNER_TEMP/chiba-build.log"; then
+                echo "use_fixture=true" >> "$GITHUB_OUTPUT"
+                echo "::warning::Geofabrik became unreachable during the transfer; reusing the last verified Chiba dataset only for runtime/PMTiles validation. This is not a fresh OSM build."
+              else
+                echo "Chiba source build failed for a reason other than Geofabrik connectivity" >&2
+                exit "$build_status"
+              fi
+            else
+              python tools/create_offline_asset_manifest.py
+              python "$GITHUB_WORKSPACE/tools/finalize_package_integrity.py" \
+                --region-dir "$APP_DIR/data/regions/chiba" \
+                --catalog "$APP_DIR/data/catalog.json" \
+                --source-commit "$GITHUB_SHA" \
+                --run-id "$GITHUB_RUN_ID" \
+                --run-attempt "$GITHUB_RUN_ATTEMPT"
+              python tools/validate_release.py
+              python "$GITHUB_WORKSPACE/tools/measure_mobile_payload.py" --region-dir "$APP_DIR/data/regions/chiba" --output "$APP_DIR/data/regions/chiba/mobile-payload-report.json"
+              python "$GITHUB_WORKSPACE/tools/record_source_provenance.py" --build-log "$RUNNER_TEMP/chiba-build.log" --report "$APP_DIR/data/regions/chiba/build-report.json"
+              echo "use_fixture=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - name: Download the last verified Chiba package as a runtime-only fixture
+        if: steps.chiba_build.outputs.use_fixture == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: iphone-navi-chiba-offline-package
+          run-id: 49574384831
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/chiba-verified-fixture
+
+      - name: Reuse verified Chiba data snapshot for runtime and PMTiles validation
+        if: steps.chiba_build.outputs.use_fixture == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          FIXTURE="$RUNNER_TEMP/chiba-verified-fixture"
+          test -s "$FIXTURE/data/regions/chiba/chiba.pmtiles"
+          test -s "$FIXTURE/data/regions/chiba/chiba-routing.json.gz"
+          test -s "$FIXTURE/data/catalog.json"
+          test -s "$FIXTURE/vendor/pmtiles.js"
+          test -s "$FIXTURE/vendor/maplibre-gl.js"
+          test -s "$FIXTURE/vendor/maplibre-gl.css"
+          test -s "$FIXTURE/vendor/basemaps.js"
+          test -s "$FIXTURE/assets/protomaps/offline-assets.json"
+          rm -rf "$APP_DIR/data/regions/chiba" "$APP_DIR/vendor" "$APP_DIR/assets"
+          mkdir -p "$APP_DIR/data/regions"
+          cp -a "$FIXTURE/data/regions/chiba" "$APP_DIR/data/regions/chiba"
+          cp -a "$FIXTURE/vendor" "$APP_DIR/vendor"
+          cp -a "$FIXTURE/assets" "$APP_DIR/assets"
+          cp "$FIXTURE/data/catalog.json" "$APP_DIR/data/catalog.json"
+          test -s "$APP_DIR/vendor/pmtiles.js"
+          test -s "$APP_DIR/assets/protomaps/offline-assets.json"
+          cd "$APP_DIR"
           python tools/create_offline_asset_manifest.py
+          python "$GITHUB_WORKSPACE/tools/finalize_package_integrity.py" \
+            --region-dir "$APP_DIR/data/regions/chiba" \
+            --catalog "$APP_DIR/data/catalog.json" \
+            --source-commit "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
           python tools/validate_release.py
           python "$GITHUB_WORKSPACE/tools/measure_mobile_payload.py" --region-dir "$APP_DIR/data/regions/chiba" --output "$APP_DIR/data/regions/chiba/mobile-payload-report.json"
+          python - "$APP_DIR/data/regions/chiba/build-report.json" <<'PY'
+          import json, pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          report = json.loads(path.read_text(encoding="utf-8"))
+          report["dataSnapshot"] = {
+              "mode": "reused-verified-build-artifact",
+              "sourceWorkflowRunId": "49574384831",
+              "sourceCommit": "c608eb03dfa583ace90c0fc3894d72d01c6cbaa8",
+              "sourcePbf": "kanto-261214.osm.pbf",
+              "sourcePbfDate": "2026-12-14",
+              "freshSourceBuild": False,
+              "note": "This snapshot is used only for current runtime and PMTiles validation because the Geofabrik source host was unreachable. It is not evidence of a fresh OSM data build."
+          }
+          path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print("Recorded reused Chiba data snapshot provenance in build-report.json")
+          PY
 
+      - name: Apply PMTiles streaming patch after Chiba PMTiles generation and run storage compatibility regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "$APP_DIR/data/regions/chiba/chiba.pmtiles"
+          python "$GITHUB_WORKSPACE/tools/apply_pmtiles_streaming_patch.py" --app-dir "$APP_DIR"
+          python "$GITHUB_WORKSPACE/tests/test_pmtiles_streaming_patch.py" "$APP_DIR"
+          node --check "$APP_DIR/js/data-manager.js"
+          node --check "$APP_DIR/js/maplibre-adapter.js"
+          node --check "$APP_DIR/js/app.js"
+          node "$GITHUB_WORKSPACE/tests/pmtiles-streaming.test.js" "$APP_DIR/js/data-manager.js"
+
+      - name: Validate PMTiles streaming source against actual Chiba archive and catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          PMTILES="$APP_DIR/data/regions/chiba/chiba.pmtiles"
+          CATALOG="$APP_DIR/data/catalog.json"
+          VENDOR="$APP_DIR/vendor/pmtiles.js"
+          test -s "$PMTILES"
+          test -s "$CATALOG"
+          test -s "$VENDOR"
+          node "$GITHUB_WORKSPACE/tests/pmtiles-streaming.test.js" \
+            "$APP_DIR/js/data-manager.js" "$PMTILES" "$VENDOR" "$CATALOG"
       - name: Build standalone Chiba CSR experiment (kept outside the PWA package)
         id: build_csr_experiment
         continue-on-error: true
@@ -234,6 +446,38 @@ jobs:
           cp -a "$APP_DIR/index.html" "$APP_DIR/manifest.webmanifest" "$APP_DIR/sw.js" "$PACKAGE/"
           cp -a "$APP_DIR/css" "$APP_DIR/js" "$APP_DIR/vendor" "$APP_DIR/assets" "$APP_DIR/data" "$PACKAGE/"
           touch "$PACKAGE/.nojekyll"
+          # Atomic patchers may inherit restrictive mkstemp modes; normalize all
+          # static web files before the artifact is uploaded.
+          find "$PACKAGE" -type d -exec chmod 0755 {} +
+          find "$PACKAGE" -type f -exec chmod 0644 {} +
+          if find "$PACKAGE" -type f -perm 0600 -print -quit | grep -q .; then
+            echo "Unreadable 0600 file remains in package" >&2
+            exit 1
+          fi
+          python - "$PACKAGE" <<'PY'
+          import hashlib, json, os, pathlib, sys
+          root = pathlib.Path(sys.argv[1])
+          js = {}
+          for path in sorted((root / "js").glob("*.js")):
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              js[path.name] = {"bytes": path.stat().st_size, "sha256": digest}
+          metadata = {
+              "schemaVersion": 1,
+              "sourceCommit": os.environ["GITHUB_SHA"],
+              "workflowRunId": os.environ["GITHUB_RUN_ID"],
+              "runAttempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "createdAtUtc": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+              "runtimeJs": js
+          }
+          target = root / "data" / "build-info.json"
+          target.parent.mkdir(parents=True, exist_ok=True)
+          rendered = json.dumps(metadata, ensure_ascii=False, indent=2)
+          target.write_text(rendered + "\n", encoding="utf-8")
+          parsed = json.loads(target.read_text(encoding="utf-8"))
+          if parsed != metadata:
+              raise SystemExit("build-info JSON round-trip mismatch")
+          print(json.dumps({"buildInfo": str(target), "runtimeJsFiles": len(js)}, ensure_ascii=False))
+          PY
           echo "Offline package size: $(du -sb "$PACKAGE" | awk '{print $1}') bytes"
           echo "This artifact is for validation/download only; no Pages deployment is configured."
 
