@@ -202,6 +202,16 @@ jobs:
           node tests/test_shell_script_coverage.js "$APP_DIR"
           node tests/test_stage_diagnostics_package_policy.js "$APP_DIR/sw.js"
 
+      - name: Replace route-time full graph copies with prototype-backed virtual overlays
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_navigation_overlay_patch.py --app-dir "$APP_DIR"
+          python tests/test_navigation_overlay_patch.py
+          node --check "$APP_DIR/js/navigation.js"
+          node "$GITHUB_WORKSPACE/tests/navigation-overlay-runtime.test.js"
+          node --check "$APP_DIR/js/app.js"
+
       - name: Apply PMTiles chunk verifier and regression tests
         shell: bash
         run: |
