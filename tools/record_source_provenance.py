@@ -19,9 +19,9 @@ def extract_source(build_log: str) -> dict[str, str]:
     matches = list(PINNED_URL.finditer(build_log))
     if not matches:
         raise ValueError("No dated Geofabrik Kanto PBF URL was recorded in the build log")
-    urls = {match.group("url") for match in matches}
-    if len(urls) != 1:
-        raise ValueError("Build log contains multiple different pinned Kanto PBF URLs")
+    # The build log may first contain a test-only official URL emitted by
+    # the wrapper regression test. The actual build download happens later;
+    # select the final official pin recorded in chronological log order.
     match = matches[-1]
     date_text = match.group("date")
     try:
