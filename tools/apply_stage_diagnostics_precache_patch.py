@@ -9,7 +9,7 @@ import sys
 OLD_CACHE = 'const CACHE = "iphone-navi-shell-v163-offline";'
 NEW_CACHE = 'const CACHE = "iphone-navi-shell-v164-offline";'
 SCRIPT = '  "./js/stage-diagnostics.js",'
-ANCHOR = '  "./js/navigation.js",'
+ANCHOR = 'const SHELL = ['
 
 
 def patch_text(source: str) -> str:
@@ -21,12 +21,12 @@ def patch_text(source: str) -> str:
     if source.count(OLD_CACHE) != 1:
         raise ValueError("Expected exactly one v163 shell-cache namespace")
     if source.count(ANCHOR) != 1:
-        raise ValueError("Expected exactly one navigation.js SHELL anchor")
+        raise ValueError("Expected exactly one Service Worker SHELL array")
     shell = source.split("const SHELL = [", 1)[1].split("];", 1)[0]
     if SCRIPT.strip() in shell:
         raise ValueError("Unexpected partial stage-diagnostics SHELL entry")
     updated = source.replace(OLD_CACHE, NEW_CACHE, 1)
-    updated = updated.replace(ANCHOR, ANCHOR + "\n" + SCRIPT, 1)
+    updated = updated.replace(ANCHOR, ANCHOR + "\\n" + SCRIPT, 1)
     shell = updated.split("const SHELL = [", 1)[1].split("];", 1)[0]
     if SCRIPT not in shell:
         raise ValueError("Failed to add stage-diagnostics.js to SHELL")
