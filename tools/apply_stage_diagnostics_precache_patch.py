@@ -20,9 +20,13 @@ def patch_text(source: str) -> str:
         return source
     if source.count(OLD_CACHE) != 1:
         raise ValueError("Expected exactly one v163 shell-cache namespace")
-    if source.count(ANCHOR) != 1:
+    if source.count(ANCHOR) != 1 or source.count("];") < 1:
         raise ValueError("Expected exactly one Service Worker SHELL array")
     shell = source.split("const SHELL = [", 1)[1].split("];", 1)[0]
+    if '"./js/navigation.js"' not in shell:
+        raise ValueError("Expected navigation.js in the Service Worker SHELL")
+    if '"./js/app.js"' not in shell:
+        raise ValueError("Expected app.js in the Service Worker SHELL")
     if SCRIPT.strip() in shell:
         raise ValueError("Unexpected partial stage-diagnostics SHELL entry")
     updated = source.replace(OLD_CACHE, NEW_CACHE, 1)
