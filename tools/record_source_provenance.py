@@ -11,7 +11,7 @@ import sys
 
 PINNED_URL = re.compile(
     r"Geofabrik Kanto download pinned to dated asset URL:\s*"
-    r"(?P<url>https://download\\.geofabrik\\.de/\\S*/(?P<name>kanto-(?P<date>\\d{6})\\.osm\\.pbf))"
+    r"(?P<url>https://download\.geofabrik\.de/\S*/(?P<name>kanto-(?P<date>\d{6})\.osm\.pbf))"
 )
 
 
