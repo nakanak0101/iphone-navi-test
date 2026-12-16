@@ -44,6 +44,19 @@ jobs:
           python tools/apply_stage_diagnostics_precache_patch.py --app-dir "$RUNNER_TEMP/chiba-app"
           python tests/test_stage_diagnostics_precache_patch.py
           node tests/test_shell_script_coverage.js "$RUNNER_TEMP/chiba-app"
-          python tools/apply_service_worker_cache_patch.py --app-dir "$RUNNER_TEMP/chiba-app"
+          # The supplied Run 133 artifact already has regional cache isolation (v163).
+          # Verify that its v163 behavior is preserved after the independent v164 shell bump.
+          grep -Fq 'iphone-navi-shell-v163-offline' "$RUNNER_TEMP/chiba-app/sw.js"
+          grep -Fq 'url.pathname.includes("/data/regions/")' "$RUNNER_TEMP/chiba-app/sw.js"
+          grep -Fq 'if (isNetworkOnlyDataRequest(req))' "$RUNNER_TEMP/chiba-app/sw.js"
           python tools/apply_stage_diagnostics_precache_patch.py --app-dir "$RUNNER_TEMP/chiba-app"
           node tests/test_shell_script_coverage.js "$RUNNER_TEMP/chiba-app"
+          python - "$RUNNER_TEMP/chiba-app/sw.js" <<'PY'
+          import pathlib, sys
+          source=pathlib.Path(sys.argv[1]).read_text()
+          assert 'iphone-navi-shell-v164-offline' in source
+          assert '"./js/stage-diagnostics.js"' in source.split("const SHELL = [",1)[1].split("];",1)[0]
+          assert 'url.pathname.includes("/data/regions/")' in source
+          assert 'if (isNetworkOnlyDataRequest(req))' in source
+          print("PASS: v164 cache namespace includes diagnostics and preserves regional network-only policy")
+          PY
