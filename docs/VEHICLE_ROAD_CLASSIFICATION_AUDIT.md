@@ -66,3 +66,24 @@ The archived `routing_rules_test.py` covers representative `residential` edges a
 6. Keep schemaVersion 3 JSON.gz backward compatibility unchanged. Keep CSR default-off and treat it only as a separate validation output.
 
 No road-class filter has been changed in this audit. No before/after edge-count or iPhone-device result is claimed.
+
+
+## Synthetic characterization against the audited source
+
+The exact audited `routing_rules.py` was imported locally and exercised with a single synthetic two-node segment for each class below. For each one-segment fixture, `compile_way_segments()` emitted two directed edges (the default bidirectional case), `access_allowed()` returned true, and `speed_kmh()` returned the unmapped-class fallback of 25 km/h:
+
+| Synthetic `highway` value | Excluded today? | Directed edges emitted | Speed used |
+|---|---:|---:|---:|
+| `track` | no | 2 | 25 km/h |
+| `busway` | no | 2 | 25 km/h |
+| `raceway` | no | 2 | 25 km/h |
+| `platform` | no | 2 | 25 km/h |
+| `corridor` | no | 2 | 25 km/h |
+| `elevator` | no | 2 | 25 km/h |
+| `rest_area` | no | 2 | 25 km/h |
+| `services` | no | 2 | 25 km/h |
+| `unknown_future_class` | no | 2 | 25 km/h |
+
+A separate fixture confirmed `access=yes`, `permissive`, `designated`, `destination`, `delivery`, and `customers` are all accepted by the current helper; `private` and `no` are rejected.
+
+These are small synthetic code-path tests, **not** counts or evidence that those tags occur in the Run #138 Chiba graph. They demonstrate why a positive allowlist and explicit access profile policy are needed before treating every emitted edge as an ordinary passenger-car road.
