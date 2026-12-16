@@ -9,7 +9,7 @@ if (!sourcePath) throw new Error("Usage: node pmtiles-streaming.test.js <data-ma
 
 const window = { __NAVI_TEST__: true };
 const context = { window, crypto: webcrypto, DOMException, Uint8Array, ArrayBuffer, Blob, File,
-  Number, Math, String, Object, Array, Set, Map, Error, URL, Promise };
+  TextDecoder, TextEncoder, Number, Math, String, Object, Array, Set, Map, Error, URL, Promise };
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(sourcePath, "utf8"), context, { filename: sourcePath });
 const api = window.__NAVI_PM_STREAM_TEST__;
