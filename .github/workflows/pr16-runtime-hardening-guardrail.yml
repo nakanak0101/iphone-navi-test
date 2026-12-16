@@ -3,7 +3,7 @@ name: PR16 runtime hardening integration guardrail
 on:
   push:
     branches:
-      - integrate/pr16-runtime-hardening-20261216
+      - validate/real-chiba-pmtiles-20261216
     paths:
       - "tools/apply_*.py"
       - "tests/*.py"
@@ -66,7 +66,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: iphone-navi-chiba-offline-package
-          run-id: 49574384831
+          run-id: 49666307106
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/chiba-verified-fixture
       - name: Verify real Chiba routing gzip integrity and schemaVersion 3
