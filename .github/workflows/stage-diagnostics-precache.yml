@@ -1,0 +1,43 @@
+name: Stage diagnostics offline shell guardrail
+
+on:
+  push:
+    branches:
+      - fix/sw-stage-diagnostics-precache-20261216
+    paths:
+      - "tools/apply_stage_diagnostics_precache_patch.py"
+      - "tests/test_stage_diagnostics_precache_patch.py"
+      - "tests/test_shell_script_coverage.js"
+      - ".github/workflows/stage-diagnostics-precache.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  shell-coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Extract pristine app archive
+        run: |
+          set -euo pipefail
+          unzip -q iphone_navi_v1_6.zip -d "$RUNNER_TEMP/navi"
+          echo "APP_DIR=$RUNNER_TEMP/navi/iphone_navi_v1_6" >> "$GITHUB_ENV"
+      - name: Apply diagnostics patch and run shell coverage
+        run: |
+          set -euo pipefail
+          python tools/apply_stage_diagnostics_patch.py --app-dir "$APP_DIR"
+          python tests/test_stage_diagnostics_precache_patch.py
+          node tests/test_shell_script_coverage.js "$APP_DIR"
+          python tools/apply_service_worker_cache_patch.py --app-dir "$APP_DIR"
+          python tools/apply_stage_diagnostics_precache_patch.py --app-dir "$APP_DIR"
+          node tests/test_shell_script_coverage.js "$APP_DIR"
