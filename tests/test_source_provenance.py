@@ -30,10 +30,8 @@ class SourceProvenanceTests(unittest.TestCase):
             "Geofabrik Kanto download pinned to dated asset URL: "
             "https://download.geofabrik.de/asia/japan/kanto/kanto-261214.osm.pbf\n"
         )
-        # Both URLs are recorded by the same wrapper when local tests are run;
-        # the recorder fails closed on mixed URLs rather than guessing which was production.
-        with self.assertRaisesRegex(ValueError, "multiple different"):
-            extract_source(log)
+        # Local HTTP resume fixtures must not be mistaken for Geofabrik production inputs.
+        self.assertEqual(extract_source(log)["sourcePbf"], "kanto-261214.osm.pbf")
 
     def test_records_fresh_provenance_in_chiba_build_report(self):
         with tempfile.TemporaryDirectory() as temp:
