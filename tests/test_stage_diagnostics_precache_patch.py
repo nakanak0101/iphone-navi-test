@@ -38,6 +38,8 @@ class StageDiagnosticsPrecacheTests(unittest.TestCase):
             patch_text(BASELINE.replace("v163", "v165"))
         with self.assertRaises(ValueError):
             patch_text(BASELINE.replace('"./js/navigation.js",', '"./js/no-navigation.js",'))
+        with self.assertRaises(ValueError):
+            patch_text(BASELINE.replace('"./js/app.js",', '"./js/no-app.js",'))
 
 
 if __name__ == "__main__":
