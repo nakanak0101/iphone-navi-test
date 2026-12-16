@@ -193,6 +193,15 @@ jobs:
           node "$GITHUB_WORKSPACE/tests/stage-diagnostics.test.js" "$APP_DIR/js/stage-diagnostics.js"
           node --check "$APP_DIR/js/app.js"
 
+      - name: Distinguish user pagehide interruption from crash Safe Mode and count repeated failures
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_safe_mode_interruption_patch.py --app-dir "$APP_DIR"
+          python tests/test_safe_mode_interruption_patcher.py
+          node --check "$APP_DIR/js/app.js"
+          node tests/graph-boot-recovery-contract.test.js "$APP_DIR/js/app.js"
+
       - name: Pre-cache stage diagnostics and verify all HTML scripts are in the offline shell
         shell: bash
         run: |
