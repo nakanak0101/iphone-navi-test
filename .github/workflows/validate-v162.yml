@@ -193,6 +193,15 @@ jobs:
           node "$GITHUB_WORKSPACE/tests/stage-diagnostics.test.js" "$APP_DIR/js/stage-diagnostics.js"
           node --check "$APP_DIR/js/app.js"
 
+      - name: Pre-cache privacy-safe stage diagnostics and verify all HTML scripts are in the offline shell
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_stage_diagnostics_precache_patch.py --app-dir "$APP_DIR"
+          python tests/test_stage_diagnostics_precache_patch.py
+          node tests/test_shell_script_coverage.js "$APP_DIR"
+          grep -Fq 'iphone-navi-shell-v164-offline' "$APP_DIR/sw.js"
+
       - name: Apply PMTiles chunk verifier and regression tests
         shell: bash
         run: |
