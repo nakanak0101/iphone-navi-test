@@ -1,0 +1,48 @@
+name: Real Chiba NAVICSR1 memory and route benchmark
+
+on:
+  push:
+    branches:
+      - benchmark/real-chiba-csr-20261216
+    paths:
+      - "tests/csr-real-chiba-benchmark.js"
+      - "experiments/csr-graph.js"
+      - ".github/workflows/real-chiba-csr-benchmark.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: real-chiba-csr-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  real-chiba-csr:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Download the successful Run 133 CSR experiment artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: chiba-routing-csr-experimental
+          run-id: 49666307106
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/chiba-csr-fixture
+      - name: Load real NAVICSR1 file without copying typed-array sections
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "$RUNNER_TEMP/chiba-csr-fixture/chiba-routing.csr"
+          /usr/bin/time -v node --expose-gc --max-old-space-size=2048 tests/csr-real-chiba-benchmark.js \
+            "$RUNNER_TEMP/chiba-csr-fixture/chiba-routing.csr" \
+            "$RUNNER_TEMP/chiba-csr-fixture/chiba-routing.csr.json" \
+            experiments/csr-graph.js
