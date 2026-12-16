@@ -1,0 +1,68 @@
+# Vehicle-road classification source audit
+
+Status: source audit complete; no allowlist implementation or road-edge filtering has been applied.
+
+## Exact source artifact
+
+The source files below were extracted by GitHub Actions from the `iphone_navi_v1_6.zip` archive (`VERSION.txt = 1.6.1`) after the workflow applied its vehicle-barrier and turn-restriction-accounting patch steps.
+
+- Workflow Run: `49777912687` (Run #141)
+- Audit artifact ID: `16988861268`
+- Audit artifact ZIP size: `11,380` bytes
+- Audit artifact ZIP SHA-256: `46594046e49f2d644891f7a48f40c91901bdc94ceaedb07babf041209a344ac5`
+
+SHA-256 values recorded inside `SHA256SUMS.txt`:
+
+| File | SHA-256 |
+|---|---|
+| `tools/routing_rules.py` | `57734b58c76d7df298655c2333be269c294efcc7a1af4bf06e0db5de7ccfead4` |
+| `tools/build_region.py` | `72a051520901e6eb640f76d1b87c246bf2a31a1a25df18e405bb631a419b9924` |
+| `tests/routing_rules_test.py` | `842ad27ec93837b638183485ce214cdeb85ef3e7c7cfa70fdcc9f27eb87f58d1` |
+
+The artifact is separate from the iPhone runtime package. Its checksums can be verified with `sha256sum -c SHA256SUMS.txt` from the extracted artifact root.
+
+## Confirmed current behavior
+
+### 1. Highway filtering is an exclusion list, not an allowlist
+
+In `routing_rules.py`:
+
+```python
+EXCLUDED = {
+    "footway", "path", "cycleway", "bridleway", "steps",
+    "pedestrian", "construction", "proposed"
+}
+```
+
+Both `Collector.way()` in `build_region.py` and `compile_way_segments()` reject a way when its `highway` tag is absent or appears in `EXCLUDED`. There is no positive allowlist check in either path.
+
+Consequently, any other non-empty `highway` value may pass this class gate if its access and one-way tags pass. Examples that require an explicit decision and regression fixture include `track`, `busway`, `raceway`, `platform`, `corridor`, `elevator`, `rest_area`, and `services`. This is a code-path finding; this audit does not claim that every example occurs in the Run #138 regional graph.
+
+### 2. Unrecognized highway values receive a default speed
+
+The `SPEED` table contains 15 named classes (motorway through road, including their listed link classes, residential, living_street and service). `speed_kmh()` falls back to 25 km/h when a class is not in this map. The existence of the `SPEED` table therefore does not currently act as a filter.
+
+### 3. Access allow-values are broader than unrestricted passenger-car access
+
+The `ALLOWED` set includes `yes`, `permissive`, `designated`, `destination`, `delivery`, and `customers`. `access_allowed()` accepts the first explicitly present access key in this order: `motorcar`, `motor_vehicle`, `vehicle`, `access`. Conditional access keys are rejected. The implementation has no destination/customer qualification evaluator, so the meaning of destination-, delivery-, and customer-restricted access needs an explicit profile policy review before treating every such way as generally routable.
+
+The module also declares `DENIED`, but `access_allowed()` does not use that set; it performs membership checks against `ALLOWED`.
+
+### 4. Per-road-class accounting is missing
+
+The Collector records unsupported access-way and unsupported one-way totals, but does not emit a per-`highway` count of source ways, kept ways, or directed edges. The current build report therefore cannot quantify the before/after impact of a future class allowlist.
+
+### 5. Existing tests do not cover the full classification boundary
+
+The archived `routing_rules_test.py` covers representative `residential` edges and access/oneway behavior. It does not provide a complete positive/negative matrix for the highway classes above, nor does it verify that unknown highway values are rejected.
+
+## Safe implementation sequence
+
+1. Add per-class counters first, without changing filtering. Record source candidate ways, rejected ways by reason, clipped directed edges, and final kept directed edges.
+2. Define a reviewed passenger-car allowlist and separate policy for `service` subtypes and `track`. Do not infer this policy from the speed table alone.
+3. Decide how `destination`, `delivery`, and `customers` access is handled for the default passenger-car profile.
+4. Add table-driven tests for every allowed class, every rejected class, unknown classes, missing `highway`, access precedence, one-way direction and barrier nodes.
+5. Run the same data input before/after and report road-class edge deltas, node deltas, graph size, CSR bytes, and all 20 OD-anchor reachability/snap/distance outcomes.
+6. Keep schemaVersion 3 JSON.gz backward compatibility unchanged. Keep CSR default-off and treat it only as a separate validation output.
+
+No road-class filter has been changed in this audit. No before/after edge-count or iPhone-device result is claimed.
