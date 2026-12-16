@@ -1,0 +1,58 @@
+name: Real Chiba graph memory and routing smoke test
+
+on:
+  push:
+    branches:
+      - benchmark/real-chiba-graph-load-20261216
+    paths:
+      - "tests/graph-memory-real-chiba.js"
+      - "tools/apply_graph_memory_patch.py"
+      - ".github/workflows/real-chiba-graph-memory.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: real-chiba-graph-memory-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  real-chiba-graph:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Download the successful Run 133 Chiba package
+        uses: actions/download-artifact@v4
+        with:
+          name: iphone-navi-chiba-offline-package
+          run-id: 49666307106
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/chiba-verified-fixture
+      - name: Extract and patch the clean V1.6.1 runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/navi-source"
+          unzip -q iphone_navi_v1_6.zip -d "$RUNNER_TEMP/navi-source"
+          APP_DIR="$RUNNER_TEMP/navi-source/iphone_navi_v1_6"
+          python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
+          node --check "$APP_DIR/js/osm-graph.js"
+          node --check "$APP_DIR/js/router.js"
+          echo "APP_DIR=$APP_DIR" >> "$GITHUB_ENV"
+      - name: Convert the real 1.94M-node Chiba graph using consume mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/time -v node --expose-gc --max-old-space-size=6144 tests/graph-memory-real-chiba.js \
+            "$APP_DIR" \
+            "$RUNNER_TEMP/chiba-verified-fixture/data/regions/chiba/chiba-routing.json.gz" \
+            "$RUNNER_TEMP/chiba-verified-fixture/data/regions/chiba/build-report.json"
