@@ -1,0 +1,62 @@
+name: NAVICSR experiment validation
+
+on:
+  push:
+    branches:
+      - experiment/navicsr-v1_1-road-metadata-grid-impl-20261216
+    paths:
+      - 'tools/build_csr_binary.py'
+      - 'experiments/csr-graph.js'
+      - 'tests/csr-*'
+      - 'tests/test_csr_binary_builder.py'
+      - 'docs/NAVICSR_V1_1_EXTENSION_PLAN.md'
+      - '.github/workflows/navicsr-experiment.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: navicsr-experiment-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  csr-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Validate builder syntax and v1.0/v1.1 fixture contracts
+        run: |
+          set -euo pipefail
+          python -m py_compile tools/build_csr_binary.py
+          python tests/test_csr_binary_builder.py
+          node tests/csr-binary-loader.test.js
+
+      - name: Validate CSR graph and randomized route equivalence
+        run: |
+          set -euo pipefail
+          node tests/csr-graph.test.js
+          node tests/csr-random-equivalence.test.js
+          node tests/csr-typed-dijkstra-grid.test.js
+
+      - name: Check experiment remains separate from production defaults
+        run: |
+          set -euo pipefail
+          grep -Fq 'NAVICSR1' tools/build_csr_binary.py
+          grep -Fq 'schemaVersion' docs/NAVICSR_V1_1_EXTENSION_PLAN.md
+          grep -Fq 'default-off' docs/NAVICSR_V1_1_EXTENSION_PLAN.md
