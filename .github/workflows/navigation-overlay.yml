@@ -1,0 +1,50 @@
+name: Navigation prototype overlay guardrail
+
+on:
+  push:
+    branches:
+      - fix/nav-overlay-prototype-sharing-20261216
+    paths:
+      - "tools/apply_navigation_overlay_patch.py"
+      - "tests/test_navigation_overlay_patch.py"
+      - "tests/navigation-overlay-runtime.test.js"
+      - ".github/workflows/navigation-overlay.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  navigation-overlay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Extract pristine app archive
+        run: |
+          set -euo pipefail
+          unzip -q iphone_navi_v1_6.zip -d "$RUNNER_TEMP/navi"
+          echo "APP_DIR=$RUNNER_TEMP/navi/iphone_navi_v1_6" >> "$GITHUB_ENV"
+      - name: Apply overlay patch and verify runtime contracts
+        run: |
+          set -euo pipefail
+          python tools/apply_navigation_overlay_patch.py --app-dir "$APP_DIR"
+          python tests/test_navigation_overlay_patch.py
+          node --check "$APP_DIR/js/navigation.js"
+          node tests/navigation-overlay-runtime.test.js
+          python tools/apply_navigation_overlay_patch.py --app-dir "$APP_DIR"
+          python - "$APP_DIR/js/navigation.js" <<'PY'
+          from pathlib import Path
+          import sys
+          source=Path(sys.argv[1]).read_text()
+          assert "{ ...graph.nodes }" not in source
+          assert "{ ...graph.adjacency }" not in source
+          print("PASS: no full graph spread remains in packaged navigation.js")
+          PY
