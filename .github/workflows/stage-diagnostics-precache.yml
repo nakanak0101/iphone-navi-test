@@ -44,16 +44,4 @@ jobs:
           python tools/apply_stage_diagnostics_precache_patch.py --app-dir "$RUNNER_TEMP/chiba-app"
           python tests/test_stage_diagnostics_precache_patch.py
           node tests/test_shell_script_coverage.js "$RUNNER_TEMP/chiba-app"
-          # The supplied Run 133 artifact already has regional cache isolation (v163).
-          # Verify that its v163 behavior is preserved after the independent v164 shell bump.
-          grep -Fq 'iphone-navi-shell-v163-offline' "$RUNNER_TEMP/chiba-app/sw.js"
-          grep -Fq 'url.pathname.includes("/data/regions/")' "$RUNNER_TEMP/chiba-app/sw.js"
-          grep -Fq 'if (isNetworkOnlyDataRequest(req))' "$RUNNER_TEMP/chiba-app/sw.js"
-          python tools/apply_stage_diagnostics_precache_patch.py --app-dir "$RUNNER_TEMP/chiba-app"
-          node tests/test_shell_script_coverage.js "$RUNNER_TEMP/chiba-app"
-          node --check "$RUNNER_TEMP/chiba-app/sw.js"
-          grep -Fq 'iphone-navi-shell-v164-offline' "$RUNNER_TEMP/chiba-app/sw.js"
-          grep -Fq '"./js/stage-diagnostics.js"' "$RUNNER_TEMP/chiba-app/sw.js"
-          grep -Fq 'url.pathname.includes("/data/regions/")' "$RUNNER_TEMP/chiba-app/sw.js"
-          grep -Fq 'if (isNetworkOnlyDataRequest(req))' "$RUNNER_TEMP/chiba-app/sw.js"
-          echo "PASS: v164 shell includes stage diagnostics and retains regional network-only policy"
+          node tests/test_stage_diagnostics_package_policy.js "$RUNNER_TEMP/chiba-app/sw.js"
