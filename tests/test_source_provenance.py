@@ -23,14 +23,16 @@ class SourceProvenanceTests(unittest.TestCase):
             "sourcePbfUrl": "https://download.geofabrik.de/asia/japan/kanto/kanto-261214.osm.pbf",
         })
 
-    def test_ignores_local_resume_test_urls_and_uses_real_geofabrik_pin(self):
+    def test_uses_final_official_pin_after_wrapper_regression_test(self):
         log = (
+            "Geofabrik Kanto download pinned to dated asset URL: "
+            "https://download.geofabrik.de/asia/japan/kanto-261215.osm.pbf\n"
+            "PASS: Geofabrik latest URL is pinned to a dated asset\n"
             "Geofabrik Kanto download pinned to dated asset URL: http://127.0.0.1:1234/kanto-20261215.osm.pbf\n"
             "PASS: local transfer resume test\n"
             "Geofabrik Kanto download pinned to dated asset URL: "
             "https://download.geofabrik.de/asia/japan/kanto/kanto-261214.osm.pbf\n"
         )
-        # Local HTTP resume fixtures must not be mistaken for Geofabrik production inputs.
         self.assertEqual(extract_source(log)["sourcePbf"], "kanto-261214.osm.pbf")
 
     def test_records_fresh_provenance_in_chiba_build_report(self):
