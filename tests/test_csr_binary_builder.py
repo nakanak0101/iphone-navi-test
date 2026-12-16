@@ -196,5 +196,13 @@ class CsrBinaryBuilderTests(unittest.TestCase):
         self.assertEqual((BUILDER.HEADER_BASE.size + 14 * 16 + 7) & ~7, 296)
 
 
+
+    def test_builder_v10_wire_format_is_fixed(self):
+        self.assertEqual(BUILDER.MAJOR_VERSION, 1)
+        self.assertEqual(BUILDER.MINOR_VERSION, 0)
+        self.assertEqual(len(BUILDER.SECTION_NAMES), 14)
+        self.assertEqual((BUILDER.HEADER_BASE.size + 14 * 16 + 7) & ~7, 296)
+
+
 if __name__ == "__main__":
     unittest.main()
