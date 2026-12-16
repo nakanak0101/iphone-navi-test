@@ -2,7 +2,6 @@
 
 const fs = require("node:fs");
 const crypto = require("node:crypto");
-const vm = require("node:vm");
 const assert = require("node:assert/strict");
 
 const binaryPath = process.argv[2];
@@ -42,10 +41,9 @@ file = null;
 global.gc();
 const fileMemory = memory("real NAVICSR1 ArrayBuffer before typed-array load");
 
-const sandbox = { window: {}, Math, Map, Set, Object, Number, String, Array, Error, URL, Promise };
-vm.createContext(sandbox);
-vm.runInContext(fs.readFileSync(modulePath, "utf8"), sandbox, { filename: modulePath });
-const CSR = sandbox.window.NaviCSRGraph;
+// Load through CommonJS in the host realm so ArrayBuffer and typed-array
+// constructors used by the validator match the Node buffer realm.
+const CSR = require(require("node:path").resolve(modulePath));
 assert(CSR && typeof CSR.loadBinary === "function", "production CSR loader must expose loadBinary");
 
 const loadStart = process.hrtime.bigint();
