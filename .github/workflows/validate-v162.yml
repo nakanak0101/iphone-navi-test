@@ -246,6 +246,16 @@ jobs:
           node tests/production-spatial-lookup.test.js "$APP_DIR/js/osm-graph.js"
           python -m py_compile "$APP_DIR/tools/build_region.py" "$APP_DIR/tools/routing_rules.py"
 
+      - name: Add per-highway diagnostic counts without changing route eligibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_road_class_accounting_patch.py --app-dir "$APP_DIR"
+          python tools/apply_road_class_accounting_patch.py --app-dir "$APP_DIR"
+          python tests/test_road_class_accounting_patch.py
+          python -m py_compile "$APP_DIR/tools/build_region.py"
+          grep -Fq '"highwayClassAccounting":highway_class_accounting' "$APP_DIR/tools/build_region.py"
+
       - name: Prepare exact routing builder source audit bundle
         shell: bash
         run: |
@@ -255,6 +265,8 @@ jobs:
           cp "$APP_DIR/tools/routing_rules.py" "$AUDIT_DIR/tools/"
           cp "$APP_DIR/tools/build_region.py" "$AUDIT_DIR/tools/"
           cp "$APP_DIR/tests/routing_rules_test.py" "$AUDIT_DIR/tests/"
+          cp "$GITHUB_WORKSPACE/tools/apply_road_class_accounting_patch.py" "$AUDIT_DIR/tools/"
+          cp "$GITHUB_WORKSPACE/tests/test_road_class_accounting_patch.py" "$AUDIT_DIR/tests/"
           {
             echo "source_archive=iphone_navi_v1_6.zip"
             echo "source_version=$(cat "$APP_DIR/VERSION.txt")"
