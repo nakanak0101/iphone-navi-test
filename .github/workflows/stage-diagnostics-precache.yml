@@ -27,17 +27,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - name: Extract pristine app archive
+      - name: Extract the successful Run 133 package
+        uses: actions/download-artifact@v4
+        with:
+          name: iphone-navi-chiba-offline-package
+          run-id: 49666307106
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/chiba-package
+      - name: Verify existing diagnostics file and add it to the app shell
         run: |
           set -euo pipefail
-          unzip -q iphone_navi_v1_6.zip -d "$RUNNER_TEMP/navi"
-          echo "APP_DIR=$RUNNER_TEMP/navi/iphone_navi_v1_6" >> "$GITHUB_ENV"
-      - name: Apply diagnostics patch and run shell coverage
-        run: |
-          set -euo pipefail
-          python tools/apply_stage_diagnostics_patch.py --app-dir "$APP_DIR"
+          test -s "$RUNNER_TEMP/chiba-package/js/stage-diagnostics.js"
+          mkdir -p "$RUNNER_TEMP/chiba-app"
+          cp -a "$RUNNER_TEMP/chiba-package/." "$RUNNER_TEMP/chiba-app/"
+          echo "APP_DIR=$RUNNER_TEMP/chiba-app" >> "$GITHUB_ENV"
+          python tools/apply_stage_diagnostics_precache_patch.py --app-dir "$RUNNER_TEMP/chiba-app"
           python tests/test_stage_diagnostics_precache_patch.py
-          node tests/test_shell_script_coverage.js "$APP_DIR"
-          python tools/apply_service_worker_cache_patch.py --app-dir "$APP_DIR"
-          python tools/apply_stage_diagnostics_precache_patch.py --app-dir "$APP_DIR"
-          node tests/test_shell_script_coverage.js "$APP_DIR"
+          node tests/test_shell_script_coverage.js "$RUNNER_TEMP/chiba-app"
+          python tools/apply_service_worker_cache_patch.py --app-dir "$RUNNER_TEMP/chiba-app"
+          python tools/apply_stage_diagnostics_precache_patch.py --app-dir "$RUNNER_TEMP/chiba-app"
+          node tests/test_shell_script_coverage.js "$RUNNER_TEMP/chiba-app"
