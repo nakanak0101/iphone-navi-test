@@ -1,0 +1,40 @@
+name: Safe Mode interruption and recovery guardrail
+
+on:
+  push:
+    branches:
+      - fix/safe-mode-user-interruption-20261216
+    paths:
+      - tools/apply_safe_mode_interruption_patch.py
+      - tests/test_safe_mode_interruption_patcher.py
+      - tests/graph-boot-recovery-contract.test.js
+      - .github/workflows/safe-mode-interruption.yml
+
+permissions:
+  contents: read
+
+jobs:
+  safe-mode-interruption:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Extract pristine app and apply existing Safe Mode layers
+        run: |
+          set -euo pipefail
+          unzip -q iphone_navi_v1_6.zip -d "$RUNNER_TEMP/navi"
+          APP_DIR="$RUNNER_TEMP/navi/iphone_navi_v1_6"
+          python tools/apply_safe_mode_patch.py --app-dir "$APP_DIR"
+          python tools/apply_safe_mode_map_only_patch.py --app-dir "$APP_DIR"
+          python tools/apply_safe_mode_interruption_patch.py --app-dir "$APP_DIR"
+          python tests/test_safe_mode_interruption_patcher.py
+          node --check "$APP_DIR/js/app.js"
+          node tests/graph-boot-recovery-contract.test.js "$APP_DIR/js/app.js"
