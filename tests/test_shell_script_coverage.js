@@ -17,9 +17,9 @@ const readList = name => {
 const shell = readList("SHELL");
 const required = readList("REQUIRED_RUNTIME");
 const cached = new Set([...shell, ...required]);
-const scripts = [...html.matchAll(/<script\\\\b[^>]*\\\\bsrc\\\\s*=\\\\s*["']([^"']+)["'][^>]*>/gi)]
-  .map(m => m[1].replace(/\\\\?.*$/, ""));
-const missing = scripts.filter(src => !cached.has(src) && !cached.has("./" + src.replace(/^\\\\.\\\\//, "")));
+const scripts = [...html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)]
+  .map(m => m[1].replace(/\?.*$/, ""));
+const missing = scripts.filter(src => !cached.has(src) && !cached.has("./" + src.replace(/^\.\//, "")));
 assert.equal(missing.length, 0, "HTML scripts missing from SHELL/REQUIRED_RUNTIME: " + missing.join(", "));
 assert(scripts.includes("js/stage-diagnostics.js"), "index.html must load stage-diagnostics.js");
 assert(cached.has("./js/stage-diagnostics.js"), "stage-diagnostics.js must be pre-cached");
