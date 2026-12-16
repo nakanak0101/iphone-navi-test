@@ -39,3 +39,18 @@ Treating the rule as OR can allow an exit that another simultaneous `only_*` rel
 5. Keep schemaVersion 3 JSON.gz authoritative and CSR default-off until both implementations produce identical decisions for all accepted fixtures and the real relation sample.
 
 No production router or CSR implementation was changed as part of this audit.
+
+
+## Run #138 compiled-data check
+
+The same Run #138 CSR binary was grouped by `viaNode` + `fromWay` index. This is the regional compiled subset only (597 rows at 375 via-node indices), not all 6,940 source-PBF restriction relations.
+
+- Total (via-node, from-way) groups: 528
+- Groups with at least one `only` row: 134
+- `only` rows: 134
+- Groups with multiple `only` rows: 0
+- Groups containing both `no` and `only` rows: 1
+
+Thus, the OR/AND difference for multiple distinct `only` targets does **not** alter any grouped decision in the current Run #138 compiled regional subset: every group with an `only` row has exactly one such row. The one mixed `no` + `only` group still has a single `only` row, and both implementations check matching `no` rules first.
+
+This does not close the semantic issue: it may appear in later source data, and the compiled regional subset excludes unsupported, outside-graph and profile-filtered source relations. Keep the parity gate before any CSR runtime enablement.
