@@ -81,7 +81,7 @@ jobs:
           report = json.loads((root / "data/regions/chiba/mobile-payload-report.json").read_text(encoding="utf-8"))
           routing = root / "data/regions/chiba/chiba-routing.json.gz"
           expected = report["payloads"]["routing"]["decompressedBytes"]
-          if info.get("workflowRunId") != "49574384831":
+          if info.get("workflowRunId") != "49666307106":
               raise SystemExit("Unexpected Chiba fixture provenance")
           total = 0
           with gzip.open(routing, "rb") as stream:
