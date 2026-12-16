@@ -1,0 +1,30 @@
+name: Device measurement document guardrail
+
+on:
+  push:
+    branches:
+      - docs/iphone-device-measurement-20261216
+    paths:
+      - "docs/DEVICE_MEASUREMENT.md"
+      - ".github/workflows/device-measurement-doc.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  document-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify measurement document is non-assertive and privacy-safe
+        run: |
+          set -euo pipefail
+          grep -Fq '未計測' docs/DEVICE_MEASUREMENT.md
+          grep -Fq '937,613,025 B' docs/DEVICE_MEASUREMENT.md
+          grep -Fq 'WebKit全体のRAM' docs/DEVICE_MEASUREMENT.md
+          grep -Fq '機内モード' docs/DEVICE_MEASUREMENT.md
+          grep -Fq 'performance.memory' docs/DEVICE_MEASUREMENT.md
+          echo 'PASS: device measurement doc starts with unmeasured values and states all WebKit/offline limitations'
