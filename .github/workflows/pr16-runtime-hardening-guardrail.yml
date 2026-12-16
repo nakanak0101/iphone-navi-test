@@ -128,3 +128,9 @@ jobs:
           node tests/pmtiles-streaming.test.js "$APP_DIR/js/data-manager.js"
           node tests/storage-preflight.test.js "$APP_DIR"
           node tests/storage-persistence.test.js "$APP_DIR"
+      - name: Validate Run 133 PMTiles against catalog and fetch a real center tile through the chunk range source
+        shell: bash
+        run: |
+          set -euo pipefail
+          FIXTURE="$RUNNER_TEMP/chiba-verified-fixture"
+          node tests/pmtiles-streaming.test.js             "$APP_DIR/js/data-manager.js"             "$FIXTURE/data/regions/chiba/chiba.pmtiles"             "$FIXTURE/vendor/pmtiles.js"             "$FIXTURE/data/catalog.json"
