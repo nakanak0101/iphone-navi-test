@@ -252,6 +252,19 @@ jobs:
           set -euo pipefail
           python tests/test_v163_routing_contracts.py
 
+      - name: Validate CSR v1.0 compatibility and routing-equivalence experiment
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_csr_binary_builder.py
+          node tests/csr-binary-loader.test.js
+          node tests/csr-graph.test.js
+          node tests/csr-random-equivalence.test.js
+          node tests/csr-typed-dijkstra-grid.test.js
+          python -m py_compile tools/build_csr_binary.py
+          test -f docs/NAVICSR_V1_1_EXTENSION_PLAN.md
+          test -f docs/CHIBA_GOLDEN_ROUTE_PLAN.md
+
       - name: Test NAVICSR1 binary builder and loader
         shell: bash
         run: |

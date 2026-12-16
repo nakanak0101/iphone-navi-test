@@ -188,5 +188,13 @@ class CsrBinaryBuilderTests(unittest.TestCase):
             self.assertFalse(output.exists())
 
 
+
+    def test_v10_schema_is_pinned_to_original_14_sections(self):
+        self.assertEqual(BUILDER.MAJOR_VERSION, 1)
+        self.assertEqual(BUILDER.MINOR_VERSION, 0)
+        self.assertEqual(len(BUILDER.SECTION_NAMES), 14)
+        self.assertEqual((BUILDER.HEADER_BASE.size + 14 * 16 + 7) & ~7, 296)
+
+
 if __name__ == "__main__":
     unittest.main()

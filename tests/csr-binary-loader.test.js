@@ -136,4 +136,10 @@ const misalignedView = new Uint8Array(
 );
 assert.equal(CSR.validateBinaryGraph(CSR.loadBinary(misalignedView)).edgeCount, 4);
 
-console.log("PASS: NAVICSR1 header/section validation, dense-index routing, turn restrictions, Float32 speed and corruption checks");
+
+assert.equal(graph.majorVersion, 1);
+assert.equal(graph.minorVersion, 0);
+assert.equal(graph.headerBytes, 296);
+assert.equal(graph.wayCount, 4);
+assert.equal(graph.edgeCount, 4);
+console.log("PASS: NAVICSR1 v1.0 backward-compatibility guard and loader validation");
