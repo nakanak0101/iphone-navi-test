@@ -105,6 +105,12 @@ jobs:
               "gzipCrcAndStream": "PASS"
           }, ensure_ascii=False))
           PY
+      - name: Validate real Chiba POI and address search data
+        shell: bash
+        run: |
+          set -euo pipefail
+          FIXTURE="$RUNNER_TEMP/chiba-verified-fixture"
+          python tests/real-chiba-search-data.py "$FIXTURE/data/regions/chiba/chiba-poi.json.gz" "$FIXTURE/data/regions/chiba/chiba-addresses.json.gz" "$FIXTURE/data/regions/chiba/build-report.json"
       - name: Run integrated Python patcher contracts
         shell: bash
         run: |
