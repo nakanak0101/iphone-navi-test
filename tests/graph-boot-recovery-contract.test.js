@@ -83,6 +83,17 @@ const readMarker = storage => JSON.parse(storage.getItem(markerKey));
   assert.equal(next.api.readGraphBootFailureCount(), 0);
 }
 
+// A pagehide that enters the back-forward cache is not a confirmed user cancellation.
+{
+  const storage = makeStorage(), h = create(storage);
+  h.api.beginGraphBootAttempt("chiba");
+  h.windowEvents.pagehide({ persisted: true });
+  const marker = readMarker(storage);
+  assert.equal(marker.interruptedByUser, false);
+  const next = create(storage);
+  assert.equal(next.api.recordGraphBootFailure(next.api.readGraphBootAttempt()), 1);
+}
+
 // Background transition without pagehide retains the crash marker.
 {
   const storage = makeStorage(), first = create(storage);
