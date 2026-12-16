@@ -30,7 +30,7 @@ def patch_text(source: str) -> str:
     if SCRIPT.strip() in shell:
         raise ValueError("Unexpected partial stage-diagnostics SHELL entry")
     updated = source.replace(OLD_CACHE, NEW_CACHE, 1)
-    updated = updated.replace(ANCHOR, ANCHOR + "\\n" + SCRIPT, 1)
+    updated = updated.replace(ANCHOR, ANCHOR + "\n" + SCRIPT, 1)
     shell = updated.split("const SHELL = [", 1)[1].split("];", 1)[0]
     if SCRIPT not in shell:
         raise ValueError("Failed to add stage-diagnostics.js to SHELL")
