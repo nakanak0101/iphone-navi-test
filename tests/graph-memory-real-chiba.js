@@ -343,6 +343,41 @@ async function main() {
   assert(Array.isArray(nearby) && nearby.length > 0,
     "the production spatial index must find nearby Chiba road segments");
 
+  // Compare the production JSON router with the NAVICSR1 route benchmark
+  // using the same real station coordinates and independently snapped nodes.
+  function nearestProductionNode(lon, lat) {
+    const cosLat = Math.cos(lat * Math.PI / 180);
+    let bestId = null, bestPoint = null, bestDistance = Infinity;
+    for (const id in graph.nodes) {
+      if (!Object.prototype.hasOwnProperty.call(graph.nodes, id)) continue;
+      const point = graph.nodes[id];
+      const dx = (point.lon - lon) * cosLat;
+      const dy = point.lat - lat;
+      const distance = dx * dx + dy * dy;
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestId = id;
+        bestPoint = point;
+      }
+    }
+    return {
+      id: bestId,
+      point: bestPoint,
+      distanceMeters: Math.round(Math.sqrt(bestDistance) * 111320)
+    };
+  }
+  const chibaStation = nearestProductionNode(140.1146493, 35.6126374);
+  const kaihinMakuhari = nearestProductionNode(140.0422195, 35.6493429);
+  assert(chibaStation.id !== null && kaihinMakuhari.id !== null,
+    "production graph must snap both real station coordinates");
+  const parityStart = process.hrtime.bigint();
+  const productionStationRoute = R.findPath(graph, chibaStation.id, kaihinMakuhari.id, "shortest");
+  const parityRouteMs = Number((process.hrtime.bigint() - parityStart) / 1000000n);
+  assert(productionStationRoute && productionStationRoute.path.length > 1,
+    "production JSON router must find the Chiba Station to Kaihin-Makuhari route");
+  assert(Number.isFinite(productionStationRoute.km) && productionStationRoute.km > 0,
+    "production JSON station route must have positive distance");
+
   console.log(JSON.stringify({
     pass: true,
     region: graph.region,
@@ -358,6 +393,16 @@ async function main() {
     graphConversionMs: conversionMs,
     memory: [parsedMemory, graphMemory],
     smokeRoute: { from: sampleFrom, to: String(sampleEdge.to), pathNodes: route.path.length },
+    stationRouteParity: {
+      startSnapMeters: chibaStation.distanceMeters,
+      goalSnapMeters: kaihinMakuhari.distanceMeters,
+      from: chibaStation.id,
+      to: kaihinMakuhari.id,
+      routeKm: Number(productionStationRoute.km.toFixed(3)),
+      routeMinutes: Number(productionStationRoute.minutes.toFixed(2)),
+      routeNodes: productionStationRoute.path.length,
+      routerMs: parityRouteMs
+    },
     spatialLookupHits: nearby.length
   }, null, 2));
 }
