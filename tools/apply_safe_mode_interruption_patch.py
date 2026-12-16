@@ -101,7 +101,8 @@ HELPERS = r'''  function readGraphBootFailureCount() {
     }
   });
 
-  window.addEventListener("pagehide", () => {
+  window.addEventListener("pagehide", event => {
+    if (event && event.persisted) return;
     if (!graphBootAttempt || graphBootAttempt.failed ||
         graphBootAttempt.failureCountRecorded) return;
     // pagehide confirms document departure; hidden-only does not suppress crash detection.
