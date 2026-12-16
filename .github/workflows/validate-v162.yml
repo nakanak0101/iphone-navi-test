@@ -212,6 +212,15 @@ jobs:
           node "$GITHUB_WORKSPACE/tests/navigation-overlay-runtime.test.js"
           node --check "$APP_DIR/js/app.js"
 
+      - name: Confirm iPhone device measurement procedure is present and explicitly unmeasured
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fq '未計測' "$GITHUB_WORKSPACE/docs/DEVICE_MEASUREMENT.md"
+          grep -Fq '937,613,025 B' "$GITHUB_WORKSPACE/docs/DEVICE_MEASUREMENT.md"
+          grep -Fq 'WebKit全体のRAM' "$GITHUB_WORKSPACE/docs/DEVICE_MEASUREMENT.md"
+          grep -Fq '機内モード' "$GITHUB_WORKSPACE/docs/DEVICE_MEASUREMENT.md"
+
       - name: Apply PMTiles chunk verifier and regression tests
         shell: bash
         run: |
