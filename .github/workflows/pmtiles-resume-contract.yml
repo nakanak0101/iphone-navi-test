@@ -1,0 +1,31 @@
+name: PMTiles resume contract validation
+
+on:
+  push:
+    branches:
+      - experiment/pmtiles-resume-contracts-20261216
+    paths:
+      - 'tests/pmtiles-resume-contract.test.js'
+      - 'docs/PMTILES_RESUME_PROTOCOL.md'
+      - '.github/workflows/pmtiles-resume-contract.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  resume-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Validate strict HTTP resume response contract
+        run: |
+          set -euo pipefail
+          node tests/pmtiles-resume-contract.test.js
+          test -f docs/PMTILES_RESUME_PROTOCOL.md
