@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "workflowRunId": 49703370871,
+    "sourceCommit": "6cac418bc6c3278eced9b8756210e25ea0334b8f",
+    "sourcePbf": "kanto-261215.osm.pbf",
+    "sourcePbfDate": "2026-12-15",
+    "routingSha256": "3864005fa647c5bbfc422cc19df4c3841938bc20ef12a1e590c66796fe4668a6",
+    "csrSha256": "748476d0c721af27c42b7c62825df6b3f40a8a95fce0e53518a31fc594bc0a82",
+    "nodeCount": 1944978,
+    "edgeCount": 4173284
+  },
+  "snapMethod": "nearest graph node by geodesic distance using mmap scan of schema-v3 nodes; distances recorded per anchor",
+  "anchors": [
+    {"id":"chiba-station","name":"千葉駅","lon":140.112,"lat":35.613,"nodeId":"12629468746","nodeIndex":1229181,"snapDistanceM":7.7},
+    {"id":"makuhari-station","name":"幕張駅","lon":140.041,"lat":35.652,"nodeId":"3128655925","nodeIndex":1193767,"snapDistanceM":74.3},
+    {"id":"inage-station","name":"稲毛駅","lon":140.093,"lat":35.638,"nodeId":"9956641222","nodeIndex":1917715,"snapDistanceM":19.5},
+    {"id":"soga-station","name":"蘇我駅","lon":140.13,"lat":35.582,"nodeId":"263715334","nodeIndex":7991,"snapDistanceM":11.6},
+    {"id":"kamatori-station","name":"鎌取駅","lon":140.179,"lat":35.563,"nodeId":"286986651","nodeIndex":9816,"snapDistanceM":7.6},
+    {"id":"chiba-kita-ic","name":"千葉北IC","lon":140.116,"lat":35.67,"nodeId":"8284100045","nodeIndex":41215,"snapDistanceM":10.8},
+    {"id":"makuhari-pa-down","name":"幕張PA下り","lon":140.051,"lat":35.67,"nodeId":"1646596067","nodeIndex":838590,"snapDistanceM":17.2},
+    {"id":"chiba-university-hospital","name":"千葉大学医学部附属病院","lon":140.136,"lat":35.605,"nodeId":"2069212934","nodeIndex":1043350,"snapDistanceM":54.7},
+    {"id":"chiba-port-tower","name":"千葉ポートタワー","lon":140.098,"lat":35.6,"nodeId":"12629468745","nodeIndex":1121103,"snapDistanceM":53.9},
+    {"id":"cancer-center","name":"千葉県がんセンター","lon":140.162,"lat":35.581,"nodeId":"3698342469","nodeIndex":1243444,"snapDistanceM":17.9},
+    {"id":"makuhari-seaside-hospital","name":"千葉市立幕張海浜病院","lon":140.056,"lat":35.647,"nodeId":"14270176116","nodeIndex":1938760,"snapDistanceM":66.0},
+    {"id":"chiba-agri-center","name":"千葉市農業交流センター","lon":140.24,"lat":35.603,"nodeId":"9741109098","nodeIndex":30597,"snapDistanceM":25.8},
+    {"id":"chiba-east-ic","name":"千葉東IC","lon":140.152,"lat":35.608,"nodeId":"2387044895","nodeIndex":1389255,"snapDistanceM":10.0},
+    {"id":"honda-ic","name":"誉田IC","lon":140.229,"lat":35.543,"nodeId":"2449110994","nodeIndex":1923141,"snapDistanceM":18.7},
+    {"id":"miyanogi-jct","name":"宮野木JCT","lon":140.099,"lat":35.657,"nodeId":"2035836148","nodeIndex":1028280,"snapDistanceM":33.2},
+    {"id":"funabashi-station","name":"船橋駅","lon":139.985,"lat":35.702,"nodeId":"1589166016","nodeIndex":1033706,"snapDistanceM":47.1},
+    {"id":"yachiyo-chuo-station","name":"八千代中央駅","lon":140.103,"lat":35.729,"nodeId":"1783275970","nodeIndex":898287,"snapDistanceM":37.3},
+    {"id":"sakura-station","name":"佐倉駅","lon":140.229,"lat":35.709,"nodeId":"2445843164","nodeIndex":933296,"snapDistanceM":0.9},
+    {"id":"ichihara-city-hall","name":"市原市役所","lon":140.116,"lat":35.514,"nodeId":"1421516935","nodeIndex":47166,"snapDistanceM":28.1},
+    {"id":"kisarazu-station","name":"木更津駅","lon":139.923,"lat":35.377,"nodeId":"3748381563","nodeIndex":1344360,"snapDistanceM":37.4}
+  ],
+  "candidatePairs": [
+    {"from":"chiba-station","to":"makuhari-station","class":"urban-short"},
+    {"from":"inage-station","to":"soga-station","class":"urban-north-south"},
+    {"from":"chiba-station","to":"chiba-university-hospital","class":"urban-hospital"},
+    {"from":"makuhari-station","to":"chiba-kita-ic","class":"city-to-expressway"},
+    {"from":"soga-station","to":"kamatori-station","class":"urban-suburban"},
+    {"from":"chiba-station","to":"cancer-center","class":"urban-hospital"},
+    {"from":"chiba-station","to":"sakura-station","class":"cross-city"},
+    {"from":"funabashi-station","to":"chiba-station","class":"intercity"},
+    {"from":"chiba-station","to":"kisarazu-station","class":"long-intercity"},
+    {"from":"makuhari-pa-down","to":"chiba-east-ic","class":"expressway"}
+  ]
+}
