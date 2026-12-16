@@ -7,10 +7,12 @@ if (!appDir) throw new Error("Usage: node test_shell_script_coverage.js <app-dir
 const html = fs.readFileSync(appDir + "/index.html", "utf8");
 const sw = fs.readFileSync(appDir + "/sw.js", "utf8");
 const readList = name => {
-  const re = new RegExp("const " + name + "\\\\s*=\\\\s*\\\\[([\\\\s\\\\S]*?)\\\\];");
-  const match = sw.match(re);
-  if (!match) throw new Error("Service Worker " + name + " array not found");
-  return [...match[1].matchAll(/["']([^"']+)["']/g)].map(m => m[1]);
+  const begin = "const " + name + " = [";
+  const start = sw.indexOf(begin);
+  if (start < 0) throw new Error("Service Worker " + name + " array not found");
+  const close = sw.indexOf("];", start + begin.length);
+  if (close < 0) throw new Error("Service Worker " + name + " array is unterminated");
+  return [...sw.slice(start + begin.length, close).matchAll(/["']([^"']+)["']/g)].map(m => m[1]);
 };
 const shell = readList("SHELL");
 const required = readList("REQUIRED_RUNTIME");
