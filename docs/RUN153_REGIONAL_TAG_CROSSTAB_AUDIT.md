@@ -1,0 +1,183 @@
+# Run #153: Chiba Regional Highway / Surface / Access Cross-Tab Audit
+
+## Build provenance and verified artifacts
+
+- Workflow Run #153: `50295381526`; result: success.
+- Source extract: `kanto-261217.osm.pbf`, dated 2026-12-17.
+- `freshSourceBuild=true`; the steps that download/reuse the last package fixture were skipped. This is a fresh download/build of the same dated PBF snapshot used in Run #149, **not a newer PBF date**.
+- Source URL: https://download.geofabrik.de/asia/japan/kanto/kanto-261217.osm.pbf
+- Chiba graph: 1,945,027 nodes, 4,173,293 directed edges, 90,734 POIs.
+- PBF-wide highway-tagged ways: 2,457,003 over 44 `highway` values.
+- Chiba regional retained ways: 620,515; non-zero directed edge totals reconcile to 4,173,293.
+- The new per-highway cross-tab CI step passed. The source and regional reconciliation checks report zero discrepancies.
+
+Run #153 artifacts:
+- Offline package: 188,240,462 bytes; SHA-256 `7d0d078b7c69f549ea5a8199b096665e07629e0bf2aa1ce58280ef9c72f1ec14`.
+- Build diagnostics: 26,883 bytes; SHA-256 `eefa14212952cae48a233d4773c341ebdf44f8e93ff67d4b39821f2baa69dc04`.
+- Experimental CSR archive: 39,795,131 bytes; SHA-256 `3fbf20351e0740f28d4649eff15573036411f24a84e66eddb0b9b667d16f5632`.
+- CSR binary inside archive: 98,468,918 bytes; SHA-256 `c3252e5d7f9f3e221b1d4ca1837c388ecb59bf881cdafbd3bf25f357cec88805`.
+- Routing gzip: 77,330,834 bytes; SHA-256 `d483862bf1821a5f24ba9515e92dc60610ea6d4b0040e80ac2bf9758228bd0a8`.
+- PMTiles: 99,001,018 bytes; SHA-256 `3c37a7e8085256e31480f91c431722d3a6e812e27cb89a85f95b0adaa09c8c74`.
+- Routing payload decompressed file size: 937,743,371 bytes. This is a streamed file-size measurement, not JavaScript heap or iPhone/WebKit RAM.
+- POI gzip: 4,811,538 bytes / 29,449,657 decompressed bytes.
+- Address gzip: 502,472 bytes / 2,867,028 decompressed bytes.
+
+The Run #153 CSR binary SHA-256 and PMTiles SHA-256 are identical to Run #149. A streaming byte comparison of the two uncompressed routing JSON payloads found the first difference only in the final metadata tail at offset 937,665,967; the Run #153 payload is 76,956 bytes longer. The nodes, directed edges and turn-restriction content preceding that tail remain byte-identical. The added payload tail carries the expanded diagnostics; it does not alter the CSR graph arrays.
+
+The build report places the new fields under `highwayClassAccounting`:
+- `sourcePbfTagDimensionsByHighway[highway][tag][value]` — source PBF-wide marginals;
+- `regionalTagDimensionsByHighway[highway][tag][value]` — Chiba retained-way marginals;
+- `regionalGeometryDimensionsByHighway[highway]` — Chiba retained-way closed/area dimensions.
+
+## Reconciliation
+
+| Scope | Highway classes | Ways per class | Result |
+|---|---:|---|---|
+| Entire Kanto source PBF | 44 | Every tracked tag dimension sums to that class's source-way count | PASS |
+| Chiba regional retained set | 29 | Every tracked tag dimension sums to that class's retained-way count | PASS |
+| Chiba regional geometry | 29 | `closedWay`, `areaTag`, and `closedWayByAreaTag` each sum to retained ways | PASS |
+
+There were zero reconciliation issues. The PBF-wide and Chiba regional totals are separate scopes and must not be added together.
+
+## Chiba `highway=track`
+
+- Regional retained ways: 67,192.
+- Directed edges emitted: 637,501.
+- Retained ways with zero emitted edges: 17,438.
+- 9.488 directed edges per retained way on average (this is a way-to-edge build statistic, not a routing-quality score).
+
+| Tag dimension | Explicitly tagged ways | Missing tag | Coverage |
+|---|---:|---:|---:|
+| `tracktype` | 17,840 | 49,352 | 26.551% |
+| `surface` | 3,065 | 64,127 | 4.562% |
+| `smoothness` | 116 | 67,076 | 0.173% |
+| `access` | 9 | 67,183 | 0.013% |
+| `motor_vehicle` | 34 | 67,158 | 0.051% |
+| `motorcar` | 5 | 67,187 | 0.007% |
+
+Observed `tracktype` values:
+
+| Value | Ways |
+|---|---:|
+| grade1 | 17,057 |
+| grade2 | 331 |
+| grade3 | 211 |
+| grade4 | 140 |
+| grade5 | 101 |
+
+Observed `surface` values (all known values are sparse):
+
+| Value | Ways |
+|---|---:|
+| asphalt | 1,135 |
+| paved | 891 |
+| unpaved | 310 |
+| ground | 244 |
+| gravel | 170 |
+| concrete | 75 |
+| compacted | 73 |
+| dirt | 70 |
+| grass | 37 |
+| wood | 25 |
+| fine_gravel | 20 |
+| mud | 4 |
+| pebblestone | 3 |
+| earth | 2 |
+| paving_stones | 2 |
+| ww | 2 |
+| metal_grid | 1 |
+| steel | 1 |
+
+The exact marginals for `access`, `motor_vehicle`, and `motorcar` are:
+- `access`: customers 1, destination 3, permissive 2, yes 3;
+- `motor_vehicle`: customers 1, destination 6, yes 27;
+- `motorcar`: yes 5.
+
+These are tag-key marginals, **not intersections**. They do not reveal how many same-way records have `tracktype=grade4` and `surface=gravel`, or which explicit mode-specific key overrides a generic access value. They also do not describe the 49,352 ways without a `tracktype` value or the 64,127 ways without a `surface` value.
+
+**Implication:** a large majority of the regional track graph has no recorded tracktype, surface, or mode-specific access tag. It is not safe to infer that all track ways are good or bad from these fields. Keep the existing graph intact while gathering targeted joint-tag and route-path evidence. The Run #149 OD simulation showed removing all track edges would make 14 of 181 sampled rural POIs unreachable; this cross-tab does not overturn that result.
+
+## Chiba `highway=service`
+
+- Regional retained ways: 177,101.
+- Directed edges emitted: 719,637.
+- Retained ways with zero emitted edges: 69,667.
+
+| Tag dimension | Explicitly tagged ways | Missing tag | Coverage |
+|---|---:|---:|---:|
+| `service` subtype | 111,200 | 65,901 | 62.789% |
+| `surface` | 14,994 | 162,107 | 8.466% |
+| `access` | 563 | 176,538 | 0.318% |
+| `motor_vehicle` | 231 | 176,870 | 0.130% |
+| `motorcar` | 37 | 177,064 | 0.021% |
+| `smoothness` | 233 | 176,868 | 0.132% |
+
+Largest observed `service` subtypes:
+
+| Value | Ways |
+|---|---:|
+| alley | 77,523 |
+| parking_aisle | 23,119 |
+| driveway | 10,420 |
+| (missing) | 65,901 |
+| drive-through | 111 |
+| emergency_access | 7 |
+| slipway | 5 |
+| busstop | 4 |
+| bus | 2 |
+| 管理用通路 | 2 |
+
+Largest observed `surface` values:
+- asphalt 7,667; paved 6,328; unpaved 298; gravel 200; concrete 158; paving_stones 157; ground 67; compacted 30; fine_gravel 27; dirt 17.
+
+Observed generic `access` values:
+- customers 166; private 109; destination 99; permissive 89; yes 53; no 45; delivery 1; permit 1.
+
+Observed mode-specific access marginals:
+- `motor_vehicle`: permissive 134; yes 38; destination 35; designated 19; customers 5.
+- `motorcar`: yes 14; permissive 9; designated 7; destination 6; delivery 1.
+
+Some retained service ways have generic `access=no` or `private` while the builder also examines more-specific mode keys. Without the joint tags on each way, the marginals cannot tell which specific key allowed a way through the current precedence rule. Do not classify these 45 `no` ways as a confirmed filter bug without checking the exact per-way tags.
+
+## Facility area features
+
+| Class | Regional retained ways | Closed ways | `area=yes` | Area tag missing | Directed edges | Zero-edge ways |
+|---|---:|---:|---:|---:|---:|---:|
+| `services` | 57 | 57 | 32 | 25 | 1,744 | 11 |
+| `rest_area` | 39 | 39 | 22 | 17 | 710 | 21 |
+
+All 96 regional `services/rest_area` records are closed ways. The absence of `area=yes` on 42 of them does not make them open road segments: geometry is still closed. The PA/SA perimeter path issue found in Run #149 therefore remains a live endpoint-snapping concern. Preserve facility POIs and verified entrances separately; do not delete the entire class without checking access roads and OD outcomes.
+
+Other class-level candidates that deserve targeted review (not automatic deletion):
+
+| highway | Retained ways | Directed edges | Zero-edge ways | Notable regional tags/geometry |
+|---|---:|---:|---:|---|
+| `platform` | 29 | 296 | 12 | 26 closed; 12 `area=yes`; only 1 surface tag |
+| `corridor` | 488 | 438 | 380 | 185 `indoor=yes`; 131 `indoor=footway`; 15 access tags |
+| `elevator` | 89 | 80 | 80 | 88 closed; 13 `area=yes`; 6 generic `access=yes` |
+| `raceway` | 50 | 3,056 | 11 | 22 closed; 3 `area=yes`; 18 surface tags |
+| `busway` | 12 | 1 | 11 | all 12 have `oneway=yes`; 2 surface tags |
+| `planned` | 4 | 52 | 0 | all open; no surface/access/tracktype tags |
+| `yes` | 2 | 8 | 1 | both closed; one `area=yes` |
+
+These classes demonstrate why the existing exclusion-only highway gate can admit values that need review for ordinary passenger-car navigation. The counts do not by themselves establish legal access or physical drivability. Do not convert this table into a new allowlist without checking the source ways and their path usage.
+
+## What this diagnostic does not answer
+
+1. **No joint tag intersections.** For example, the current cross-tab cannot directly count track ways that are simultaneously `grade4 + gravel + motorcar=destination`. It records each key independently.
+2. **No effective access value per way.** Correctly calculating the selected value requires applying the exact priority `motorcar → motor_vehicle → vehicle → access` to each way's original tags, not summing separate marginals.
+3. **No vehicle-entrance connectivity.** Closed-area features and POI representative-point snapping still need source-way/entrance analysis.
+4. **No turn-aware or traffic-aware routing.** The existing OD and CSR graph diagnostics do not apply all via-way/conditional restrictions or traffic.
+5. **No iPhone memory measurement.** The 937,743,371-byte uncompressed routing size is not Safari heap or device RAM.
+
+## Recommended next parallel work
+
+1. Keep the production graph, schemaVersion 3 route engine, and current highway inclusion unchanged.
+2. Add a **narrow joint-tag diagnostic only** for `tracktype × surface × effective access` on `track`, and `service subtype × surface × effective access` on `service`; do not build an unbounded Cartesian product of all OSM tags.
+3. Export exact way IDs for high-risk retained classes (`planned`, `busway`, `corridor`, `platform`, `elevator`, `raceway`) and inspect a bounded sample against source geometry and connected roads.
+4. Add route-path composition reporting to OD tests: way IDs, highway classes, snap distances, turn-restriction application status, and whether a facility endpoint used a verified entrance.
+5. Preserve the existing Run #149 package/CSR/OD fixture as the Before baseline; record all Before/After edge counts, reachable POIs, route distances, fastest-edge costs, package size, and payload size for any proposed behavior change.
+
+## Decision
+
+This run completes the first measurement-only source/regional cross-tab. It confirms severe tag-coverage gaps on `track` and `service`, and confirms all regional `services/rest_area` records are closed ways. It **does not justify a global filter change**. The next safe decision requires joint-tag semantics and exact way-level route-path review.
