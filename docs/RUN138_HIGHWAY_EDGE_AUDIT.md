@@ -136,3 +136,33 @@ Recommended sequence, keeping schemaVersion 3 as the stable default:
 - OpenStreetMap `highway` key overview: https://wiki.openstreetmap.org/wiki/Key:highway
 - OSRM car profile: https://github.com/Project-OSRM/osrm-backend/blob/master/profiles/car.lua
 - GraphHopper road attributes: https://docs.graphhopper.com/guides/custom-model
+
+
+## Offline exclusion-scenario simulation (not a production filter)
+
+Using the exact Run #138 NAVICSR1 binary and reconstructed `way_id -> highway` mapping from the same verified JSON payload, candidate class sets were removed **in memory only**. For every scenario, the active node set was rebuilt from the remaining directed edges; nodes with no remaining incident edges were not counted as active. Directed SCCs and weak components were recalculated after this compaction.
+
+The OD diagnostic used the same representative coordinates and edge length/speed values as the earlier Run #138 Makuhari Station → Chiba-kita IC baseline. It is a sparse directed shortest-path / fastest-edge-time estimate without turn restrictions, road-segment snapping, vehicle legality checks, traffic, or production-router behavior.
+
+| scenario (excluded highway values) | directed edges removed | active nodes after removal | largest SCC nodes | weak components | Makuhari → Chiba-kita shortest path | fastest-edge-time estimate |
+|---|---:|---:|---:|---:|---:|---:|
+| baseline (none) | 0 | 1,944,978 | 1,922,802 | 1,202 | 6.929928 km | 8.378297 min |
+| area features only (`services, rest_area`) | 2,454 | 1,943,792 | 1,922,381 | 1,159 | 6.929928 km | 8.378297 min |
+| indoor/transit features (`corridor, platform, bus_stop, crossing, elevator`) | 982 | 1,944,410 | 1,922,797 | 1,082 | 6.929928 km | 8.378297 min |
+| all listed anomaly candidates (`services, rest_area, corridor, platform, bus_stop, crossing, elevator, planned, yes, raceway, busway`) | 6,553 | 1,941,558 | 1,921,941 | 1,024 | 6.929928 km | 8.378297 min |
+| `track` only | 637,485 | 1,661,006 | 1,641,326 | 1,262 | 6.929928 km | 8.378297 min |
+| area + indoor/transit sets combined | 3,436 | 1,943,224 | 1,922,376 | 1,039 | 6.929928 km | 8.378297 min |
+
+Additional topology context:
+- Baseline directed SCC count: 5,403; largest SCC 1,922,802; nodes outside largest SCC 22,176.
+- Baseline weak component count: 1,202; largest weak component 1,927,822.
+- Removing only `services` and `rest_area` leaves the representative OD distance and time estimate unchanged while dropping 1,186 now-isolated nodes and 2,454 directed edges.
+- Removing all candidate anomaly classes listed above leaves the representative OD unchanged while dropping 3,420 now-isolated nodes and 6,553 edges.
+- Removing `track` removes 637,485 directed edges (15.2754% of baseline edges) and 283,972 nodes from the active graph. The main OD does not use a track edge, so this OD fixture cannot evaluate loss of rural access. The active graph's largest SCC becomes smaller primarily because many track-connected or track-only nodes disappear; do not interpret raw SCC size as proof that tracks are globally required bridges or safe to remove.
+
+Interpretation:
+1. The Run #138 graph supports a **narrow investigation of `services` and `rest_area` area-like features first**. Their emitted ways are all closed cycles, and removing them did not affect this one OD path. This still requires source-PBF verification of `area`, geometry closure, and separately mapped access roads before any production patch.
+2. The other feature candidates are small by edge count and do not change this OD fixture, but this is not enough to prove no other destinations depend on them.
+3. `track` must not be globally removed based on this evidence. Its 49,751 ways and 637,485 directed edges represent a large amount of possible rural/agricultural/forestry access. Next evaluation should stratify by `tracktype`, `surface`, access tags, and geographic coverage, and should include multiple rural and emergency/essential destination OD fixtures.
+
+These are **simulation-only Before/After measurements** against a frozen historical graph. No production filter, speed, schema, package, PWA route output, or default mode was changed. The simulation does not apply compiled turn restrictions and is not a fresh 2026-12-18 OSM data build.
