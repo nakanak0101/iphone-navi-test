@@ -158,12 +158,12 @@ Examples:
 
 Important: the Run #149 report's initial `sourcePbfTagDimensions` are **PBF-wide aggregate counts by tag key/value, not cross-tabulated by highway**. Likewise, `sourcePbfGeometryDimensions` are PBF-wide, not a Chiba-only geometry table. Do not combine the separate totals to infer regional combinations such as "Chiba track ways with gravel surface and motorcar=destination".
 
-A separate PR #16 diagnostic extension has now been added to produce:
+A separate PR #16 diagnostic extension produces:
 - `sourcePbfTagDimensionsByHighway[highway][tag][value]`
 - `regionalTagDimensionsByHighway[highway][tag][value]`
 - `regionalGeometryDimensionsByHighway[highway]`
 
-The cross-tab extension includes explicit `(missing)` values so each tracked tag dimension reconciles to the source or regional way count. Its CI run is in progress; no cross-tab results are claimed until that CI passes.
+The extension passed its synthetic reconciliation tests in Run #153, and the resulting regional counts were collected from a fresh build of the same dated 2026-12-17 PBF snapshot. See `docs/RUN153_REGIONAL_TAG_CROSSTAB_AUDIT.md` for the measured Chiba values and the important limitation that the first-stage tables are marginals, not joint tag intersections.
 
 ## Turn restriction accounting
 
