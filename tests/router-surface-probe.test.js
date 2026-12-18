@@ -73,7 +73,8 @@ function timeQuery(graph,start,goal,cost) {
   const route = Array.isArray(result?.path) ? result.path : null;
   assert(route && route.length >= 1, "findPath must return a result with a path array");
   return { durationMs:Number(duration.toFixed(3)), found:!!result,
-    routeNodeCount:route.length, stats:stats||null,
+    routeNodeCount:route.length, visitedStates:Number.isFinite(result?.visited)?result.visited:null,
+    resultCost:result?.cost??null, stats:stats||null,
     resultKeys:result&&typeof result==="object"?Object.keys(result).sort():[] };
 }
 const linearCases=[];
@@ -84,12 +85,17 @@ for(const n of [1000,5000,10000,25000]) {
   assert(one.found && two.found, "linear long-route fixture must remain reachable at "+n+" nodes");
   linearCases.push({nodes:n,directedEdges:(n-1)*2,shortest:one,fastest:two});
 }
-const branching=makeBranchGraph(35,5);
-const branchQuery=timeQuery(branching,"n0_0","n35_4","shortest");
-assert(branchQuery.found, "branching route fixture must remain reachable");
+const branchingCases=[];
+for (const [layers,fanout] of [[35,5],[60,10],[80,16]]) {
+  const graph=makeBranchGraph(layers,fanout);
+  const query=timeQuery(graph,"n0_0","n"+layers+"_"+(fanout-1),"shortest");
+  assert(query.found, "branching route fixture must remain reachable at "+layers+"/"+fanout);
+  branchingCases.push({layers,fanout,nodeCount:(layers+1)*fanout,
+    directedEdges:layers*fanout*fanout,query});
+}
 console.log(JSON.stringify({
   pass:true,archiveVersion:fs.readFileSync(path.join(appDir,"VERSION.txt"),"utf8").trim(),
   routerMethods,graphMethods,evidence,
-  syntheticRouteProfiles:{linear:linearCases,branching:{layers:35,fanout:5,branchQuery}},
+  syntheticRouteProfiles:{linear:linearCases,branching:branchingCases},
   note:"Node host timing on synthetic graphs only. No search-state budget, timeout, abort, retry, Chiba production route or iPhone Safari claim. No production source modified."
 },null,2));
