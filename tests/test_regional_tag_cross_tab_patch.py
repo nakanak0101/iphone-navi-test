@@ -144,7 +144,7 @@ def main():
     assert "primary" not in regional
     assert "tertiary" not in regional
     assert "residential" not in regional
-    assert report["highwayClassAccounting"]["sourcePbfWaysWithoutHighwayTagSeen"] == 1
+    assert report["sourcePbfWaysWithoutHighwayTagSeen"] == 1
 
     # Regional closed-way geometry always reconciles with retained ways and keeps missing area explicit.
     assert regional_geometry["services"]["closedWay"] == {"yes": 1}
