@@ -113,7 +113,7 @@ def main():
     assert set(sa_roads) == {"510","511"}
     assert sa_roads["510"]["highway"] == "motorway_link"
     assert sa_roads["510"]["onewayDirection"] == "forward"
-    assert sa_roads["510"]["sharedAtRoadEndpoint"] is True  # node 1 is first? It is interior: this checks endpoint false below.
+    assert sa_roads["510"]["sharedAtRoadEndpoint"] is False  # node 1 is interior in the access-ramp geometry.
     assert sa_roads["511"]["selectedAccess"]["value"] == "customers"
     assert "entrance" not in sa_roads["511"]
 
