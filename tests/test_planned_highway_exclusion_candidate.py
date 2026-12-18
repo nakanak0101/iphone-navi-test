@@ -91,7 +91,7 @@ class PlannedHighwayExclusionCandidateTests(unittest.TestCase):
 
     def test_unknown_or_ambiguous_source_fails_closed(self):
         with self.assertRaisesRegex(ValueError, "exactly one EXCLUDED set"):
-            patch_source("EXCLUDED = set()")
+            patch_source('EXCLUDED = {"footway"}\nEXCLUDED = {"path"}\n')
         with self.assertRaisesRegex(ValueError, "differs from Run #158 baseline"):
             patch_source('EXCLUDED = {"footway"}\n')
 
