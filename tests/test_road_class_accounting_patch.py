@@ -122,8 +122,9 @@ def main() -> None:
             Way(6, {"highway": "tertiary"}, [(61, 0.10, 0.60, False), (62, 0.20, 0.60)]),
             Way(7, {"highway": "residential"}, [(71, 2.00, 2.00), (72, 2.10, 2.10)]),
             Way(8, {"highway": "service", "service": "parking_aisle", "access": "permissive", "surface": "paved"}, [(81, 0.10, 0.70), (82, 0.20, 0.70)]),
-            Way(9, {"highway": "track", "tracktype": "grade2", "surface": "gravel", "smoothness": "intermediate", "motorcar": "destination", "access:conditional": "no @ (night)"}, [(91, 0.10, 0.80), (92, 0.20, 0.80)]),
-            Way(10, {"name": "non-highway way"}, [(101, 0.10, 0.90), (102, 0.20, 0.90)]),
+            Way(9, {"highway": "track", "tracktype": "grade2", "surface": "gravel", "smoothness": "intermediate", "motorcar": "destination"}, [(91, 0.10, 0.80), (92, 0.20, 0.80)]),
+            Way(10, {"highway": "primary", "access:conditional": "no @ (night)"}, [(101, 0.10, 0.90), (102, 0.20, 0.90)]),
+            Way(11, {"name": "non-highway way"}, [(111, 0.10, 0.90), (112, 0.20, 0.90)]),
         ]
         for way in cases:
             collector.way(way)
@@ -136,7 +137,7 @@ def main() -> None:
             collector.record_compiled_way(tags, directed_edges)
 
         report = collector.highway_class_accounting_report()
-        assert report["sourcePbfHighwayWaysSeenTotal"] == 9
+        assert report["sourcePbfHighwayWaysSeenTotal"] == 10
         assert report["sourcePbfWaysWithoutHighwayTagSeen"] == 1
         assert report["sourcePbfHighwayWaysSeen"] == {
             "footway": 1, "motorway": 1, "platform": 1, "primary": 2,
@@ -144,7 +145,7 @@ def main() -> None:
         }
         dispositions = report["sourcePbfDispositionCounts"]
         assert dispositions["excludedByHighwayExclusion"] == {"footway": 1}
-        assert dispositions["rejectedByAccess"] == {"primary": 1}
+        assert dispositions["rejectedByAccess"] == {"primary": 2}
         assert dispositions["rejectedByOneway"] == {"primary": 1}
         assert dispositions["rejectedByInsufficientGeometry"] == {"tertiary": 1}
         assert dispositions["outsideRegionalBBox"] == {"residential": 1}
