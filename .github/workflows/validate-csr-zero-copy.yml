@@ -1,13 +1,6 @@
 name: CSR zero-copy section contract
 
 on:
-  push:
-    branches:
-      - parallel/csr-zero-copy-section-coverage-20261218
-    paths:
-      - 'tests/csr-binary-loader.test.js'
-      - 'tests/csr-random-equivalence.test.js'
-      - '.github/workflows/validate-csr-zero-copy.yml'
   pull_request:
     branches:
       - experiment/routing-load-step1-validated-20261215
