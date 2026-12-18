@@ -57,3 +57,24 @@ NAVICSR1 is a separate experiment. The 98,468,918-byte binary is not the PWA's d
 ## Acceptance boundary
 
 No CSR default switch, graph split, schema migration, or runtime memory claim is approved by this note. Preserve schemaVersion 3 JSON.gz, keep CSR experimental/default-off, and treat physical iPhone Safari validation as a separate required gate.
+
+
+## Run #155 refresh
+
+Run #155 completed successfully with the same dated 2026-12-17 PBF snapshot and the same core graph counts.
+
+| Asset / measure | Run #155 |
+|---|---:|
+| Complete Chiba offline package artifact ZIP | 188,261,932 B |
+| Routing JSON gzip | 77,340,613 B |
+| PMTiles archive | 99,001,018 B |
+| PMTiles SHA-256 | `3c37a7e8085256e31480f91c431722d3a6e812e27cb89a85f95b0adaa09c8c74` |
+| Standalone CSR artifact ZIP | 39,795,130 B |
+| Embedded CSR binary | 98,468,918 B |
+| CSR binary SHA-256 | `c3252e5d7f9f3e221b1d4ca1837c388ecb59bf881cdafbd3bf25f357cec88805` |
+
+The Run #155 CSR binary is byte-identical to Run #153's binary, and PMTiles is also byte-identical. The CSR archive ZIP and manifest differ, but the embedded binary does not. Routing gzip increased by 9,779 bytes from Run #153, reflecting the expanded diagnostic payload; this is not evidence of a changed graph representation or a device-memory regression.
+
+The Run #155 build diagnostics report a CI build wall time of 40:59.64 and maximum resident set size of 6,763,456 kB for `bash tools/build_chiba.sh`. These are GitHub runner build-process measurements, not browser memory, not iPhone RAM, and not an estimate of Safari's process footprint.
+
+The current diagnostic bundle reports compressed asset sizes but does not provide an independently remeasured Run #155 decompressed routing JSON byte count in the same summary. The Run #153 decompressed size (937,743,371 B) remains the latest explicitly recorded expanded-file measurement; do not label it as a fresh Run #155 byte count without re-running the decompression-size check.
