@@ -1,0 +1,110 @@
+# Access-Purpose Routing Design (Proposal Only)
+
+Status: design note; no runtime, builder, schemaVersion 3, or access-policy changes are included.
+
+## Problem confirmed in the current source
+
+The audited builder's `access_allowed()` returns one boolean. It chooses the first non-empty tag in this order:
+
+`motorcar` → `motor_vehicle` → `vehicle` → `access`
+
+Any one of `yes`, `permissive`, `designated`, `destination`, `delivery`, or `customers` returns true. The emitted schemaVersion 3 edge records do not retain the effective access value or a no-through restriction. The production JavaScript router therefore cannot distinguish public through-roads from destination/customer/delivery-only roads after loading.
+
+OSM access semantics distinguish these values:
+- `yes`: unrestricted access for the applicable mode.
+- `permissive`: public access with the owner's permission.
+- `destination`: local traffic only; through traffic is forbidden.
+- `customers`: access is limited to customers/visitors of the associated facility.
+- `delivery`: access is limited to delivery/supplier traffic.
+- `designated`: requires mode/key context; it should not be treated as a generic synonym for unrestricted public access.
+
+The current builder separately rejects any conditional access key because the offline router has no time-aware evaluator. That behavior remains unchanged by this proposal.
+
+## Why a boolean allow/deny policy is insufficient
+
+Simply removing `destination` and `customers` from the allow-set prevents illegal through shortcuts, but can also make a legitimate address or facility unreachable. A default passenger-car navigation route needs two different decisions:
+
+1. May the route use this way as a general through-segment?
+2. May the route enter this segment because the requested destination is located within the restricted-access area?
+
+The access decision needs to depend on route endpoints, not just the edge's tags.
+
+## Candidate route-state model
+
+The production router already searches over a state rather than only a node: its current state includes `node`, `incomingWay`, and `incomingFrom` to enforce turn restrictions. A later compatible design could extend the state with an access-purpose component.
+
+Candidate states:
+
+- `PUBLIC`: route is travelling on generally accessible roads.
+- `ENTERING_TERMINAL(componentId)`: the route was allowed to enter a restricted destination/customer component because the goal snap belongs to that same component.
+- `STARTED_INSIDE(componentId)`: the origin snap belongs to a restricted component; the route may leave that component to reach public roads but must not enter another restricted component as a shortcut.
+- `DELIVERY_PROFILE`: only available when the user explicitly chooses a delivery-purpose route; never assumed by the ordinary passenger-car profile.
+
+Candidate transition constraints:
+
+| Current state | Next edge | Candidate result |
+|---|---|---|
+| PUBLIC | public / permissive edge | allow; stay PUBLIC |
+| PUBLIC | destination/customer edge | allow only when the requested goal belongs to the same restricted component; enter that component |
+| PUBLIC | delivery-only edge | reject in default profile; allow only under an explicit delivery profile |
+| ENTERING_TERMINAL(X) | edge in component X | allow; stay in X |
+| ENTERING_TERMINAL(X) | public edge leaving X | reject, so the restricted area cannot be used as a shortcut |
+| STARTED_INSIDE(X) | edge in component X | allow |
+| STARTED_INSIDE(X) | public edge leaving X | allow |
+| STARTED_INSIDE(X) | restricted edge in another component Y | reject |
+
+This table is a candidate only. It intentionally requires a defined component boundary: tagging a single edge as restricted is not enough when the destination road network includes connected internal service roads with different or missing access tags.
+
+## Component-boundary problem that must be solved first
+
+A restricted access segment may connect to several untagged internal roads. Conversely, two separate driveways may share a public junction node but lead to different restricted areas. A simple `edge.noThrough` boolean can therefore be insufficient.
+
+Before implementation, the builder must determine how to assign a stable `accessComponentId` to all edges within one restricted terminal area. Candidate approaches to evaluate:
+
+1. Connected components over only restricted edges. Simple, but may fail where internal roads omit repeated access tags.
+2. Restricted-way plus connected internal-service-road grouping, clipped at the first public road boundary. More accurate, but needs tag and topology rules.
+3. Preserve an explicit access-zone relation/area membership if represented in OSM. More authoritative when the source has complete relations, but coverage may be incomplete.
+
+Any component compiler must record ambiguity and fail closed for unsupported conditions. It must not combine adjacent but legally distinct facilities merely because they share an OSM node.
+
+## Compatibility strategy
+
+- Keep schemaVersion 3 JSON.gz as the authoritative default until a complete design and test suite exists.
+- Do not reinterpret existing schemaVersion 3 edges as unrestricted merely because access metadata is absent.
+- Avoid attaching a new property to every edge unless payload and iPhone memory costs are measured. An edge boolean on millions of edges may materially increase the uncompressed JSON heap footprint.
+- Prefer evaluating a compact per-way / per-component side table or a later explicit schema revision, but only after size, parse time, route time, and memory deltas are measured.
+- If a new optional field is introduced, the existing V3 loader must continue to load older packages without it; absence of the field must not silently activate a different routing policy.
+- Keep NAVICSR1 default-off. Its experimental binary will need exactly equivalent access semantics before it can be considered for runtime use.
+
+## Required tests before any code change
+
+Synthetic tests:
+1. A public through-route that attempts to traverse a destination-only road between two public roads must be rejected.
+2. A route whose goal is inside that same destination component may enter and stop there.
+3. A route whose origin starts inside a destination component may leave to public roads.
+4. A route may not enter a second restricted component after leaving its origin component.
+5. Customer-only roads follow endpoint qualification, not generic pass-through.
+6. Delivery-only roads are unavailable in the default profile and available only under an explicit delivery-purpose option.
+7. Specificity precedence is verified for conflicting tags: `access=no + motorcar=yes`; `access=yes + motorcar=no`; `access=destination + motor_vehicle=yes`; and `access=yes + motorcar=destination`.
+8. Conditional access remains excluded until a time-aware evaluator is implemented.
+9. Turn restrictions remain enforced when the access state changes.
+10. POI/endpoint snapping distinguishes a facility centroid or representative point from an actual entrance road.
+
+Data-backed tests:
+- Count effective access values by specificity key and highway class on the full source PBF.
+- Count restricted ways and candidate access components inside the Chiba build boundary.
+- Add OD pairs for through-roads, residential destinations, customer facilities, PA/SA access, and delivery destinations.
+- Record Before/After reachable pairs, route length, fastest-edge-time estimate, node/edge counts, serialized payload size, gzip size, parse time, route-state expansion count, and iPhone physical-device memory.
+- Verify that routing to PA/SA areas uses their actual access link/internal road, not the facility perimeter.
+
+## External implementation references
+
+- OpenStreetMap access key: https://wiki.openstreetmap.org/wiki/Key:access
+- OpenStreetMap `access=destination`: https://wiki.openstreetmap.org/wiki/Tag:access%3Ddestination
+- OpenStreetMap `access=delivery`: https://wiki.openstreetmap.org/wiki/Tag:access%3Ddelivery
+- OpenStreetMap `access=customers`: https://wiki.openstreetmap.org/wiki/Tag:access%3Dcustomers
+- Valhalla access/no-through tagging: https://github.com/valhalla/valhalla/blob/master/docs/mjolnir/osm2mim.md
+
+## Decision
+
+Do not change `ALLOWED`, emitted edge schema, router transitions, or endpoint snapping based on this note. The current access behavior remains unchanged until source-PBF counts, component-boundary semantics, synthetic regressions, and data-backed OD results are reviewed.
