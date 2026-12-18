@@ -474,3 +474,62 @@ The same minimum-parallel-edge Dijkstra procedure was repeated after removing ca
 This OD pair does not use those removed edge classes on the selected minimum-cost distance/time routes. It is therefore a poor sole regression fixture for screening rural road classes: the same candidate removals leave this major-road OD unchanged while the separate rural POI matrix loses 14 destinations after track removal and one after services/rest_area removal.
 
 This is a graph-only route-cost test. It cannot establish that excluded roads are legal, necessary, or safe to traverse, and it does not model turn restrictions, traffic, signals, or segment snaps.
+
+
+## 11. Hybrid snap-aware endpoint route-cost simulation
+
+To go beyond nearest-node POI routing, I combined:
+1. The exact bundled `NaviOSMGraph.nearestSegments()` function and the exact compatibility predicate used by `NaviNavigation.routeFromSnaps()`, executed against the local Run #149 edge subgraphs described above.
+2. Directed CSR Dijkstra from the origin's nearest graph node (`千葉` stop POI; 51.32 m snap) to each compatible goal candidate's directed edge start node, plus the corresponding partial edge cost `km × t` for distance and `km / speed × 60 × t` for time.
+3. Exact OSM `way_id` / `highway` mapping for every path edge, so area-feature edge usage can be identified.
+
+This is **not** a full production navigation run: the start remains a nearest-node approximation; the full production JS graph / `routeFromSnaps()` / `NaviRouter.findPath()` was not loaded; and turn restrictions, access-purpose rules, traffic, barriers and vehicle dimensions are not applied. It is a more realistic endpoint test than the nearest-node-only Dijkstra tables above, but it remains a diagnostic simulation.
+
+### Baseline candidate and route results
+
+| POI | Selected goal candidate | Snap distance | Dijkstra distance / fastest-edge time | Area-feature edges on shortest / fastest path |
+|---|---|---:|---:|---|
+| `守谷SAやさい村` | internal `service` way `1593955845` | 19.70 m | 46.098 km / 54.243 min | `services` way `386409266`: 8 / 8 |
+| `有野実苑オートキャンプ場` | `residential` way `122640706` | 50.27 m | 28.985 km / 34.258 min | none / `rest_area` way `444687410`: 1 |
+| `見晴らしのくつろぎデッキ` | `residential` way `590329463` | 13.96 m | 21.219 km / 19.014 min | none / `rest_area` way `444687410`: 1 |
+| `佐原PA展望台` | one-way `motorway_link` way `454396645` | 25.31 m | 67.680 km / 46.796 min | `rest_area` way `444687410`: 10 / none |
+
+For the 佐原PA展望台 candidate set, the nearest perimeter candidate on way `432545646` is 20.78 m from the POI, but the motorway-link candidate on way `454396645` is 25.31 m away and has a compatible projected snap. Under this Dijkstra endpoint-cost test, the ramp candidate is lower-cost than either rest-area perimeter direction, so it is selected. This is a key correction to the nearest-node-only result: the POI does have a plausible directed-ramp goal candidate in the production snap candidate list.
+
+### What happens if `services` and `rest_area` perimeter edges are removed?
+
+The graph was then rebuilt in memory without either class, and the local nearest-segment candidates were recomputed from the remaining edges. Results:
+
+| POI | Selected goal candidate after removal | Snap distance | Distance / fastest-edge time | Change from baseline |
+|---|---|---:|---:|---|
+| `守谷SAやさい村` | internal `service` way `1593955845` | 19.70 m | 46.102 km / 54.581 min | +4.48 m / +0.338 min |
+| `有野実苑オートキャンプ場` | `residential` way `122640706` | 50.27 m | 28.985 km / 35.678 min | 0 m / +1.420 min |
+| `見晴らしのくつろぎデッキ` | `residential` way `590329463` | 13.96 m | 21.219 km / 25.351 min | 0 m / +6.337 min |
+| `佐原PA展望台` | **mainline `motorway` way `172040793`** | 31.90 m | 67.941 km / 46.737 min | +261 m / -0.059 min |
+
+The 佐原PA展望台 case is especially important: after removing the perimeter edges, the router's nearby snap candidates include both the one-way motorway link and the mainline `東関東自動車道` segment. In this endpoint-cost simulation, the mainline motorway candidate has the lower graph cost and is selected instead of the ramp. That may look like a reachable destination in a graph, but stopping on the motorway mainline is not a valid PA destination. The current distance/heading compatibility logic has no POI-area entrance relationship to prevent that candidate from being considered.
+
+This shows why the area-edge problem cannot be safely fixed by deleting `services` / `rest_area` alone:
+- leaving all perimeter edges can make the area boundary look like a drivable internal road;
+- deleting all perimeter edges can make a nearby expressway mainline become the best POI snap;
+- the correct solution must explicitly bind the PA/SA POI to its verified one-way access ramp and/or internal service roads, and exclude unrelated motorway mainline segments from that POI's goal-candidate set.
+
+### Track-only removal in the same four endpoint model
+
+With only `track` edges removed, the four POIs remained reachable through the same compatible endpoint classes. The Dijkstra estimates changed as follows:
+
+| POI | Distance after track removal | Fastest-edge time | Baseline delta |
+|---|---:|---:|---:|
+| `守谷SAやさい村` | 46.108 km | 54.243 min | +10.07 m / 0 min |
+| `有野実苑オートキャンプ場` | 29.180 km | 34.258 min | +195.10 m / 0 min |
+| `見晴らしのくつろぎデッキ` | 21.354 km | 19.014 min | +134.55 m / 0 min |
+| `佐原PA展望台` | 67.815 km | 46.796 min | +134.55 m / 0 min |
+
+This four-POI subset alone does not show disconnections after track removal; the larger 181-record rural POI analysis still found 14 newly unreachable records. Different test scopes answer different questions and must not be conflated.
+
+### Interpretation and limitations
+
+- The exact production snap *candidate* function was executed, but the full production route search was not. Dijkstra used the nearest Chiba origin node and partial goal-edge cost; it does not reproduce the origin snap overlay, turn-state expansion, or turn restrictions.
+- The local snap subgraph contains 17,106 nearby nodes and 35,411 directed edge records within a 0.02-degree window around the four POIs. It is intended to cover nearby snap candidates, not to replace a full 1.945-million-node runtime graph load.
+- The example indicates an important risk: without POI-specific entrance metadata, a motorway mainline can be selected as a PA destination snap after area-perimeter edges are removed.
+- Do not apply a global filter or a route snap change from this simulation alone. The next robust test should execute `routeFromSnaps()` / `NaviRouter.findPath()` on a memory-safe local graph fixture that includes the complete local road network and actual access restrictions, then validate the result against the full PWA router.
