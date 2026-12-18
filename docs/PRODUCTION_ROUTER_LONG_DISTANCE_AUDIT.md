@@ -31,3 +31,19 @@ This validates basic optimality and long-route behavior of the current productio
 The missing user-interruptible cancellation and explicit search budget are real architectural limitations for a synchronous main-thread search. Do not add a fake AbortSignal option to a synchronous function: a signal cannot be observed while the event loop is blocked. Any future implementation should choose a genuinely yielding/worker-based design or an explicit synchronous expansion budget with a distinct non-route status, preserve current caller compatibility, and test route-quality before/after.
 
 No production router, graph schema, route cost, turn policy, CSR default, PMTiles or deployment behavior is changed by this PR.
+
+## Validation result: production source CI
+
+Workflow Run 50325956250 completed successfully on Node v24.22.3 / Linux x64.
+
+- Directed chain: 15,000 nodes and 14,999 directed edges.
+- Route result: all 14,999 edges traversed; cost 13.66194073645337 km, equal to the independently calculated chain distance.
+- Expanded states: 14,999.
+- prepareGraph() first-pass time: 28.68 ms.
+- findPath() time after preparation: 52.91 ms.
+- Reverse direction: correctly unreachable.
+- Five 14x14 grid OD cases (shortest, fastest and avoidTolls) matched the independent Dijkstra oracle for route cost. The five cases expanded 574–665 states.
+
+These times/counts describe only the synthetic Linux/Node fixture. They are not Chiba build timing, full graph timing or iPhone Safari timing.
+
+The test also scanned the inspected source and found no explicit AbortSignal support and no explicit visited-state budget. This confirms the documented API limitation for this source revision; it does not mean the router lacks any internal search progress count, because findPath() returns a visited count after completion.
