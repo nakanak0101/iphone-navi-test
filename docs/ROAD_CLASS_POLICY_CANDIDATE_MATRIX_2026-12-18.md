@@ -86,3 +86,50 @@ Do not silently change these values as part of a highway-class patch. A purpose-
 ## Status
 
 Measurement and design only. No production filter, access policy, speed, edge schema, POI schema, or CSR default changed. The Run #155 effective-access build is still the source of the next measured joint-tag result; this document does not invent those values.
+
+
+## Run #155 measured effective-access and joint-tag results
+
+Run #155 completed successfully with a fresh build from the same 2026-12-17 `kanto-261217.osm.pbf` snapshot. The new diagnostics apply the exact current access precedence `motorcar → motor_vehicle → vehicle → access` and report both the selected value and the helper decision. This is diagnostic accounting only.
+
+### Chiba `track`: 67,192 retained ways
+
+- 67,146 (99.9315%) have no non-empty explicit access key and are classified `allowed_no_explicit_access`.
+- The other 46 are explicitly allowed by the current helper: `motor_vehicle=yes` 27, `motor_vehicle=destination` 6, `motorcar=yes` 5, `access=destination` 3, `access=permissive` 2, `access=yes` 2, and `motor_vehicle=customers` 1.
+- No Chiba-retained track way is classified as rejected or conditional-key-present in this effective-access table.
+- The largest joint buckets are 47,162 ways with missing `tracktype` + missing `surface` + no explicit access, and 16,336 with `tracktype=grade1` + missing `surface` + no explicit access.
+- Surface remains missing on 64,127 / 67,192 ways (95.438%); tracktype remains missing on 49,352 / 67,192 (73.449%).
+
+The `allowed_no_explicit_access` label means only that the current generic helper defaults to allowed when no explicit access key is present. It is not proof of public rights, all-weather passability, or passenger-car suitability. These figures do not support a global track policy.
+
+### Chiba `service`: 177,101 retained ways
+
+- 176,441 (99.6274%) have no non-empty explicit access key and are classified `allowed_no_explicit_access`.
+- The other 660 are explicitly allowed by the current helper. The largest groups are `access=customers` 166, `motor_vehicle=permissive` 134, `access=destination` 96, `access=permissive` 89, `motor_vehicle=yes` 38, `access=yes` 37, and `motor_vehicle=destination` 35.
+- No Chiba-retained service way is classified as rejected or conditional-key-present in this table.
+- Surface is missing on 162,107 / 177,101 ways (91.534%); subtype is missing on 65,901 / 177,101 (37.211%).
+
+This supports preserving the service network while separately designing route-purpose handling for customer/destination/delivery access. It does not justify treating every service way as an unrestricted public through-road.
+
+### Stronger narrow candidates confirmed by Run #155
+
+| Candidate | Chiba retained | Current helper result | Emitted edges | Review priority |
+|---|---:|---|---:|---|
+| `busway` | 12 | 12/12 `allowed_no_explicit_access` | 1 | High: OSM's implied bus-only access restriction is not represented by explicit tags |
+| `planned` | 4 | 4/4 `allowed_no_explicit_access` | 52 | High: verify proposed/not-yet-built feature treatment |
+| `services` | 57 | 57/57 `allowed_no_explicit_access` | 1,744 | High: all are closed facility feature ways |
+| `rest_area` | 39 | 39/39 `allowed_no_explicit_access` | 710 | High: all are closed facility feature ways |
+| `platform` | 29 | 29/29 `allowed_no_explicit_access` | 296 | High: passenger boarding feature |
+| `corridor` | 488 | 473 no explicit; 15 explicit allowed | 438 | High: indoor hallway feature |
+| `elevator` | 89 | 83 no explicit; 6 explicit allowed | 80 | High: lift feature |
+| `raceway` | 50 | 50/50 `allowed_no_explicit_access` | 3,056 | Review: public car access cannot be inferred |
+| `track` | 67,192 | 67,146 no explicit; 46 explicit allowed | 637,501 | Preserve pending per-way road-quality and route-path evidence |
+| `service` | 177,101 | 176,441 no explicit; 660 explicit allowed | 719,637 | Preserve; design route-purpose semantics separately |
+
+Run #155 diagnostics contain class-level counts but do not export exact OSM way IDs / coordinates for every candidate. Exact way-level sampling and route-path membership must be a follow-up before implementation. The busway way `399566749` remains the one known emitted edge from the earlier exact edge audit; do not infer that all 12 regional busway ways emitted edges.
+
+### Interpretation
+
+The Run #155 values establish that a large share of the accepted graph is accepted because no explicit access tag is present. A highway-aware implied-access/profile layer is therefore a better narrow target than a global tag filter. For feature-only classes, the right design is to keep feature/POI geometry but avoid treating its outline as a drivable road. For `track` / `service`, retain edges until road quality, purpose and actual path use can be assessed by way ID.
+
+No production filter, `ALLOWED` set, `access_allowed()`, speed, schemaVersion 3 edge record, POI schema, route engine or CSR default changed in Run #155.
