@@ -124,3 +124,41 @@ For each fixture report:
 ## Decision
 
 The Run #149 evidence supports adding a dedicated shape-node U-turn contract and evaluating a compact topology flag. It does not yet support a production patch. The next implementation should first add synthetic tests and exact edge-instance regression paths, then benchmark metadata size and A* expansion before any runtime behavior change.
+
+
+## Run #149 narrow shape-node guard sensitivity (offline simulation only)
+
+A temporary C++ edge-state A* harness applied the candidate predicate to the full Run #149 CSR graph:
+
+`immediate reverse on same way AND exactly 2 unique undirected neighbours AND exactly 1 distinct incident way ID`.
+
+The predicate identified 1,348,402 nodes in the 1,945,027-node graph. This is a broad topological candidate set, not proof that every node is a geometric shape point or that a U-turn is legally impossible there. It is only an experiment.
+
+All 11 IC OD pairs were rerun in shortest and fastest modes (22 edge-instance paths total). Every pair remained reachable, and independent validation found zero compiled turn-restriction violations.
+
+For the two affected 木更津JCT-origin routes:
+
+| OD / mode | Current turn-aware result | Narrow shape-guard simulation | Delta |
+|---|---:|---:|---:|
+| 木更津JCT → 富浦IC, shortest | 50.0851 km / 36.8207 min / 798 edges | 50.6924 km / 37.3412 min / 808 edges | +0.6073 km / +0.5205 min |
+| 木更津JCT → 富浦IC, fastest | 50.0851 km / 36.8207 min / 798 edges | 50.6924 km / 37.3412 min / 808 edges | +0.6073 km / +0.5205 min |
+| 木更津JCT → 君津IC, shortest | 13.0239 km / 9.14131 min / 257 edges | 13.6311 km / 9.66181 min / 267 edges | +0.6072 km / +0.5205 min |
+| 木更津JCT → 君津IC, fastest | 13.0239 km / 9.14131 min / 257 edges | 13.6311 km / 9.66181 min / 267 edges | +0.6072 km / +0.5205 min |
+
+The original 24.97 m out-and-back at degree-2 shape node CSR index 4980 / OSM node 10128246909 disappears. However, the resulting routes make a same-way reversal further along trunk way 23334877 at CSR index 4987 / OSM node 462269644. That node is different: it has four unique neighbours and four incident way IDs:
+- trunk way 23334877;
+- primary way 38947838;
+- trunk way 333932346;
+- residential way 533709151.
+
+The narrow predicate intentionally does not classify this node as a shape node. The route has moved its U-turn from a non-junction shape node to a multi-way intersection. This is a more plausible physical turnaround location, but the available graph has no verified turning-circle/turning-loop tag or traffic-sign evidence for that specific U-turn. **Do not claim that the intersection U-turn is legally permitted.** It needs separate OSM node-tag / junction geometry / local traffic-rule review.
+
+The guard had no effect on the other nine OD pairs (18 shortest/fastest results). All 22 route paths remained reachable and had zero compiled explicit turn-rule violations.
+
+Performance note: this temporary C++ offline harness completed the 22 queries in 20.02 seconds and used 314,728 KB maximum resident memory. That includes building graph-wide topology tables in a desktop process; it is not a measurement of production JavaScript runtime, Safari heap, iPhone RAM, or an optimized compact-bitset implementation.
+
+Interpretation:
+- This is evidence that a degree-2 / single-way immediate-reversal guard can remove the specific shape-node detour in this fixture without disconnecting these 11 IC pairs.
+- It does not prove the rule is safe across all routes, cul-de-sacs, driveways, parking areas, alleys, turning circles, or legal U-turns.
+- The guard only relocates the immediate U-turn to a multi-way intersection in the two affected route fixtures. A more complete policy may need destination-aware intersection turnaround rules or verified OSM turn semantics.
+- Keep this as a measurement-only sensitivity result. No production `transitionAllowed()`, router, schemaVersion 3 payload, CSR format or PWA route behavior was modified.
