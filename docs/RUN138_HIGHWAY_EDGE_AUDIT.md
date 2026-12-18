@@ -260,3 +260,40 @@ External tagging references:
 - The general OSM area guidance explains closed ways and the `area:highway=*` distinction: https://wiki.openstreetmap.org/wiki/Editing_Standards_and_Conventions#Tagging_Areas
 
 This remains a frozen Run #138 graph diagnostic: no turn restrictions, traffic, route-segment snapping, or live PBF tags were re-evaluated. Nearest-node snaps are not actual entrance snaps.
+
+
+## POI representative-point to nearest-road snapping can select a facility perimeter
+
+A direct source review of the Run #138 runtime and builder explains how the observed perimeter edges enter the route:
+
+1. In the builder, named closed way POIs use Shapely `representative_point()` as the POI coordinate. This is an interior representative point, not an entrance coordinate.
+2. In the runtime, `NaviOSMGraph.nearestSegments()` searches road segments within a caller-supplied radius (80 m in the route flow), projects the POI coordinate to candidate segments, and ranks primarily by distance (and optional heading). It has no POI-area membership or legal-entrance preference.
+3. `NaviNavigation.routeFromSnaps()` then converts selected segment projections into virtual start/goal endpoints and calls the router. It does not know whether a candidate segment is a facility perimeter, an entrance road, or an internal road.
+
+Consequently, where a closed `highway=services` / `highway=rest_area` perimeter is present in the routing graph, a POI representative point may snap to that perimeter even when a separately mapped access road is the intended vehicle entrance. The traced paths above show this is not merely theoretical in the Run #138 graph.
+
+### Candidate data model for a later entrance-aware fix
+
+Keep two different coordinates for a named area POI:
+
+- `displayPoint`: existing representative coordinate for map display and search.
+- `routeAccessCandidates[]`: one or more verified entrance nodes or road-segment projections, each linked to an actual routable edge / way and carrying access-purpose, direction, barrier, grade-separation and source-confidence metadata.
+
+Candidate route access sources, in order of confidence:
+1. Explicit vehicle-capable `entrance=*` node / access node that lies on or is connected to a routable road segment, with mode-specific access checked.
+2. A mapped `highway=*_link` / `highway=service` road entering the facility area and connected to public roads, including internal `service=parking_aisle` roads where allowed.
+3. A verified boundary intersection between the facility polygon and a routable entrance/access road, with turn restrictions and grade separated crossings preserved.
+4. No safe candidate: keep the POI searchable/displayable but report "route access not verified"; do not silently snap to the facility boundary ring.
+
+Do not simply select the nearest road inside a polygon. Internal roads may be separated by barriers, have customer-only/destination-only access, or represent pedestrian/maintenance ways. A candidate should be connected to an actual external car-access path and pass mode/access/oneway/barrier checks.
+
+### Endpoint routing behavior to test
+
+- POI display pin remains at the existing representative point.
+- Route destination uses verified entrance/access candidates, not the POI centroid/perimeter.
+- If multiple entrances are verified, choose among them using complete route cost, not distance-to-POI alone.
+- Entrance candidate must preserve directed edge orientation, the correct incoming/outgoing `way_id`, layer/bridge/tunnel metadata, and turn restriction state.
+- A POI without a verified vehicle entrance remains visible in search but should not create a false route to a perimeter edge.
+- A user selecting a road-segment destination rather than a POI can continue to use the existing nearest-segment snap path.
+
+This is an architecture proposal. The current schemaVersion 3 POI format, route snapping, and graph behavior remain unchanged.
