@@ -133,3 +133,16 @@ Run #155 diagnostics contain class-level counts but do not export exact OSM way 
 The Run #155 values establish that a large share of the accepted graph is accepted because no explicit access tag is present. A highway-aware implied-access/profile layer is therefore a better narrow target than a global tag filter. For feature-only classes, the right design is to keep feature/POI geometry but avoid treating its outline as a drivable road. For `track` / `service`, retain edges until road quality, purpose and actual path use can be assessed by way ID.
 
 No production filter, `ALLOWED` set, `access_allowed()`, speed, schemaVersion 3 edge record, POI schema, route engine or CSR default changed in Run #155.
+
+
+### Purpose-limited access values inside the current Chiba graph
+
+The Run #155 joint tuples also reveal a route-purpose issue that should be handled separately from road-surface classification.
+
+- Regional `track`: 10 retained ways have selected effective access `destination` (9) or `customers` (1).
+- Regional `service`: 310 retained ways have selected effective access `destination` (137), `customers` (171), or `delivery` (2).
+- Combined: 320 retained ways whose selected effective access is purpose-limited but is currently included in the helper's `ALLOWED` set.
+
+These 320 are not candidates for blind deletion. A destination/customer/delivery road can be valid when the route actually serves the destination or delivery purpose. The concern is unrestricted through-routing. A route-state / terminal-access model should allow a route to enter the relevant restricted component when it terminates there, while preventing it from using that component as a shortcut between unrelated public-road endpoints. The existing `ACCESS_PURPOSE_ROUTING_DESIGN.md` describes the state-model boundary; the Run #155 counts now quantify its Chiba track/service scope.
+
+The counts are based on the selected key after the current precedence `motorcar → motor_vehicle → vehicle → access`, not raw key marginals. They therefore avoid double-counting a generic `access=destination` when a more-specific selected key overrides it.
