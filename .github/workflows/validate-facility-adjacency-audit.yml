@@ -1,0 +1,46 @@
+name: Facility shared-node adjacency audit tests
+
+on:
+  pull_request:
+    branches:
+      - parallel/run155-way-level-candidate-audit-20261218
+    paths:
+      - 'tools/apply_facility_adjacency_audit_patch.py'
+      - 'tests/test_facility_adjacency_audit_patch.py'
+      - '.github/workflows/validate-facility-adjacency-audit.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  facility-adjacency-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Extract baseline app and apply measurement patches
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -tq iphone_navi_v1_6.zip
+          mkdir -p "$RUNNER_TEMP/navi"
+          unzip -q iphone_navi_v1_6.zip -d "$RUNNER_TEMP/navi"
+          APP_DIR="$RUNNER_TEMP/navi/iphone_navi_v1_6"
+          test -f "$APP_DIR/tools/build_region.py"
+          python tools/apply_routing_barrier_patch.py --app-dir "$APP_DIR"
+          python tools/apply_road_class_accounting_patch.py --app-dir "$APP_DIR"
+          python tools/apply_closed_way_diagnostics_patch.py --app-dir "$APP_DIR"
+          python tools/apply_regional_tag_cross_tab_patch.py --app-dir "$APP_DIR"
+          python tools/apply_effective_access_cross_tab_patch.py --app-dir "$APP_DIR"
+          python tools/apply_way_candidate_audit_patch.py --app-dir "$APP_DIR"
+          python tools/apply_facility_adjacency_audit_patch.py --app-dir "$APP_DIR"
+          python tools/apply_facility_adjacency_audit_patch.py --app-dir "$APP_DIR"
+          python tests/test_facility_adjacency_audit_patch.py --app-dir "$APP_DIR"
+          python -m py_compile "$APP_DIR/tools/build_region.py" tools/apply_facility_adjacency_audit_patch.py tests/test_facility_adjacency_audit_patch.py
