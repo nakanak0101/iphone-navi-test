@@ -108,3 +108,87 @@ Keep `track` and `service` in the graph until that before/after route comparison
 ## 6. Artifact reference
 
 Run #158 uploaded `chiba-build-diagnostics` (Artifact ID `17236014067`, 149,198 bytes). It contains `diagnostics.txt`, `way-candidate-audit-status.json`, and `build-time.txt`. The audit status says `measured_fresh_source`. The diagnostics artifact has a 14-day GitHub retention window; this checked-in summary preserves the main measured counts and representative examples beyond that window.
+
+## 7. Crosswalk: candidate way IDs versus the emitted routing graph
+
+A separate streaming decoder was run against the Run #158 chiba-routing.json.gz. It iterated all 4,173,293 directed edge records and checked the way_id of every one of the 2,339 exported candidate samples. The decoder did not parse the full routing JSON into memory at once.
+
+- Candidate sample IDs checked: 2,339
+- Candidate IDs found in at least one emitted routing edge: 1,270
+- Candidate IDs absent from emitted routing edges: 1,069
+- Directed edge records attributed to those matched candidate ways: 20,491
+
+| candidate class | sampled candidate ways | ways present in routing edges | emitted directed edges |
+|---|---:|---:|---:|
+| track | 1,000 | 708 | 10,600 |
+| corridor | 488 | 108 | 438 |
+| service | 475 | 284 | 3,104 |
+| elevator | 89 | 9 | 80 |
+| services | 57 | 46 | 1,744 |
+| raceway | 50 | 39 | 3,056 |
+| residential | 44 | 13 | 110 |
+| rest_area | 39 | 18 | 710 |
+| bus_stop | 33 | 15 | 166 |
+| platform | 29 | 17 | 296 |
+| busway | 12 | 1 | 1 |
+| unclassified | 8 | 1 | 4 |
+| planned | 4 | 4 | 52 |
+| tertiary | 4 | 3 | 112 |
+| tertiary_link | 3 | 2 | 8 |
+| yes | 2 | 1 | 8 |
+| crossing | 1 | 1 | 2 |
+| secondary_link | 1 | 0 | 0 |
+
+**Sampling caveat:** the track candidate class contains 1,245 ways in the build report, but only 1,000 IDs were exported because of the per-class sample cap. Its 708/1,000 result applies only to the exported sample; it is not a measured ratio for all 1,245 track candidates. Other classes in this table are fully sampled under the current cap.
+
+This is an existence crosswalk, not route selection: an emitted edge may never be selected by any route. It does not prove legal access, physical passability, or that an edge is suitable for every journey purpose. Conversely, an absent candidate ID may have been intentionally excluded or may be absent for another compiler reason; this crosswalk alone does not classify why it was absent.
+
+## 8. High-priority findings from the crosswalk and exact builder source
+
+The exact Run #158 source-audit bundle was checked against its internal SHA-256 manifest. In tools/routing_rules.py the verified source has:
+
+- EXCLUDED contains proposed but not planned.
+- compile_way_segments() rejects only a missing highway, a highway in EXCLUDED, a rejected access_allowed(), or an unsupported one-way value before turning each consecutive coordinate pair into directed edge records. There is no general planned or area=yes rejection in that function.
+- SPEED has defaults for common road classes and service, but not planned, rest_area, or services; speed_kmh() falls back to 25 km/h when no maxspeed or class default exists.
+
+The following measured cases deserve a controlled policy review:
+
+### A. All sampled planned ways became routable edge records
+
+All four sampled highway=planned way IDs are present in the output graph, contributing 52 directed edge records, all tagged highway=planned and all assigned the 25 km/h fallback:
+
+| OSM way ID | directed edges |
+|---|---:|
+| 1244084889 | 6 |
+| 1338546031 | 2 |
+| 1349712726 | 22 |
+| 363061172 | 22 |
+
+The candidate-audit rule flags these as not_yet_built_highway_review. The source currently excludes proposed, but not planned. OpenStreetMap Wiki's current highway=planned page redirects to highway=proposed and describes a route planned for construction before work has begun: [OSM Wiki: highway=planned](https://wiki.openstreetmap.org/wiki/Tag:highway%3Dplanned).
+
+This is a high-priority, narrow candidate for a separate fail-closed builder regression: prove that planned is excluded while an unrelated existing highway=service and normal road classes remain unchanged. It is not applied in this review PR; the route-quality baseline must be rerun before accepting any builder change.
+
+### B. Facility-outline ways are emitted as sequential road edges
+
+The candidate crosswalk includes:
+
+- [way 444687410](https://www.openstreetmap.org/way/444687410): closed highway=rest_area, 52 valid node references, 102 directed routing-edge records, all at 25 km/h fallback.
+- [way 170351725](https://www.openstreetmap.org/way/170351725): closed highway=services, area=yes, 40 valid node references, 78 directed routing-edge records, all at 25 km/h fallback.
+
+The Run #153 graph-only IC OD review separately reports that the 千葉北IC → 佐倉IC shortest path used one edge from rest_area way 444687410 and 11 edges from track way 590937550. That is a prior graph-only shortest-path result, not production JavaScript router output or legal/physical access validation. The way-ID crosswalk confirms 444687410 is still emitted in the Run #158 graph.
+
+OpenStreetMap Wiki describes highway=services as a service-area feature and distinguishes the connecting motorway link and roads within the site (highway=service): [OSM Wiki: highway=services](https://wiki.openstreetmap.org/wiki/Tag:highway%3Dservices). The highway=rest_area documentation similarly distinguishes the rest-area place from its access link and internal parking aisles: [OSM Wiki: highway=rest_area](https://wiki.openstreetmap.org/wiki/Tag:highway%3Drest_area).
+
+Do not blanket-exclude all closed ways or all services/rest_area ways. Some OSM polygon representations and dedicated area:highway semantics differ. The important distinction is between a mapped facility footprint and a verified road/entrance. A shared node is not enough to prove legal access or correct carriageway direction. The next test should inspect the actual OSM geometry, connecting *_link/service roads, route edge sequence and way IDs for each facility case.
+
+### C. Unlisted road classes receive a 25 km/h fallback
+
+The current source's SPEED table has no dedicated entry for planned, rest_area, services, busway, or raceway. The emitted crosswalk records 25 km/h on the four planned ways and on rest_area way 444687410 and services area way 170351725. A fallback speed is not, by itself, evidence that the underlying feature should be routable. Eligibility and speed policy must be reviewed separately.
+
+## 9. Next safe implementation sequence
+
+1. Add a synthetic builder test proving highway=planned is rejected, with no change to the current schemaVersion 3 fields or unrelated highway classes.
+2. Run the existing 90 directed IC/JCT OD and 181 rural POI route-quality baseline before/after that narrow candidate only. Record every changed/lost route and candidate way ID.
+3. Separately inspect closed services/rest_area candidate ways against their access links and service aisles. Do not combine this with the planned patch.
+4. Keep track and ordinary service ways in the graph. Any change to purpose-limited destination/customers/delivery access requires an explicit trip-purpose model and a separate route-quality comparison.
+5. Keep schemaVersion 3 JSON.gz authoritative, CSR/NAVICSR1 experimental and default-off. No production edge filtering or speed change is made by this document.
