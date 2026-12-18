@@ -129,3 +129,28 @@ This requires route-state semantics or an explicit conservative fallback. A bool
 - Keep schemaVersion 3 compatibility and the default route engine unchanged until the new policy has a verified migration and regression plan.
 
 No access policy or runtime edge record has been changed by this audit.
+
+
+### Exact access-precedence characterization (Run #149 source artifact)
+
+The following cases were executed directly against the exact archived `routing_rules.py` from Run #149, not reimplemented from memory:
+
+| Synthetic tags | `access_allowed()` | Interpretation |
+|---|---:|---|
+| `access=no + motorcar=yes` | true | Specific motorcar permission overrides generic denial |
+| `access=yes + motorcar=no` | false | Specific motorcar denial overrides generic permission |
+| `access=destination + motor_vehicle=yes` | true | Specific motor_vehicle permission overrides generic destination restriction |
+| `access=yes + motorcar=destination` | true | Specific destination-only value is accepted as ordinary routing |
+| `access=customers + vehicle=yes` | true | Specific vehicle permission overrides generic customer restriction |
+| `access=delivery + motorcar=yes` | true | Specific motorcar permission overrides generic delivery restriction |
+| `access=private + motor_vehicle=permissive` | true | Specific motor_vehicle permission overrides generic private restriction |
+| `access=no + motorcar=""` | false | Empty specific value is skipped; generic denial applies |
+| `access=destination + access:conditional=""` | false | Mere presence of the conditional key causes rejection, even when its value is empty |
+
+This confirms that the specificity precedence is implemented as intended for conflicting general and mode-specific access values. It also confirms the separate gap: when the *effective* most-specific value itself is `destination`, `customers`, or `delivery`, the current function still returns true without a no-through or trip-purpose distinction.
+
+### `designated` value needs key-context review
+
+The current `ALLOWED` set accepts `designated` for every key, including generic `access=designated`. In the exact same source, `barrier_blocks_motor_vehicle()` deliberately allows `designated` only on mode-specific keys and excludes generic `access=designated` as ambiguous. That internal policy difference should be resolved explicitly. Do not assume that a generic `access=designated` means ordinary passenger cars are permitted.
+
+No access implementation or runtime behavior has been changed by these synthetic characterizations.
