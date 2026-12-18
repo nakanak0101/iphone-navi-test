@@ -612,3 +612,71 @@ Interpretation:
 - Flag counts changed by only two bridges and two tunnels; reserved flag bits remain zero.
 - This is a binary data-integrity audit, not a road-legality check. It does not prove that every 25 km/h fallback or every short `track` segment is appropriate for passenger-car routing.
 - No edge was removed or modified as a result of this inspection.
+
+
+## Ten-IC directed OD matrix and a PA/track path anomaly
+
+A broader baseline was built using ten Run #149 package POIs with `category=motorway_junction`. Each POI coordinate exactly matched a node in the CSR graph (0.00 m nearest-node snap for all ten). The OD matrix contains all 90 directed non-self pairs.
+
+Anchors:
+- 千葉北IC, 佐倉IC, 成田IC, 船橋IC, 柏IC
+- 市原IC, 東金IC, 木更津JCT, 君津IC, 富浦IC
+
+Method: Dijkstra on the directed CSR graph. Parallel edges sharing the same source/target pair are reduced to the minimum edge length for shortest-distance routing and independently to the minimum edge length/speed cost for fastest-edge-time routing.
+
+Summary:
+- Reachable directed OD pairs: 90 / 90.
+- Straight-line to shortest-graph-path detour ratio: minimum 1.076, median 1.261, P95 1.963, maximum 2.270.
+- The fastest-edge-time median across these directed pairs is 40.25 min; this is not a driving ETA.
+- The largest detour ratio is 千葉北IC → 佐倉IC: 26.055 km graph distance vs 11.479 km straight-line, ratio 2.270. Reverse 佐倉IC → 千葉北IC is 18.851 km.
+
+### Exact shortest path for 千葉北IC → 佐倉IC
+
+- Origin and destination are motorway-junction POIs that snap exactly to their corresponding CSR nodes (0 m).
+- Shortest distance: 26.054739 km; fastest-edge-time estimate: 15.477795 min.
+- Shortest path: 419 nodes / 418 directed edges.
+- Highway classes on that shortest path:
+
+| highway | directed edges | summed edge length |
+|---|---:|---:|
+| motorway | 259 | 22.286 km |
+| motorway_link | 52 | 1.282 km |
+| residential | 49 | 1.251 km |
+| unclassified | 37 | 0.814 km |
+| tertiary | 9 | 0.178 km |
+| track | 11 | 0.230 km |
+| rest_area | 1 | 0.013 km |
+
+The shortest path leaves the Higashi-Kanto Expressway at Shisui PA (outbound), traverses the closed PA perimeter way `444687410` (one edge), then uses residential/unclassified roads and `track` way `590937550` (11 consecutive edges) before returning via a motorway link and rejoining the expressway. The PA way is the feature `highway=rest_area` named `酒々井PA (下り)`.
+
+An in-memory re-run removed all `track`, `rest_area`, and `services` edges:
+- The OD remained reachable.
+- Shortest graph distance increased from 26.054739 km to 26.203327 km (+0.148588 km, about +149 m).
+- Fastest-edge-time estimate remained 15.477795 min.
+- The alternate shortest path contained only motorway (283 edges, 24.221 km), motorway_link (96 edges, 1.962 km), and tertiary (2 edges, 0.020 km).
+
+This shows that the PA/track edges create a suspicious shortcut candidate in the distance graph but are not the sole reason the graph distance is high; a nearly equal alternative exists without them. It would be incorrect to claim that deleting these classes fixes the entire detour.
+
+Other high-detour pairs in the same 10-IC matrix:
+- 東金IC → 市原IC: 47.116 km vs 21.465 km straight line; ratio 2.195; the selected shortest path contains 23 `track` edges.
+- 千葉北IC → 市原IC: 42.731 km vs 19.687 km straight line; ratio 2.171; the selected shortest path contains 24 `track` edges.
+- 木更津JCT → 君津IC: 12.974 km vs 6.057 km straight line; ratio 2.142; this selected shortest path contains only motorway and motorway_link edges.
+
+### PA access cross-check
+
+The referenced feature `way/444687410` is independently identified as Shisui PA outbound on the Higashi-Kanto Expressway. Public access information says this PA has no general-road entrance and serves the outbound carriageway only:
+- Rurubu Kids, access/facility notes: https://kids.rurubu.jp/article/sapa/80065481/
+- Rest Areas Japan, Shisui PA outbound: https://restareasjapan.com/ja/chiba/shisui-pa-outbound/
+- OSM feature reference: https://mapcarta.com/W444687410
+
+This makes the graph path's use of the PA perimeter as a connector to local residential/track roads a strong candidate for source-geometry / entrance-connectivity review. It is not enough to prove the production PWA will issue that route: this Dijkstra analysis does not apply turn restrictions, road-segment snap candidate selection, entry direction, traffic or the production router's A* state.
+
+### Engineering implications
+
+1. Keep `services` / `rest_area` perimeter edges out of the general road network unless the feature is independently verified to be a vehicle road; preserve the feature for POI display/search.
+2. Preserve real access-link and internal service roads where the access is valid; do not globally delete `track` or `service`.
+3. Add IC/PA/SA OD fixtures where endpoints are actual motorway-junction or road-access nodes. For area POIs, use verified entrance candidates rather than the nearest boundary segment.
+4. Extend route regression reports to include path highway-class composition, named way IDs, snap distances, and turn restriction application status—not only distance and time.
+5. Treat the observed detour ratios as graph-only baselines and investigate top cases before making any production route-policy change.
+
+No production filter, router, schema or endpoint-snap behavior is changed by this analysis.
