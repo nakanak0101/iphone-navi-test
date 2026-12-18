@@ -386,3 +386,23 @@ Interpretation:
 - The largest directed SCC grows by 71 while its share changes by only about 0.00116 percentage points.
 - This is topology stability, not a legality test. SCC membership does not establish that a road is open to ordinary cars, and it is not a basis for deleting smaller components.
 - The CSR remains a separate experimental artifact. The production PWA continues to use schemaVersion 3 JSON.gz, and no iPhone/Safari performance or real-device behavior is inferred from this sparse graph analysis.
+
+
+## Directed-connectivity sensitivity to highway-class deletion (Run #149 CSR)
+
+Using the exact Run #149 CSR binary, the way-index → highway mapping was reconstructed from the same Run #149 schemaVersion 3 routing JSON. Each candidate scenario removed only matching directed edges in memory. The active node set was rebuilt from remaining edge endpoints before recomputing directed SCCs and weak components. No production graph or package was modified.
+
+| Scenario | Edges remaining | Edges removed | Active nodes | Nodes removed from active graph | SCC count | Largest SCC | Nodes outside largest SCC | Weak components | Largest weak component |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Baseline | 4,173,293 | 0 | 1,945,027 | 0 | 5,399 | 1,922,873 | 22,154 | 1,198 | 1,927,893 |
+| Remove `services` + `rest_area` | 4,170,839 | 2,454 | 1,943,841 | 1,186 | 5,356 | 1,922,452 | 21,389 | 1,155 | 1,927,472 |
+| Remove `track` | 3,535,792 | 637,501 | 1,661,049 | 283,978 | 5,484 | 1,641,403 | 19,646 | 1,257 | 1,646,475 |
+| Remove all listed anomaly candidates (`services, rest_area, corridor, platform, bus_stop, crossing, elevator, planned, yes, raceway, busway`) | 4,166,740 | 6,553 | 1,941,607 | 3,420 | 5,209 | 1,922,012 | 19,595 | 1,020 | 1,927,032 |
+
+Interpretation and limits:
+- `track` deletion removes 283,978 nodes from the active graph and reduces the largest SCC from 1,922,873 to 1,641,403. The number of nodes outside the largest SCC is not a direct unreachable-destination count: SCCs measure mutual reachability, whereas OD path tests determine reachability from a given origin.
+- Removing `services/rest_area` leaves 1,943,841 active nodes and 4,170,839 directed edges; the largest SCC changes by -421 nodes. This demonstrates a small but non-zero topology effect, consistent with area-feature edges participating in access to some POIs.
+- The anomaly-candidate set changes the component counts and prunes 3,420 edge-isolated nodes. It is not proof all these classes are non-drivable in every circumstance.
+- Read these component results together with the 181-POI OD simulation above. The OD test directly observed 14 lost destinations under track deletion and one under services/rest_area deletion.
+- None of these scenarios applies turn restrictions, source access re-evaluation, traffic or real route-segment snapping. They are graph-only sensitivity tests, not a legal-road assessment or production-router output.
+- Do not use SCC size as an automatic pruning rule.
