@@ -315,3 +315,37 @@ This topology strengthens the endpoint-snap concern:
 - A safe area-feature fix needs to associate each PA/SA POI with a verified inbound vehicle entrance/approach and preserve outbound directions and turn restrictions separately. Do not invent a reverse edge for a one-way motorway link.
 
 This was derived from the emitted Run #149 graph edge records. It does not substitute for checking the full source PBF relations, physical signs, or actual ramp geometry, and it is not a claim that all PA/SA access is missing.
+
+
+## 9. Fresh Run #149 directed connectivity audit
+
+The Run #149 NAVICSR1 CSR was independently loaded into a SciPy sparse directed adjacency matrix. Strongly connected components (SCCs), weak components, indegree and outdegree were recomputed from the raw CSR offsets/targets. Every directed edge is included; no highway class, restriction, or node was filtered.
+
+| Measure | Run #138 | Run #149 | Delta |
+|---|---:|---:|---:|
+| Nodes | 1,944,978 | 1,945,027 | +49 |
+| Directed edges | 4,173,284 | 4,173,293 | +9 |
+| Directed SCC count | 5,403 | 5,399 | -4 |
+| Largest directed SCC | 1,922,802 | 1,922,873 | +71 |
+| Nodes outside largest directed SCC | 22,176 | 22,154 | -22 |
+| Largest SCC share | 98.8598% | 98.8610% | +0.0012 pp |
+| Weak component count | 1,202 | 1,198 | -4 |
+| Largest weak component | 1,927,822 | 1,927,893 | +71 |
+| Nodes outside largest weak component | 17,156 | 17,134 | -22 |
+| Outdegree-zero nodes | 252 | 252 | 0 |
+| Indegree-zero nodes | 277 | 277 | 0 |
+| Nodes with both in/out degree zero | 0 | 0 | 0 |
+
+Degree distribution also remained unchanged:
+- Maximum outdegree / indegree: 11 / 10.
+- Median outdegree / indegree: 2 / 2.
+- P95 outdegree / indegree: 3 / 3.
+- Directed singleton SCCs: 4,127 in both builds.
+
+Interpretation:
+- The largest directed SCC contains about 98.86% of all graph nodes in both snapshots. The biggest component gains only 71 nodes even though the source PBF changed by two days.
+- The component counts each decrease by four; this is a small topology change relative to 1.945 million nodes.
+- Stable global connectivity does not prove every origin/destination path is unchanged, nor does it establish legal vehicle access. The POI-specific diagnostics above show that small feature/edge differences can still affect some endpoints and route costs.
+- Do not prune the 22,154 nodes outside the largest SCC merely because they are outside the giant SCC; many may be valid one-way stubs, cul-de-sacs, private/local destinations, or directed subnetworks. Any pruning would require destination coverage and OD evidence.
+
+Method: SCC and weak-component labels were computed directly from the Run #149 CSR `node_edge_offsets` and `edge_target` arrays. This is a graph-connectivity measurement only; compiled turn restrictions are not applied in the component calculation. It is not an actual PWA route or a vehicle-access legality audit.
