@@ -698,3 +698,16 @@ Therefore the PA perimeter / `track` shortcut is **not blocked by any of the via
 This is a limited but useful conclusion. The source PBF contains unsupported via-way, conditional, and other unsupported restrictions; those are not encoded in the current package. The check also does not apply road-segment endpoint snapping, the production A* search, vehicle access-purpose semantics, or real-world PA entrance rules. It does not prove that the PWA will issue this exact path, nor that the path is physically or legally drivable. It does show that simply relying on the currently compiled via-node turn restrictions will not eliminate this candidate shortcut.
 
 No turn restriction, route behavior, or source data was changed.
+
+
+### Turn-aware confirmation and shortest-vs-fastest distinction
+
+The preceding ten-IC table is explicitly a relaxed Dijkstra baseline with no turn restrictions. A separate edge-state A* rerun that applies the current router's compiled via-node turn rules is now documented in `docs/RUN149_TURN_AWARE_IC_OD_AUDIT.md`.
+
+For 千葉北IC → 佐倉IC, the turn-aware **shortest-distance** search reproduces the same 26.054739 km edge-instance path shape and confirms zero compiled turn-restriction violations. That shortest-mode path includes one `rest_area` edge on Shisui PA outbound way `444687410` and eleven `track` edges on way `590937550`.
+
+The **fastest-mode** path is a different route: 26.2033 km with a 15.477795-minute edge-time cost, using 283 `motorway` edges, 96 `motorway_link` edges and 2 `tertiary` edges. It does not use the PA perimeter or `track` way. The shortest-path edge-time sum (19.1407 min) is not the fastest-mode cost; these are different paths.
+
+The exact road-class composition above is taken from an edge-instance CSR A* path, not inferred by looking up one arbitrary JSON edge for each node pair. The graph contains parallel edges for some node pairs, so a node-pair-only lookup can select a different `way_id` / `highway` record on a tie. The edge-level harness is still not the production JavaScript router end-to-end; equal-cost tie selection may differ.
+
+The other turn-aware IC reruns and the separate same-way U-turn loophole are recorded in the dedicated document. Do not interpret the relaxed 90-pair Dijkstra matrix as turn-legal route guidance or a PWA output.
