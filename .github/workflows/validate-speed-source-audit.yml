@@ -33,14 +33,34 @@ jobs:
           run-id: 50313478924
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ runner.temp }}/run158-routing-builder-source-audit
-      - name: Apply and validate the speed-source patch
+      - name: Download and apply the exact PR #34 facility audit
         shell: bash
         run: |
           set -euo pipefail
           APP_DIR="$RUNNER_TEMP/run158-routing-builder-source-audit"
-          test -s "$APP_DIR/tools/build_region.py"
-          test -s "$APP_DIR/tools/routing_rules.py"
+          FACILITY_REV="410f563be2019114c1ed576a0da5c5fc23a4be28"
+          curl --fail --silent --show-error --location \
+            "https://raw.githubusercontent.com/nakanak0101/iphone-navi-test/$FACILITY_REV/tools/apply_facility_adjacency_audit_patch.py" \
+            -o tools/apply_facility_adjacency_audit_patch.py
+          curl --fail --silent --show-error --location \
+            "https://raw.githubusercontent.com/nakanak0101/iphone-navi-test/$FACILITY_REV/tests/test_facility_adjacency_audit_patch.py" \
+            -o tests/test_facility_adjacency_audit_patch.py
           python tools/apply_speed_source_audit_patch.py --app-dir "$APP_DIR"
+          python tools/apply_facility_adjacency_audit_patch.py --app-dir "$APP_DIR"
           python tools/apply_speed_source_audit_patch.py --app-dir "$APP_DIR"
+          python tools/apply_facility_adjacency_audit_patch.py --app-dir "$APP_DIR"
+      - name: Validate both audits together on the same Builder
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_DIR="$RUNNER_TEMP/run158-routing-builder-source-audit"
           python tests/test_speed_source_audit_patch.py --app-dir "$APP_DIR"
-          python -m py_compile "$APP_DIR/tools/build_region.py" tools/apply_speed_source_audit_patch.py tests/test_speed_source_audit_patch.py
+          python tests/test_facility_adjacency_audit_patch.py --app-dir "$APP_DIR"
+          grep -Fq '"compiledSpeedSourceByHighway":self._compiled_speed_source_report(),' "$APP_DIR/tools/build_region.py"
+          grep -Fq '"regionalFacilityAdjacencyAudit":self._regional_facility_adjacency_audit_report(),' "$APP_DIR/tools/build_region.py"
+          python -m py_compile \
+            "$APP_DIR/tools/build_region.py" \
+            tools/apply_speed_source_audit_patch.py \
+            tools/apply_facility_adjacency_audit_patch.py \
+            tests/test_speed_source_audit_patch.py \
+            tests/test_facility_adjacency_audit_patch.py
