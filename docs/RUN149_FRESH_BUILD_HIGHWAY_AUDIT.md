@@ -533,3 +533,82 @@ This four-POI subset alone does not show disconnections after track removal; the
 - The local snap subgraph contains 17,106 nearby nodes and 35,411 directed edge records within a 0.02-degree window around the four POIs. It is intended to cover nearby snap candidates, not to replace a full 1.945-million-node runtime graph load.
 - The example indicates an important risk: without POI-specific entrance metadata, a motorway mainline can be selected as a PA destination snap after area-perimeter edges are removed.
 - Do not apply a global filter or a route snap change from this simulation alone. The next robust test should execute `routeFromSnaps()` / `NaviRouter.findPath()` on a memory-safe local graph fixture that includes the complete local road network and actual access restrictions, then validate the result against the full PWA router.
+
+
+## Edge geometry / speed / flag integrity audit: Run #138 vs Run #149
+
+The NAVICSR1 edge arrays were scanned independently for both fresh builds, including every directed edge record. This checks the binary values actually written after Float32 encoding.
+
+| Metric | Run #138 | Run #149 |
+|---|---:|---:|
+| Directed edges | 4,173,284 | 4,173,293 |
+| Non-finite edge lengths | 0 | 0 |
+| Zero / negative edge lengths | 0 | 0 |
+| Non-finite speeds | 0 | 0 |
+| Zero / negative speeds | 0 | 0 |
+| Shortest edge | 0.000009021485 km (9.02 mm) | 0.000009021485 km (9.02 mm) |
+| Longest edge | 3.325835705 km | 3.325835705 km |
+| Minimum speed | 2.6 km/h | 2.6 km/h |
+| Maximum speed | 120 km/h | 120 km/h |
+| Edges shorter than 1 m | 4,914 (0.117749%) | 4,916 (0.117797%) |
+| Edges shorter than 2 m | 33,869 (0.811567%) | 33,869 (0.811565%) |
+| Edges shorter than 5 m | 329,928 (7.905716%) | 329,941 (7.906011%) |
+| Edges shorter than 10 m | 1,031,350 (24.713152%) | 1,031,366 (24.713482%) |
+| Edges shorter than 25 m | 2,481,108 (59.452172%) | 2,481,140 (59.452811%) |
+| Edges longer than 250 m | 16,549 | 16,549 |
+| Edges longer than 500 m | 643 | 643 |
+| Edges longer than 1 km | 23 | 23 |
+| Edges longer than 2 km | 2 | 2 |
+
+The 25 m threshold is descriptive, not a quality limit. OSM ways are split at mapped intersections and shape nodes, so short individual segments are common. Only the sub-1-m tail is treated as a review list; it is not auto-filtered.
+
+### Exact shortest-segment outlier
+
+The minimum-length pair was traced back to the packaged Run #149 schemaVersion 3 edge records:
+- highway: `track`
+- way ID: `119268939`
+- name: absent
+- OSM node pair: `5304778714` ↔ `1340121180`
+- coordinates: (140.5827249, 35.7748609) ↔ (140.5827250, 35.7748609)
+- edge length in JSON: 0.000009021485692 km (about 9.02 mm)
+- direction: both directions emitted
+- assigned speed: 25 km/h fallback
+
+This is a real positive-length record from the packaged graph, not a zero/NaN value. It is suspiciously short and merits a source-PBF geometry review, but one example is not enough to infer a general builder defect. The same minimum Float32 length is present in Run #138. The way is a `track`, so it should be considered together with the vehicle-eligibility audit rather than used as a reason for global short-edge pruning.
+
+### Speed distribution and flags
+
+Run #149 speed values present in the CSR:
+- 2.6 km/h: 2 directed edges
+- 8 km/h: 54
+- 10 km/h: 484
+- 15 km/h: 714,283
+- 20 km/h: 4,541
+- 25 km/h: 1,924,104
+- 30 km/h: 870,611
+- 35 km/h: 328,637
+- 40 km/h: 151,541
+- 45 km/h: 5,665
+- 48.2802 km/h: 372
+- 50 km/h: 95,725
+- 60 km/h: 32,248
+- 70 km/h: 38,227
+- 80 km/h: 3,379
+- 90 km/h: 387
+- 100 km/h: 2,560
+- 120 km/h: 473
+
+Run #149 edge flag bit counts, using the documented NAVICSR1 masks (toll=0x0001, bridge=0x0002, tunnel=0x0004):
+- toll bit set: 20,265 directed edges;
+- bridge bit set: 29,458;
+- tunnel bit set: 6,013;
+- reserved bits 3–15 set: 0.
+
+Counts can overlap because a flagged edge may be both toll + bridge or toll + tunnel. The complete observed flag values are 0, 1, 2, 3, 4 and 5 only. Run #138 values were toll 20,265, bridge 29,460, tunnel 6,011, reserved bits 0.
+
+Interpretation:
+- Float32 conversion introduced no non-finite or non-positive edge distance/speed values in either build.
+- Edge-length distribution is almost unchanged; the sub-1-m tail changed by only +2 directed edges.
+- Flag counts changed by only two bridges and two tunnels; reserved flag bits remain zero.
+- This is a binary data-integrity audit, not a road-legality check. It does not prove that every 25 km/h fallback or every short `track` segment is appropriate for passenger-car routing.
+- No edge was removed or modified as a result of this inspection.
