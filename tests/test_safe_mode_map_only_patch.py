@@ -6,7 +6,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from apply_safe_mode_map_only_patch import patch_app_dir  # noqa: E402
+from apply_safe_mode_map_only_patch import patch_app, patch_app_dir  # noqa: E402
+
+MAP_ONLY_LABEL = '地図のみ表示中 · 経路データ Safe Mode'
+BROKEN_LABEL = '    $("mapLegend").textContent = "オフライン地図のみ ‼ number ペ刖のリーーリした ‼ 経路データ Safe Mode";'
 
 
 def main() -> None:
@@ -24,8 +27,10 @@ def main() -> None:
     assert 'NaviDataManager.getAsset(region, region)' in helper
     assert 'NaviMapLibre.init(region, tileBlob)' in helper
     assert '$("mapLibre").hidden = true;' in helper
-    assert 'throw error;' in helper
+    assert "throw error;" in helper
     assert 'getAsset(region,region+"-routing")' not in helper
+    assert f'$("mapLegend").textContent = "{MAP_ONLY_LABEL}";' in helper
+    assert "‼ number" not in helper, "Safe Mode map label must not contain malformed text"
     safe_start = app.index("if (priorGraphBootAttempt)")
     safe_end = app.index("} else {", safe_start)
     safe_branch = app[safe_start:safe_end]
@@ -34,8 +39,15 @@ def main() -> None:
     assert html.count('id="graphBootSafeNotice"') == 1
     assert html.count('id="retryGraphBoot"') == 1
     assert html.index('id="graphBootSafeNotice"') < html.index('id="settingsDialog"'), "retry notice must be visible outside the closed settings dialog"
+
+    # A previously patched app with the old malformed label is upgraded in place.
+    legacy = app.replace(f'    $("mapLegend").textContent = "{MAP_ONLY_LABEL}";', BROKEN_LABEL, 1)
+    repaired = patch_app(legacy)
+    assert f'$("mapLegend").textContent = "{MAP_ONLY_LABEL}";' in repaired
+    assert "‼ number" not in repaired
+
     assert patch_app_dir(app_dir) is False, "second patch must be idempotent"
-    print("PASS: interrupted graph startup restores PMTiles only; routing reload remains explicit")
+    print("PASS: map-only Safe Mode restores PMTiles, keeps routing explicit, and uses readable status text")
 
 if __name__ == "__main__":
     main()
