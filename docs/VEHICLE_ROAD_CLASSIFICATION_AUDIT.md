@@ -154,3 +154,35 @@ This confirms that the specificity precedence is implemented as intended for con
 The current `ALLOWED` set accepts `designated` for every key, including generic `access=designated`. In the exact same source, `barrier_blocks_motor_vehicle()` deliberately allows `designated` only on mode-specific keys and excludes generic `access=designated` as ambiguous. That internal policy difference should be resolved explicitly. Do not assume that a generic `access=designated` means ordinary passenger cars are permitted.
 
 No access implementation or runtime behavior has been changed by these synthetic characterizations.
+
+
+## Scope boundary of the Run #149 additive counters
+
+The current diagnostic patch deliberately emits several scopes separately. They must not be read as one interchangeable table:
+
+| Report field | Scope | Grouping |
+|---|---|---|
+| `sourcePbfHighwayWaysSeen` | Entire source PBF (Kanto extract) | By `highway` value |
+| `sourcePbfDispositionCounts` | Entire source PBF | By `highway` and mutually exclusive disposition |
+| `regionalAndGraph.outsideRegionalBBox` | Entire source PBF ways classified outside the Chiba buffered bounding box | By `highway` |
+| `regionalAndGraph.retainedInRegionalBBox` | Ways retained for the Chiba build after the bbox test | By `highway` |
+| `regionalAndGraph.compiledDirectedEdges` | Directed edges emitted into the Chiba graph | By `highway` |
+| `sourcePbfTagDimensions` | Entire source PBF, highway-tagged ways only | By tag key/value, **not cross-tabulated by highway** |
+| `serviceSubtype` / `tracktype` | Entire source PBF, plus their specialized retained/edge counters | Specifically for `service` / `track` |
+| `sourcePbfGeometryDimensions` | Entire source PBF, highway-tagged ways only | By `highway`, closed-way and `area=*` dimensions; **not limited to the Chiba region** |
+
+The source-PBF disposition counters reconcile independently for each `highway` class. The regional edge counters reconcile to the regional package's edge total. But the current general access/surface/smoothness tag-dimension report cannot answer questions such as "how many Chiba `track` ways are `surface=gravel` and `motorcar=destination`?" The separate aggregate counts must not be combined to infer that cross-tabulation.
+
+Likewise, the source-PBF closed-way / `area=*` table can show that a class has closed `area=yes` ways somewhere in Kanto, but cannot by itself say how many such ways were retained in the Chiba graph.
+
+### Recommended next measurement-only extension
+
+After Run #149 completes, a later no-filter diagnostic patch should add:
+- `sourcePbfTagDimensionsByHighway[highway][tag][value]` for PBF-wide cross-tabs;
+- `regionalTagDimensionsByHighway[highway][tag][value]` for ways that passed the Chiba bbox-retention gate;
+- `regionalGeometryDimensionsByHighway[highway]` for closed-way / `area=*` counts among Chiba-retained ways;
+- a reconciliation check that every retained regional way contributes exactly once to its per-highway regional tag and geometry counts.
+
+These are overlapping dimensions and must remain separate from the mutually exclusive primary disposition totals. The extension should not change route filtering, output edge schema, speeds, or the PWA router. The exact new-source PBF build should be completed first so the current Run #149 artifact remains available as a before-extension comparison.
+
+No production filter or route behavior is changed by this scope clarification.
