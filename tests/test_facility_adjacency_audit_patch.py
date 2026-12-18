@@ -98,12 +98,20 @@ def main():
          [("5",139.83,35.60),("10",139.84,35.60)]),
         ("520", {"highway":"residential"},
          [("20",139.85,35.60),("21",139.86,35.60)]),
+        ("502", {"highway":"services","name":"Sample Cap SA","area":"yes"},
+         [("300",139.80,35.70),("301",139.81,35.70),("302",139.81,35.71),("300",139.80,35.70)]),
     ]
+    for idx in range(51):
+        collector.ways.append((
+            str(600+idx),
+            {"highway":"service","service":"parking_aisle"},
+            [("300",139.80,35.70),(str(1000+idx),139.80+idx*0.0001,35.72)],
+        ))
 
     report = collector._regional_facility_adjacency_audit_report()
     assert report["scope"] == "regional_bbox_retained_ways_only"
-    assert report["featureWaysByHighway"] == {"rest_area":1,"services":1}
-    assert report["facilitySampleCount"] == 2
+    assert report["featureWaysByHighway"] == {"rest_area":1,"services":2}
+    assert report["facilitySampleCount"] == 3
 
     by_id = {row["facilityWayId"]: row for row in report["facilities"]}
     sa = by_id["500"]
@@ -124,6 +132,11 @@ def main():
     assert pa_road["onewayDirection"] == "reverse"
     assert pa_road["selectedAccess"]["value"] == "private"
     assert "not proof of a drivable entrance" in report["interpretation"]
+
+    sample_cap = by_id["502"]
+    assert sample_cap["sharedNodeRoadWayCount"] == 51
+    assert len(sample_cap["sampledRoadWays"]) == 50
+    assert sample_cap["truncatedRoadWaySamples"] == 1
 
 
 if __name__ == "__main__":
