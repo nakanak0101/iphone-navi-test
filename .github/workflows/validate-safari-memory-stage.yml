@@ -1,0 +1,54 @@
+name: Safari memory stage comparison (host baseline)
+
+on:
+  pull_request:
+    branches:
+      - parallel/run155-way-level-candidate-audit-20261218
+
+permissions:
+  contents: read
+
+concurrency:
+  group: safari-memory-stage-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-memory-comparison:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate graph consume patcher contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests -p 'test_graph_memory_patch.py' -v
+      - name: Extract and apply the existing graph-consume candidate patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -tq iphone_navi_v1_6.zip
+          mkdir -p "$RUNNER_TEMP/navi"
+          unzip -q iphone_navi_v1_6.zip -d "$RUNNER_TEMP/navi"
+          APP="$RUNNER_TEMP/navi/iphone_navi_v1_6"
+          python tools/apply_graph_memory_patch.py --app-dir "$APP"
+          node -e 'const fs=require("fs"),vm=require("vm"),assert=require("assert/strict"); const c={window:{},Math,Map,Set,Object,Number,String,Array,Error}; vm.createContext(c); const p=process.argv[1]; vm.runInContext(fs.readFileSync(p+"/js/osm-graph.js","utf8"),c); assert.equal(typeof c.window.NaviOSMGraph.toGraph,"function"); console.log("PASS: patched graph converter loaded");' "$APP"
+          echo "APP_DIR=$APP" >> "$GITHUB_ENV"
+      - name: Verify non-destructive and consuming conversion semantics
+        run: node tests/graph-memory-conversion-contract.test.js "$APP_DIR"
+      - name: Collect repeated host-only retained-heap and conversion-time samples
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --expose-gc tests/graph-memory-repeat-benchmark.js "$APP_DIR" 100000 7 > "$RUNNER_TEMP/graph-memory-report.json"
+          cat "$RUNNER_TEMP/graph-memory-report.json"
+          grep -Fq '"interpretation": "Host Node.js retained-heap samples after explicit GC only' "$RUNNER_TEMP/graph-memory-report.json"
