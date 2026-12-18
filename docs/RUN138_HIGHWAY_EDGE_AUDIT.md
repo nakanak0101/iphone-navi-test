@@ -206,3 +206,57 @@ Interpretation:
 - Keep all track edges in the schemaVersion 3 default until class-specific source measurements and a multi-OD regression set support a narrower policy. Do not infer car legality from graph reachability.
 
 This remains a frozen-data, offline graph diagnostic. The POIs are representative points, and the nearest-node snaps are not actual road-segment/driveway snaps. The values are not route guidance or real vehicle ETAs.
+
+
+## Are area-feature edges actually used by routes?
+
+The previous edge inventory found that all emitted `highway=services` and `highway=rest_area` way graphs are closed cycles. I then traced the exact CSR-selected edges on the baseline shortest-distance and fastest-edge-time paths for the 181 rural POI records.
+
+Only these two area-feature classes appeared on those 174 baseline-reachable POI paths; the other anomaly candidates (`corridor`, `platform`, `bus_stop`, `crossing`, `elevator`, `planned`, `yes`, `raceway`, `busway`) did not appear on a selected path in this sample.
+
+| POI destination | Feature way used | Path use |
+|---|---|---|
+| `守谷SAやさい村` (farm; snap 19.7 m) | `highway=services`, `守谷SA (上り)`, way `386409266` | 8 edges in shortest path and the same 8 edges in fastest path |
+| `有野実苑オートキャンプ場` (camp_site; snap 50.4 m) | `highway=rest_area`, `酒々井PA (下り)`, way `444687410` | 1 edge in fastest path |
+| `見晴らしのくつろぎデッキ` (viewpoint; snap 29.8 m) | `highway=rest_area`, `酒々井PA (下り)`, way `444687410` | 1 edge in fastest path |
+| `佐原PA展望台` (viewpoint; snap 29.3 m) | `highway=rest_area`, `酒々井PA (下り)`, way `444687410`, and `佐原PA (上り)`, way `432545646` | 14 edges in shortest path; 4 edges in fastest path |
+
+Examples of exact emitted edges:
+- `守谷SA (上り)` way `386409266` supplies 8 consecutive path edges, each tagged `highway=services` and assigned the fallback speed 25 km/h.
+- `酒々井PA (下り)` way `444687410` supplies a 12.9 m `rest_area` edge used by two fastest-time paths.
+- `佐原PA (上り)` way `432545646` supplies a total of 4 edges in the fastest path to `佐原PA展望台`.
+
+This exposes the reason a blanket edge deletion is not a complete fix: the current graph uses these closed feature polygons as connectors / endpoints because the runtime schema has no separate representation for an area feature and its routable entrance road. OSM tagging guidance describes `highway=rest_area` and `highway=services` as rest/service-area features; the junction/access road should instead be mapped separately (commonly as a `*_link` and/or an internal `highway=service` road). The way IDs above should be inspected against the source PBF and surrounding access roads before choosing the production fix.
+
+### Simulated deletion of both classes across the 181 rural POI destinations
+
+A frozen-Run-#138 in-memory graph was rebuilt after removing only edges whose class is exactly `services` or `rest_area`. The active node set was compacted. No PWA, schema, or stored graph was modified.
+
+| Measure | Baseline | Remove `services` + `rest_area` |
+|---|---:|---:|
+| Directed edges | 4,173,284 | 4,170,830 |
+| Candidate POI records | 181 | 181 |
+| Reachable records | 174 | 173 |
+| Newly unreachable records | — | 1 |
+| Shortest distance increase > 5 m | — | 0 |
+| Shortest distance increase > 0 | — | 1 (+0.00449 km) |
+| Fastest time increase > 3 s | — | 3 |
+| Fastest time increase range | — | +0.338 to +6.337 min |
+
+The only newly unreachable record was `佐原PA展望台` (POI id `9365280921`, nearest-node snap 29.3 m). Fastest-time estimates became longer for:
+- `見晴らしのくつろぎデッキ`: 18.951 → 25.288 min (+6.337 min).
+- `有野実苑オートキャンプ場`: 34.258 → 35.678 min (+1.420 min).
+- `守谷SAやさい村`: 54.282 → 54.620 min (+0.338 min); shortest distance increased only 4.49 m.
+
+Interpretation:
+1. The candidate filter has a small edge count (2,454 edges), and most rural POIs retained graph connectivity. However, it changes travel-time estimates for three destinations and removes a route to a POI located inside a PA.
+2. The routes that use these class edges may not be legal or physically drivable paths; the graph-only Dijkstra calculation cannot validate them. A current route through the area ring is not automatically better than no route.
+3. The robust fix is likely to preserve the feature as a POI/area while routing through explicit access roads. That may require a source-PBF area-feature guard plus better endpoint snapping to a nearby routable entrance, not merely removing all edges without reconsidering destination snapping.
+4. Do not enable either a global `services`/`rest_area` filter or a replacement endpoint-snap rule until source geometry, access links, legal direction, turn restrictions, and multiple PA/SA entrance fixtures are verified.
+
+External tagging references:
+- OpenStreetMap `highway=rest_area` guidance explains that the feature can be mapped as a node or area and that the junction/access road is mapped separately: https://wiki.openstreetmap.org/wiki/Tag:highway=rest_area
+- OpenStreetMap `highway=services` describes a service-area feature: https://wiki.openstreetmap.org/wiki/Tag:highway=services
+- The general OSM area guidance explains closed ways and the `area:highway=*` distinction: https://wiki.openstreetmap.org/wiki/Editing_Standards_and_Conventions#Tagging_Areas
+
+This remains a frozen Run #138 graph diagnostic: no turn restrictions, traffic, route-segment snapping, or live PBF tags were re-evaluated. Nearest-node snaps are not actual entrance snaps.
