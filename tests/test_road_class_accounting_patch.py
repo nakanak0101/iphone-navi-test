@@ -140,7 +140,7 @@ def main() -> None:
         assert report["sourcePbfHighwayWaysSeenTotal"] == 10
         assert report["sourcePbfWaysWithoutHighwayTagSeen"] == 1
         assert report["sourcePbfHighwayWaysSeen"] == {
-            "footway": 1, "motorway": 1, "platform": 1, "primary": 2,
+            "footway": 1, "motorway": 1, "platform": 1, "primary": 3,
             "residential": 1, "service": 1, "tertiary": 1, "track": 1,
         }
         dispositions = report["sourcePbfDispositionCounts"]
