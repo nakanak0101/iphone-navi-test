@@ -154,8 +154,8 @@ def main():
     assert regional_geometry["motorway"]["areaTag"] == {"(missing)": 1}
 
     # Every per-highway source and regional dimension accounts for exactly one value per way.
-    seen = report["highwayClassAccounting"]["sourcePbfHighwayWaysSeen"]
-    retained = report["highwayClassAccounting"]["regionalAndGraph"]["retainedInRegionalBBox"]
+    seen = report["sourcePbfHighwayWaysSeen"]
+    retained = report["regionalAndGraph"]["retainedInRegionalBBox"]
     tag_keys = tuple(source["motorway"].keys())
     for highway, count in seen.items():
         assert set(source[highway]) == set(tag_keys)
