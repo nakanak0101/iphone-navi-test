@@ -295,3 +295,52 @@ This exactly accounts for how the `services/rest_area` rings enter the graph. It
 Conversely, the 18 closed `highway=track` ways have no `area` tag. OSM's service-road guidance notes that a closed `highway=service` polygon without area tagging can represent a linear circular way; the same geometry principle means that closedness alone should not be used to delete a legitimate loop road. The critical distinction is the OSM feature meaning plus area semantics, not simply "first node equals last node."
 
 This source audit is code-path evidence. It does not mean that all closed `service` ways are wrong, or that all area polygons can be excluded. No builder or runtime code was changed.
+
+
+## Additional OSM semantics for non-car highway classes admitted by the current exclusion gate
+
+The source/regional counters identify several values that are not ordinary public passenger-car roads. The OSM tag definitions make their intended use explicit:
+
+| highway value | OSM meaning | Run #153 Chiba retained ways / emitted edges | Default passenger-car assessment |
+|---|---|---:|---|
+| `busway` | Dedicated, separate roadway for public transport buses; OSM says it is not meant for motorists and implies `access=no`, `bus=designated` | 12 / 1 | **Reject by default.** The current helper misses the tag's implied access restriction when explicit `access` keys are absent. |
+| `corridor` | Hallway inside a building; indoor pedestrian connectivity | 488 / 438 | **Reject from car routing.** Not a vehicle road, regardless of an explicit indoor map connection. |
+| `elevator` | Vertical/inclined lift for passenger/freight movement between floor levels; usually node or area, an inclined lift may be a way | 89 / 80 | **Reject from car routing.** A car cannot follow a vertical passenger/freight elevator. |
+| `platform` | Bus/tram boarding platform or platform outline | 29 / 296 | **Reject from car routing.** It is a passenger boarding feature, not a public vehicle carriageway. |
+| `planned` / `proposed` | Road scheduled to be built, with construction not yet started | 4 / 52 | **Reject until built/open.** A planned alignment is not currently traversable. |
+| `raceway` | Course/track for motor racing | 50 / 3,056 | **Do not assume public access.** Require explicit public-car access or an explicitly selected special-purpose profile. |
+| `bus_stop` | Bus stopping/boarding feature | 33 / 166 | **Reject from car through-routing.** Preserve for search/display or transit UI. |
+| `crossing` | Crossing feature, typically pedestrian context | 1 / 2 | **Reject from car through-routing** unless separately represented by a normal road way. |
+| `yes` | Not a recognized functional highway class for passenger-car routing | 2 / 8 | **Fail closed as unknown.** Do not assign a generic speed and assume it is a road. |
+
+References:
+- `highway=busway`: dedicated bus-only roadway; implies `access=no` and `bus=designated`: https://wiki.openstreetmap.org/wiki/Tag:highway=busway
+- `highway=corridor`: an indoor hallway: https://wiki.openstreetmap.org/wiki/Tag:highway=corridor
+- `highway=elevator`: vertical/inclined lift between pathway levels: https://wiki.openstreetmap.org/wiki/Tag:highway=elevator
+- `highway=platform`: boarding platform at bus/tram stops or stations: https://wiki.openstreetmap.org/wiki/Tag:highway=platform
+- `highway=planned` redirects to `highway=proposed`, a road to be built but not yet under construction: https://wiki.openstreetmap.org/wiki/Tag:highway%3Dplanned
+- `highway=raceway` is a course/track for motor racing: https://wiki.openstreetmap.org/wiki/Tag:highway%3Draceway
+- OSM map features distinguishes roads from bus stops, platforms and crossings: https://wiki.openstreetmap.org/wiki/Map_features
+
+### Confirmed implicit-access gap for `busway`
+
+All 12 Chiba-retained `highway=busway` ways have:
+- `oneway=yes`: 12/12;
+- `access`: missing 12/12;
+- `vehicle`, `motor_vehicle`, `motorcar`: missing 12/12;
+- `surface`: missing 10, paved 2;
+- 1 directed edge emitted, 11 ways retained with zero edge output.
+
+The current `access_allowed()` function returns true when none of the explicit access keys is present (unless a conditional key is present). That default conflicts with the OSM `highway=busway` definition, which carries an implied `access=no` for non-bus traffic. Since the builder's access helper only sees explicit tag keys and does not apply highway-specific implied access defaults, the one emitted edge is a confirmed candidate false inclusion for the default passenger-car profile. It is not necessary to know the edge's exact route usage to classify it as an invalid default-car edge under this OSM tag definition.
+
+### Policy split for the next allowlist review
+
+The data suggests a more rigorous profile boundary:
+1. **Feature / non-road values** (`services`, `rest_area`, `platform`, `corridor`, `elevator`, `bus_stop`, `crossing`): preserve as POI/indoor/transit features; do not compile as general passenger-car road edges.
+2. **Explicitly mode-restricted infrastructure** (`busway`): apply implied OSM access defaults and reject from the normal car profile.
+3. **Not-yet-built infrastructure** (`planned/proposed`): reject until actual construction/open status is represented by a current road way.
+4. **Special-purpose road classes** (`raceway`): default deny unless the user explicitly selects a profile that permits the activity and public access is proven.
+5. **Local land-access roads** (`track`) and **local service roads** (`service`): retain as candidate car-access edges, but evaluate effective access purpose, surface/smoothness and endpoint/through-routing constraints.
+6. **Unknown classes** (`yes` and future values): fail closed rather than inheriting the generic 25 km/h speed fallback.
+
+This table is a source-semantics-based proposal for review, not an approved production allowlist. No code or graph filters have been changed.
