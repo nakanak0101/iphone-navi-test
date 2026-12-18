@@ -31,27 +31,44 @@ The access decision needs to depend on route endpoints, not just the edge's tags
 
 ## Candidate route-state model
 
-The production router already searches over a state rather than only a node: its current state includes `node`, `incomingWay`, and `incomingFrom` to enforce turn restrictions. A later compatible design could extend the state with an access-purpose component.
+The production router already searches over a state rather than only a node: its current state includes `node`, `incomingWay`, and `incomingFrom` to enforce turn restrictions. A later compatible design could extend the state with the access-purpose component and the endpoint components.
+
+Define:
+- `S`: restricted-access component containing the start snap, or null.
+- `G`: restricted-access component containing the goal snap, or null.
 
 Candidate states:
 
-- `PUBLIC`: route is travelling on generally accessible roads.
-- `ENTERING_TERMINAL(componentId)`: the route was allowed to enter a restricted destination/customer component because the goal snap belongs to that same component.
-- `STARTED_INSIDE(componentId)`: the origin snap belongs to a restricted component; the route may leave that component to reach public roads but must not enter another restricted component as a shortcut.
-- `DELIVERY_PROFILE`: only available when the user explicitly chooses a delivery-purpose route; never assumed by the ordinary passenger-car profile.
+- `PUBLIC`: travelling on generally accessible roads. The route has not originated inside a restricted component.
+- `ENTERING_TERMINAL(G)`: the route entered the restricted component that contains the requested destination. It must remain within that component until the goal is reached.
+- `STARTED_INSIDE(S)`: the origin snap belongs to a restricted component. The route may travel within S to reach a goal in S, or leave S once.
+- `PUBLIC_AFTER_ORIGIN_EXIT(S,G)`: the route has left its restricted origin component. It may use public roads and, when G is a different non-null component, enter G as the final destination component. It may not re-enter S or enter any unrelated restricted component.
+- `DELIVERY_PROFILE`: a trip-purpose option enabled explicitly by the user; never assumed by the ordinary passenger-car profile. Delivery roads still require endpoint-aware treatment rather than unrestricted through access.
 
 Candidate transition constraints:
 
 | Current state | Next edge | Candidate result |
 |---|---|---|
 | PUBLIC | public / permissive edge | allow; stay PUBLIC |
-| PUBLIC | destination/customer edge | allow only when the requested goal belongs to the same restricted component; enter that component |
-| PUBLIC | delivery-only edge | reject in default profile; allow only under an explicit delivery profile |
-| ENTERING_TERMINAL(X) | edge in component X | allow; stay in X |
-| ENTERING_TERMINAL(X) | public edge leaving X | reject, so the restricted area cannot be used as a shortcut |
-| STARTED_INSIDE(X) | edge in component X | allow |
-| STARTED_INSIDE(X) | public edge leaving X | allow |
-| STARTED_INSIDE(X) | restricted edge in another component Y | reject |
+| PUBLIC | restricted destination/customer edge in G | allow only when the requested goal belongs to G; enter TERMINAL(G) |
+| PUBLIC | restricted edge outside G | reject |
+| PUBLIC | delivery-only edge | reject by default; under explicit delivery profile, allow only when the trip qualifies and the edge belongs to the terminal delivery destination component |
+| ENTERING_TERMINAL(G) | edge in component G | allow; stay in G |
+| ENTERING_TERMINAL(G) | public edge leaving G | reject, so a restricted destination component cannot become a through shortcut |
+| STARTED_INSIDE(S) | edge in component S | allow; stay STARTED_INSIDE(S) |
+| STARTED_INSIDE(S) | public edge leaving S | allow; transition to PUBLIC_AFTER_ORIGIN_EXIT(S,G) |
+| PUBLIC_AFTER_ORIGIN_EXIT(S,G) | public / permissive edge | allow; stay in this state |
+| PUBLIC_AFTER_ORIGIN_EXIT(S,G) | restricted edge in G, where G is non-null and G != S | allow; enter TERMINAL(G) |
+| PUBLIC_AFTER_ORIGIN_EXIT(S,G) | edge in S or any other restricted component | reject |
+
+Special endpoint cases:
+- If S and G are both null, the route remains in PUBLIC and cannot use any terminal-only component.
+- If S is non-null and G equals S, the route may reach the goal by staying inside S. Once it leaves S, it cannot re-enter S.
+- If S is non-null and G is a different restricted component, the route may leave S, use public roads, and enter G only as its terminal destination.
+- If S is non-null and G is null, the route may leave S once and then remain on public roads.
+- If S is null and G is non-null, the route may enter G only at the end.
+
+This prevents a path from using a destination/customer-only area as a shortcut between public roads, including the case where the origin starts inside a restricted component and the path later exits and re-enters it. It also allows a trip between two distinct restricted endpoints when both endpoints qualify, by exiting the origin component and entering only the goal component.
 
 This table is a candidate only. It intentionally requires a defined component boundary: tagging a single edge as restricted is not enough when the destination road network includes connected internal service roads with different or missing access tags.
 
