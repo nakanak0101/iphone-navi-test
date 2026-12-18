@@ -325,16 +325,28 @@ An earlier quick summary grouped incident edges by OSM way ID and retained only 
 
 The corrected topology does not make the `rest_area` perimeter a verified drivable road. It only confirms that directed motorway-link edges connect to the perimeter graph at those nodes. The remaining concern is that the builder emits all segments of the closed `rest_area` perimeter as 25 km/h road edges, and the route graph can then use the perimeter as an internal connector between access links and POI snaps. The source geometry/tag means this feature may represent the facility area rather than its vehicle road centreline.
 
-A local segment-projection scan over Run #149 emitted edges (using the same equirectangular projection formula as the runtime, on segments whose endpoints fall within a 450 m query envelope) adds useful nuance:
-- `守谷SAやさい村` is closest to an internal bidirectional `service` segment on way `1593955846` at 19.03 m. The `services` perimeter way `386409266` is 31.92 m away, more than the route flow's 8 m candidate-compatibility band from the closest snap; the perimeter is used on the selected route as an intermediate path, not as the closest endpoint segment.
-- `有野実苑オートキャンプ場` is closest to a `residential` segment on way `122640706` at 50.27 m.
-- `見晴らしのくつろぎデッキ` is closest to a `residential` segment on way `590329463` at 13.96 m.
-- `佐原PA展望台` is closest to a `rest_area` perimeter segment on way `432545646` at 20.78 m. A `motorway_link` segment on way `454396645` is 25.31 m away; its projected snap point is about 4.5 m from the closest perimeter projection. Both are within the current route flow's basic distance and projected-snap compatibility thresholds and are among the nearest local directed segments. This is a targeted source-edge scan, not a full production `nearestSegments()` invocation or a production `routeFromSnaps()` result; the final route choice must be checked by the production route flow, not inferred from the nearest point alone.
+A targeted production snap-function reproduction was then run on a local subgraph extracted from the same Run #149 package. The subgraph included 17,106 nearby nodes and 35,411 directed edge records within a 0.02-degree window around the four POIs. The exact bundled `NaviOSMGraph.nearestSegments()` implementation was loaded in Node.js, with the normal route-flow arguments (`maxMeters=80`, no heading, `limit=8`), and its candidate list was passed through the same compatibility predicate used by `routeFromSnaps()` (distance +8 m, score +12, and projected snap points within 8 m).
+
+| POI | Nearest segment | Distance | Compatible candidates returned |
+|---|---|---:|---|
+| `守谷SAやさい村` | `service` way `1593955846` | 19.03 m | 8; all are internal `service` ways `1593955846` / `1593955845` |
+| `有野実苑オートキャンプ場` | `residential` way `122640706` | 50.27 m | 2; both directions of the same residential segment |
+| `見晴らしのくつろぎデッキ` | `residential` way `590329463` | 13.96 m | 2; both directions of the same residential segment |
+| `佐原PA展望台` | `rest_area` perimeter way `432545646` | 20.78 m | 3; two directions of the perimeter segment and one `motorway_link` candidate |
+
+For `佐原PA展望台`, a directed `motorway_link` segment on way `454396645` is 25.31 m from the POI. Its projected snap is 4.54 m from the closest perimeter projection, so it also survives the current compatibility predicate. The current route flow can therefore evaluate both a perimeter candidate and a plausible one-way ramp candidate for that POI. This is encouraging: the actual one-way entrance link is not excluded by the 8 m compatibility stage in this fixture.
+
+For `守谷SAやさい村`, the `services` perimeter way `386409266` is 31.92 m away, while the closest internal `service` segments are 19.03–19.70 m away. The perimeter edges are used by the Dijkstra path as intermediate connectors, not as the closest goal-snap candidates in this reproduction.
+
+Important limits:
+- This executes the exact `nearestSegments()` function and exact snap-compatibility predicate from the bundled production source on a local edge/node subgraph. It does **not** load the entire 937 MB routing JSON into the runtime object graph, and it does not call `NaviNavigation.routeFromSnaps()` / `NaviRouter.findPath()` on the full graph.
+- The 181-record Dijkstra scenarios earlier in this audit use nearest graph nodes; they are **not production endpoint-snap or PWA route results**.
+- The snap reproduction shows that the one-way ramp can be a compatible candidate, but does not prove which candidate the full route search chooses once all route costs, turn restrictions, and graph connections are considered.
 
 Consequently:
-- The route simulations in this document, which use nearest graph nodes and Dijkstra, are **not production `nearestSegments()` / `routeFromSnaps()` results**.
-- The correct improvement is not "reverse the motorway link" or assume no entrance exists. Preserve the real one-way ramp direction, distinguish the area feature from road geometry, and ensure the actual internal access road/entrance is represented and selected.
-- Do not delete these links or synthesize reverse edges. Do not apply a perimeter filter until a route-level regression verifies the valid PA/SA entrance and the destination approach.
+- The corrected topology does not support saying PA/SA entrances are missing. Keep the mapped one-way ramp directions unchanged; do not synthesize reverse edges.
+- The remaining issue is whether the `rest_area` / `services` perimeter edges should act as drivable internal connectors and whether the POI's route candidates should prioritize verified entrance/internal car-access roads over the feature boundary.
+- Do not delete the perimeter edges or links until a full production-router regression confirms the correct PA/SA entrance path and destination approach.
 
 This was derived from the emitted Run #149 graph edge records. It does not substitute for checking the full source PBF relations, physical signage, aerial imagery, or actual ramp geometry, and it does not claim that all PA/SA access paths are complete.
 
