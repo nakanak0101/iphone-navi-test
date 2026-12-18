@@ -458,3 +458,19 @@ The same representative coordinates used in the Run #138 OD graph diagnostic wer
 The same OD graph costs survived the fresh 2026-12-17 PBF rebuild even though the regional graph gained 49 nodes and 9 directed edges. This is a useful stable regression fixture for this specific OD, but it does not prove the entire graph or all destinations are unchanged.
 
 Method: Dijkstra over the directed CSR graph. When multiple directed edges share the same source/target node pair, the graph diagnostic retains the minimum edge-length cost for the distance graph and the minimum edge length / speed cost for the fastest-edge-time graph; duplicate ways are not summed. Limitations: no turn restrictions, road-segment snapping, vehicle legality re-evaluation, traffic, signals or PWA runtime behavior. The fastest-edge-time estimate is not a driving ETA. Nearest-node coordinates are not verified road-entry snaps.
+
+
+### Makuhari ↔ Chiba-kita OD under simulated highway exclusions
+
+The same minimum-parallel-edge Dijkstra procedure was repeated after removing candidate highway classes from the Run #149 CSR and compacting active nodes.
+
+| Scenario | Removed edges | Removed active nodes | Makuhari → Chiba-kita distance / time | Chiba-kita → Makuhari distance / time |
+|---|---:|---:|---:|---:|
+| Baseline | 0 | 0 | 6.929928 km / 8.378297 min | 18.839969 km / 16.499528 min |
+| Remove `services` + `rest_area` | 2,454 | 1,186 | unchanged | unchanged |
+| Remove `track` | 637,501 | 283,978 | unchanged | unchanged |
+| Remove all listed anomaly candidates | 6,553 | 3,420 | unchanged | unchanged |
+
+This OD pair does not use those removed edge classes on the selected minimum-cost distance/time routes. It is therefore a poor sole regression fixture for screening rural road classes: the same candidate removals leave this major-road OD unchanged while the separate rural POI matrix loses 14 destinations after track removal and one after services/rest_area removal.
+
+This is a graph-only route-cost test. It cannot establish that excluded roads are legal, necessary, or safe to traverse, and it does not model turn restrictions, traffic, signals, or segment snaps.
