@@ -166,3 +166,41 @@ Interpretation:
 3. `track` must not be globally removed based on this evidence. Its 49,751 ways and 637,485 directed edges represent a large amount of possible rural/agricultural/forestry access. Next evaluation should stratify by `tracktype`, `surface`, access tags, and geographic coverage, and should include multiple rural and emergency/essential destination OD fixtures.
 
 These are **simulation-only Before/After measurements** against a frozen historical graph. No production filter, speed, schema, package, PWA route output, or default mode was changed. The simulation does not apply compiled turn restrictions and is not a fresh 2026-12-18 OSM data build.
+
+
+## Multi-destination rural POI check: why `track` cannot be blanket-excluded
+
+A second diagnostic compared one origin with multiple actual POI records from the same Run #138 package:
+- Origin: `千葉` rail stop POI (140.1124232, 35.6134053), snapped to graph node 1,229,198 at 51.3 m.
+- Destinations: 181 POI records in categories `camp_site`, `viewpoint`, and `farm`, each with nearest graph-node snap at or under 80 m. Category breakdown: 47 camp-site records, 57 viewpoint records, 77 farm records. Records can represent duplicates or POI-area representative points; they are not necessarily 181 unique physical sites or verified driveway entrances.
+- Distance and fastest-edge-time Dijkstra runs were performed against the same Run #138 CSR graph. A second graph removed only `highway=track`. Parallel directed endpoint pairs were reduced to the minimum edge cost before sparse graph construction, so duplicate OSM ways were not incorrectly summed as one longer edge.
+- Turn restrictions, traffic, road-segment snapping, access-tag re-evaluation and actual PWA navigation were not applied.
+
+| measure | Run #138 baseline | all `track` edges removed |
+|---|---:|---:|
+| candidate POI records | 181 | 181 |
+| records with a directed graph path | 174 | 160 |
+| newly unreachable POI records | — | 14 |
+| records whose baseline shortest path used at least one track edge | 114 / 174 | n/a |
+| records whose baseline fastest-edge-time path used at least one track edge | 25 / 174 | n/a |
+| still-reachable records with a longer shortest distance | — | 99 |
+| shortest-distance increase among those 99 | — | +0.01 to +0.951 km |
+| still-reachable records with a slower fastest-edge-time estimate | — | 5 |
+| fastest-time increase among those 5 | — | +0.11 to +0.36 min |
+
+Of the 14 records that became unreachable after removing tracks, 10 had a nearest-node snap of 25 m or less. The lost records covered five camp-site POIs, five viewpoint POIs, and four farm POIs.
+
+Examples where the track-free graph lost connectivity:
+- `坂月川` viewpoint (POI id `3309473982`): 9.9 m snap; baseline route 7.030 km / 9.79 min; the baseline shortest and fastest paths each used 9 track edges; no path after track removal.
+- `キャンピングヒルズ鴨川` (POI ids `4843788521` and `4844742222`): 15.1–21.9 m snaps; baseline shortest paths about 70.0 km and used 84–125 track edges; baseline fastest paths used 39–40 track edges; no path after track removal.
+- `キャンプマナビス 海サイト` (POI id `9869766481`): 13.7 m snap; baseline 95.673 km / 73.50 min; shortest/fastest paths used 102/14 track edges; no path after track removal.
+- `fabula glamping` (POI id `13347211131`): 24.5 m snap; baseline 49.286 km / 47.48 min; shortest/fastest paths used 90/20 track edges; no path after track removal.
+
+Other destinations stayed reachable but had longer distance routes, including `清和県民の森キャンプ場` (baseline 57.338 km, track-free 57.860 km) and `森のまきばオートキャンプ場` (baseline 29.873 km, track-free 30.388 km).
+
+Interpretation:
+- A global `highway=track` exclusion is not supported. It removed 637,485 graph edges in the separate class-wide test and caused measurable access loss across this multi-destination POI set.
+- This does **not** mean all track ways are legal or suitable for ordinary passenger cars. The result only shows that the current Run #138 graph uses them for connectivity. Vehicle suitability must be evaluated from source PBF access tags, `tracktype`, `surface`, `smoothness`, and any restrictions.
+- Keep all track edges in the schemaVersion 3 default until class-specific source measurements and a multi-OD regression set support a narrower policy. Do not infer car legality from graph reachability.
+
+This remains a frozen-data, offline graph diagnostic. The POIs are representative points, and the nearest-node snaps are not actual road-segment/driveway snaps. The values are not route guidance or real vehicle ETAs.
