@@ -287,3 +287,30 @@ For every highway class, each tracked source tag dimension must sum exactly to t
 - The three diagnostic patch tests (road class, closed-way geometry, regional tag cross-tabs) were rerun independently from the archived source and all passed; the six routing-rule unit tests and Python compilation also passed.
 
 At the time of this note, Run #153 was still in the Chiba PBF build step (step 31). Therefore **no Run #153 cross-tab data values are claimed yet**. The Run #149 numbers above remain the latest completed fresh-build measurements. The cross-tab patch changes measurement/report fields only; it does not change road eligibility, speed, the routing edge schema, or the production router.
+
+
+### Adjacent-way topology at the three PA/SA perimeter features
+
+A second scan of the Run #149 edge records enumerated every other graph way incident on nodes belonging to the three perimeter feature ways above.
+
+| Perimeter feature | Feature nodes | Feature directed edges | Nodes with another way incident | Adjacent ways found |
+|---|---:|---:|---:|---|
+| `services` `386409266` (守谷SA 上り) | 28 | 56 | 2 | two short `service` ways: `1593955853`, `1593955844` |
+| `rest_area` `444687410` (酒々井PA 下り) | 51 | 102 | 3 | two `motorway_link` ways: `444687408`, `43765344`; two short `residential` ways: `999882362`, `999882363` |
+| `rest_area` `432545646` (佐原PA 上り) | 38 | 76 | 2 | two `motorway_link` ways: `454396645`, `43991001` |
+
+The four motorway-link ways at the two rest-area perimeters are `oneway=yes`. At each shared feature node, the emitted edge direction is **from the rest-area perimeter node outward to the external way**:
+
+- 酒々井PA: `8315007657 → 13967839574` on way `444687408`; `1830189142 → 13967839565` on way `43765344`.
+- 佐原PA: `8321596297 → 6449142461` on way `454396645`; `8321596298 → 5511412564` on way `43991001`.
+
+No inbound directed motorway-link edge was found at those same shared boundary nodes in the emitted Chiba graph. This does not prove that the source OSM has no valid entrance elsewhere; it means these particular connected motorway-link ways provide outgoing, not incoming, directions at the perimeter nodes that were checked.
+
+For 守谷SA, the two adjacent `service` ways are short and bidirectional; their emitted edges attach at only two of the 28 feature nodes. They may be internal/service access segments, but the graph alone does not establish whether they connect to the legally accessible approach from the expressway.
+
+This topology strengthens the endpoint-snap concern:
+- A POI representative point that snaps directly to an interior perimeter segment can be considered reached without traversing a verified inbound access link.
+- A route that uses the perimeter as a through-edge may also be able to leave via an outbound ramp, even where the correct approach road is absent from the graph.
+- A safe area-feature fix needs to associate each PA/SA POI with a verified inbound vehicle entrance/approach and preserve outbound directions and turn restrictions separately. Do not invent a reverse edge for a one-way motorway link.
+
+This was derived from the emitted Run #149 graph edge records. It does not substitute for checking the full source PBF relations, physical signs, or actual ramp geometry, and it is not a claim that all PA/SA access is missing.
