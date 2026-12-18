@@ -123,3 +123,24 @@ This is important: the earlier PA/track path is a shortest-mode graph candidate,
 4. Add a separate U-turn-at-shape-node design/test before any runtime fix. The current transition logic's ability to reverse on a degree-2 two-way shape node is a plausible way to bypass a turn restriction.
 5. For OD regressions, report both shortest and fastest modes, the actual edge-instance path, compiled turn restrictions, U-turns, and per-way/class ambiguity when parallel edges exist.
 6. No iPhone Safari or real-device route output is claimed.
+
+
+## Independent edge-instance path verification
+
+After the initial ten affected OD reruns, the final Run #149 output was independently reloaded and checked against the CSR arrays and the matching routing JSON way-ID order.
+
+The validator checked 22 edge-instance paths (11 directed OD pairs × shortest / fastest):
+- exact origin and destination node;
+- every consecutive edge target/source endpoint matches;
+- every edge index maps to the expected CSR `way_id`;
+- every applicable compiled via-node `no_*` and `only_*` row, using the current JavaScript router's `only_*` OR semantics.
+
+Results:
+- 22/22 paths passed endpoint and edge-continuity checks.
+- 0/22 paths violated a compiled explicit turn restriction.
+- Same-way immediate reversals at degree-2 shape nodes appeared only on the two 木更津JCT-origin pairs, in both modes:
+  - 木更津JCT → 富浦IC, shortest and fastest;
+  - 木更津JCT → 君津IC, shortest and fastest.
+- All four reversals use the same trunk way `23334877` and the same shape node OSM `10128246909` (CSR node index 4980).
+
+This is a second independent validation of the exact edge-instance paths. It confirms that the turn-aware harness respected the compiled via-node rules and isolates the remaining shape-node reversal as a distinct issue. It remains a C++ offline harness, not the production JavaScript A* runtime; equal-cost tie choices may differ on parallel edges.
