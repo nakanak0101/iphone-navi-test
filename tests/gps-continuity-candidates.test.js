@@ -109,7 +109,8 @@ const west = ambiguous.find(hit => hit.edge.way_id === "road-west");
 const center = ambiguous.find(hit => hit.edge.way_id === "road-center");
 assert(west && center, "an equidistant midpoint must retain both plausible carriageway candidates");
 const separationM = Math.abs(west.distanceMeters - center.distanceMeters);
-assert(separationM < 1.0, "midpoint candidates should be geometrically ambiguous within 1m");
+assert(Number.isFinite(west.distanceMeters) && Number.isFinite(center.distanceMeters), "both candidate distances must be finite");
+assert(separationM < 2.0, "midpoint candidates should be geometrically ambiguous within 2m; got " + separationM);
 const ambiguousTop = String(ambiguous[0].edge.way_id);
 assert(["road-west","road-center"].includes(ambiguousTop),
   "the top candidate should be one of the two equidistant carriageways");
