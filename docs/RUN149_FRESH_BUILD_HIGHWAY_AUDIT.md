@@ -193,3 +193,75 @@ The package's warning remains: via-way and conditional restrictions are not comp
 - The CSR artifact digest was independently recomputed and matched.
 - The offline PMTiles full archive checksum and all 24 4 MiB chunk checks were verified in CI.
 
+
+
+## Run #149 fresh-graph rural POI sensitivity
+
+The Run #149 CSR was independently loaded and mapped back to the exact `highway` class and OSM `way_id` for each edge by scanning the same package's schemaVersion 3 routing JSON. The mapping reconciled to 4,173,293 edges and 392,281 distinct way IDs. We then repeated the 181-record rural POI test on this new graph.
+
+- Origin: the package's `千葉` stop POI (140.1124232, 35.6134053), nearest-node snap 51.32 m.
+- Destination set: 181 records with nearest-node snap at or below 80 m: 77 farm, 57 viewpoint, and 47 camp-site records.
+- Route calculations: directed Dijkstra over the edge distance and edge-length/speed costs. Parallel directed pairs are collapsed by minimum cost before sparse graph construction.
+- Not applied: turn restrictions, traffic, route-segment snapping, entrance verification, access-purpose qualification, or the production PWA router.
+
+### Track removal
+
+| Measure | Baseline | Remove all `track` edges |
+|---|---:|---:|
+| Directed edges | 4,173,293 | 3,535,792 |
+| Active graph nodes | 1,945,027 | 1,661,049 |
+| Reachable POI records | 174 | 160 |
+| Newly unreachable records | — | 14 |
+| Still-reachable routes with any positive shortest-distance increase | — | 100 |
+| Shortest-distance increase range | — | +0.002156 to +0.951759 km |
+| Still-reachable routes with any positive fastest-time increase | — | 11 |
+| Fastest-time increase range | — | +0.02009 to +0.36356 min |
+
+Ten of the 14 records that became unreachable were snapped within 25 m:
+- `坂月川` viewpoint, ID `3309473982`, snap 9.9 m.
+- `お百姓市場 房総の蔵` farm, ID `4533081650`, snap 19.9 m.
+- `キャンピングヒルズ鴨川`, IDs `4843788521` and `4844742222`, snaps 21.9 m and 15.1 m.
+- `柿木第二トンネル` and `永昌寺トンネル`, snaps 0.0 m and 3.0 m.
+- `キャンプマナビス 海サイト`, ID `9869766481`, snap 13.7 m.
+- `第二五之町踏切`, ID `12966853290`, snap 21.8 m.
+- `fabula glamping`, ID `13347211131`, snap 24.5 m.
+- `館山パイオニアファーム`, OSM way `1146099833`, snap 16.2 m.
+
+This fresh-data result independently reproduces the earlier Run #138 conclusion: `track` is too connected and too important to rural destination reachability to remove globally. It does not mean every track is suitable for an ordinary passenger car; access, tracktype and surface still need a narrower policy.
+
+### `services` and `rest_area` removal
+
+| Measure | Baseline | Remove both classes |
+|---|---:|---:|
+| Directed edges | 4,173,293 | 4,170,839 |
+| Active graph nodes | 1,945,027 | 1,943,841 |
+| Reachable POI records | 174 | 173 |
+| Newly unreachable records | — | 1 |
+| Routes with any positive shortest-distance increase | — | 1 (+0.004488 km) |
+| Routes with any positive fastest-time increase | — | 3 |
+| Fastest-time increase range | — | +0.338 to +6.337 min |
+
+The newly unreachable record was `佐原PA展望台` (ID `9365280921`, snap 29.3 m). Fastest-time estimates increased for:
+- `見晴らしのくつろぎデッキ`: 18.951 → 25.288 min (+6.337 min).
+- `有野実苑オートキャンプ場`: 34.258 → 35.678 min (+1.420 min).
+- `守谷SAやさい村`: 54.282 → 54.620 min (+0.338 min); shortest distance changed by only 4.49 m.
+
+### Exact perimeter ways on baseline POI paths
+
+The new graph's baseline shortest/fastest paths use the same named perimeter features:
+
+| POI | Feature way | Observed selected path edges |
+|---|---|---|
+| `守谷SAやさい村` (ID `4973487698`) | `services` `386409266`, `守谷SA (上り)` | 8 in shortest path and 8 in fastest path |
+| `有野実苑オートキャンプ場` (ID `6634762985`) | `rest_area` `444687410`, `酒々井PA (下り)` | 1 in fastest path |
+| `見晴らしのくつろぎデッキ` (ID `9365051412`) | `rest_area` `444687410`, `酒々井PA (下り)` | 1 in fastest path |
+| `佐原PA展望台` (ID `9365280921`) | `rest_area` `444687410` (`酒々井PA (下り)`) and `432545646` (`佐原PA (上り)`) | 14 in shortest path and 4 in fastest path |
+
+The three inspected OSM feature ways contain 56, 102, and 76 directed edges respectively; every edge uses the current unknown-class fallback speed of 25 km/h. This is direct evidence that the perimeter feature edges participate in the fresh graph's paths, not only in the old Run #138 graph.
+
+### Interpretation and limits
+
+- Removing all `services`/`rest_area` edges has a smaller impact than removing all `track` edges, but it removes a legitimate route to a PA destination and lengthens fastest-time estimates for other PA/SA-related POIs.
+- The current nearest-node/segment logic can snap a POI representative point to the closest perimeter edge rather than an actual entrance. Deleting perimeter edges without introducing entrance-aware candidate routing can make the POI unreachable.
+- The preferred future model is still: preserve the area as searchable/displayable POI geometry, keep the perimeter out of the car graph unless independently road-verified, and route to verified vehicle entrances or internal service roads.
+- These are frozen Run #149 graph simulations, not real-world drive tests or production PWA route output. Nearest graph-node snaps are not entrance snaps; turn restrictions and access-purpose rules were not applied.
