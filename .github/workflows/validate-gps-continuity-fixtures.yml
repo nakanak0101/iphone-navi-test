@@ -1,0 +1,47 @@
+name: GPS continuity candidate fixtures
+
+on:
+  pull_request:
+    branches:
+      - parallel/run155-way-level-candidate-audit-20261218
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gps-continuity-fixtures-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gps-candidate-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Extract V1.6.1 source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -tq iphone_navi_v1_6.zip
+          mkdir -p "$RUNNER_TEMP/navi"
+          unzip -q iphone_navi_v1_6.zip -d "$RUNNER_TEMP/navi"
+          APP="$RUNNER_TEMP/navi/iphone_navi_v1_6"
+          test -f "$APP/js/osm-graph.js"
+          echo "APP_DIR=$APP" >> "$GITHUB_ENV"
+
+      - name: Apply baseline graph builder and spatial index candidate patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
+          node tests/gps-continuity-candidates.test.js "$APP_DIR/js/osm-graph.js"
+          node tests/production-spatial-lookup.test.js "$APP_DIR/js/osm-graph.js"
