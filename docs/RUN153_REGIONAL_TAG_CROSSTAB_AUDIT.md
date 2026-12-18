@@ -280,3 +280,18 @@ This is consistent with the Run #153 measurements:
 - All 96 regional `services/rest_area` feature ways are closed and their current graph edge records originate from the feature geometry.
 - `track` and `service` form over 1.35 million directed edges and are frequently used as genuine local connectors. Their metadata coverage is sparse, so a global removal would damage reachability and local access.
 - The next safe candidate is therefore asymmetric: exclude facility-only `services/rest_area` geometries from the general road graph while preserving the facility POI and separately mapped access roads; keep `track/service` pending per-way effective-access and road-quality diagnostics.
+
+
+### Exact builder behavior explains the perimeter-ring routing
+
+The archived Run #155 builder source was inspected directly:
+- `Collector.way()` retains any highway class not in the current exclusion set, including `services` and `rest_area`.
+- It counts closed-way and `area` metadata for diagnostics, but those values do not gate way retention.
+- `compile_way_segments()` iterates every consecutive pair in the way's node list (`zip(kept, kept[1:])`) and emits directed edges along those pairs. If the first and last node are the same, it emits the closing perimeter segment as well. It does not test `area=yes` or distinguish an area feature from a linear road.
+- For two-way records, it emits both directions along every segment. For a closed facility polygon, that makes the whole boundary a bidirectional loop in the routing graph.
+
+This exactly accounts for how the `services/rest_area` rings enter the graph. It also exposes a separate limitation for the 34 `highway=service + area=yes` regional features: the builder treats them as their closed boundary polyline, not as a filled driveable surface or a network of parking aisles. Those 34 should be investigated individually; an `area=yes` tag alone is not enough to choose between excluding the perimeter, preserving an area representation, or relying on separately mapped internal roads.
+
+Conversely, the 18 closed `highway=track` ways have no `area` tag. OSM's service-road guidance notes that a closed `highway=service` polygon without area tagging can represent a linear circular way; the same geometry principle means that closedness alone should not be used to delete a legitimate loop road. The critical distinction is the OSM feature meaning plus area semantics, not simply "first node equals last node."
+
+This source audit is code-path evidence. It does not mean that all closed `service` ways are wrong, or that all area polygons can be excluded. No builder or runtime code was changed.
