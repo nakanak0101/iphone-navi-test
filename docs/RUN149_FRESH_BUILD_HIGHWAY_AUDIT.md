@@ -680,3 +680,21 @@ This makes the graph path's use of the PA perimeter as a connector to local resi
 5. Treat the observed detour ratios as graph-only baselines and investigate top cases before making any production route-policy change.
 
 No production filter, router, schema or endpoint-snap behavior is changed by this analysis.
+
+
+### Compiled turn-restriction check on the 千葉北IC → 佐倉IC path
+
+The exact 418-edge minimum-distance path was reconstructed from the Run #149 CSR, with its way-index table mapped back to the packaged schemaVersion 3 OSM `way_id` values. Its 417 internal via-node transitions were then checked against all 610 compiled via-node turn-restriction records using the production router's current `transitionAllowed()` semantics (including `no_*`, `only_*`, same-way U-turn checks, and the multiple-`only` OR rule).
+
+Result:
+- Path internal transitions examined: 417.
+- Matching compiled restriction rows at any path transition: 0.
+- Matching `no_*` rows: 0.
+- Matching `only_*` rows: 0.
+- Violating transitions against the compiled restrictions: 0.
+
+Therefore the PA perimeter / `track` shortcut is **not blocked by any of the via-node turn restrictions currently compiled into the package**. The current schemaVersion 3 turn-restriction array does not prevent this exact graph path.
+
+This is a limited but useful conclusion. The source PBF contains unsupported via-way, conditional, and other unsupported restrictions; those are not encoded in the current package. The check also does not apply road-segment endpoint snapping, the production A* search, vehicle access-purpose semantics, or real-world PA entrance rules. It does not prove that the PWA will issue this exact path, nor that the path is physically or legally drivable. It does show that simply relying on the currently compiled via-node turn restrictions will not eliminate this candidate shortcut.
+
+No turn restriction, route behavior, or source data was changed.
