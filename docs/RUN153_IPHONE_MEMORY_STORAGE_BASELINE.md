@@ -78,3 +78,10 @@ The Run #155 CSR binary is byte-identical to Run #153's binary, and PMTiles is a
 The Run #155 build diagnostics report a CI build wall time of 40:59.64 and maximum resident set size of 6,763,456 kB for `bash tools/build_chiba.sh`. These are GitHub runner build-process measurements, not browser memory, not iPhone RAM, and not an estimate of Safari's process footprint.
 
 The current diagnostic bundle reports compressed asset sizes but does not provide an independently remeasured Run #155 decompressed routing JSON byte count in the same summary. The Run #153 decompressed size (937,743,371 B) remains the latest explicitly recorded expanded-file measurement; do not label it as a fresh Run #155 byte count without re-running the decompression-size check.
+
+
+## Run #156 reuse-only package caveat
+
+Run #156 completed successfully, but the build report identifies its data as a reused verified artifact from workflow `49574384831`, source `kanto-261214.osm.pbf` dated 2026-12-14, with `freshSourceBuild=false`. Its package values (1,944,936 nodes, 4,173,198 directed edges, 90,715 POIs; routing gzip 77,307,401 B; PMTiles 98,985,992 B) are therefore not a fresh comparison against the Run #155 2026-12-17 snapshot. They should not replace the Run #153 / #155 fresh-source baseline in this note.
+
+Run #156 validates the workflow and diagnostics source integration, not new source-PBF way-level measurements. Its diagnostics artifact does not include a fresh `regionalWayCandidateAudit` result because the data snapshot was reused.
