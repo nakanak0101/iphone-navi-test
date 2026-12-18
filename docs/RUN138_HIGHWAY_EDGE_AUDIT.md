@@ -297,3 +297,21 @@ Do not simply select the nearest road inside a polygon. Internal roads may be se
 - A user selecting a road-segment destination rather than a POI can continue to use the existing nearest-segment snap path.
 
 This is an architecture proposal. The current schemaVersion 3 POI format, route snapping, and graph behavior remain unchanged.
+
+
+### The current way-POI index does not explicitly classify `highway=services` / `highway=rest_area`
+
+The exact Run #149 builder source also confirms that named **way** POIs currently select their category from:
+
+`amenity`, `shop`, `tourism`, `leisure`, `railway`, `public_transport`, or `building`.
+
+The way-level POI category expression does not include `highway`. Node POIs use a different expression that does include `highway`, so this distinction applies specifically to named way POIs.
+
+Implication:
+- A closed way tagged only `highway=services` or `highway=rest_area` is compiled into the routing graph (unless rejected by another existing rule), but is not automatically added to the way-POI search index merely because of that highway value.
+- A named shop, farm, viewpoint, parking facility, or other POI inside the same service/rest area may still be independently indexed from its own tags. Its representative point can then snap to a nearby perimeter edge, as shown in the path-use audit.
+- The facility area, its searchable/displayable POI identity, and its car-access entrance are therefore three separate concepts that the current graph/POI schema does not explicitly connect.
+
+A future additive POI design should explicitly recognize service/rest-area feature ways for search/display, while keeping their perimeter geometry out of the routable road candidate set unless it is independently verified as a vehicle road. The POI should link to one or more verified entrance/access candidates, not simply to the nearest point on the polygon boundary.
+
+This is a source-code characterization of the current candidate builder, not a statement that the production PWA already has this proposed POI/entrance model.
