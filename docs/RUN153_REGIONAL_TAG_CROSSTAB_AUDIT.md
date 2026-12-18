@@ -344,3 +344,24 @@ The data suggests a more rigorous profile boundary:
 6. **Unknown classes** (`yes` and future values): fail closed rather than inheriting the generic 25 km/h speed fallback.
 
 This table is a source-semantics-based proposal for review, not an approved production allowlist. No code or graph filters have been changed.
+
+
+#### Exact emitted `busway` edge and its adjacent road connections
+
+The only Run #149 / Run #153 CSR edge from the 12 regional `highway=busway` ways was traced back to the package edge records:
+
+- OSM way: `399566749`
+- Directed edge: node `4022976575` → `4022976574`
+- Length: 0.040280145 km (40.28 m)
+- Stored speed: 25 km/h
+- `oneway=true`, `bridge=no`, `tunnel=no`, `layer=0`
+- Coordinates: (139.8947434, 35.3348846) → (139.8951619, 35.3350057)
+- Exact OSM feature reference: https://www.openstreetmap.org/way/399566749
+
+Both endpoints also participate in ordinary `highway=tertiary` way segments:
+- Way `376768258` reaches node `4022976575` from `3803053802` and continues toward `1998202530`.
+- Way `370751624` reaches node `4022976574` from `3744416023` and continues toward `3744416022`.
+
+Thus the one generated busway edge connects two tertiary road sequences and is topologically able to act as a vehicle connector. This is a concrete candidate false inclusion, not just an unused highway class in a source count. It is rejected by the OSM `highway=busway` definition for an ordinary car regardless of whether the OSM way redundantly repeats `access=no`: the tag's documented implied access default already excludes motorists.
+
+The exact percentage of OD paths using this 40 m edge was not measured; do not claim it is used by a current tested route. No production edge was removed.
