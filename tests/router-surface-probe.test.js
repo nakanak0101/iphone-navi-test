@@ -13,10 +13,8 @@ assert(fs.existsSync(routerPath), "V1.6.1 archive must contain js/router.js");
 assert(fs.existsSync(graphPath), "V1.6.1 archive must contain js/osm-graph.js");
 
 const window = {};
-const context = {
-  window, console, Math, Map, Set, Object, Number, String, Array, Error, TypeError,
-  performance, setTimeout, clearTimeout, Promise
-};
+const context = { window, console, Math, Map, Set, Object, Number, String, Array, Error, TypeError,
+  performance, setTimeout, clearTimeout, Promise };
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(graphPath, "utf8"), context, { filename: graphPath });
 vm.runInContext(fs.readFileSync(routerPath, "utf8"), context, { filename: routerPath });
@@ -34,17 +32,62 @@ const evidence = {
   hasPathStats: typeof router.pathStats === "function",
   hasPrepareGraph: typeof router.prepareGraph === "function",
   sourceMentionsMaxVisitedStates: /maxVisitedStates|maxExpandedStates|maxSearchStates/.test(source),
-  sourceMentionsAbortSignal: /AbortSignal|signal\.aborted|throwIfAborted/.test(source),
+  sourceMentionsAbortSignal: /AbortSignal|signal\\.aborted|throwIfAborted/.test(source),
   sourceMentionsDeadline: /deadline|timeBudget|maxDuration|timeoutMs/.test(source),
   sourceMentionsRetry: /retry|fallback|budgetExceeded|searchBudgetExceeded/i.test(source)
 };
-
-console.log(JSON.stringify({
-  pass: true,
-  archiveVersion: fs.readFileSync(path.join(appDir,"VERSION.txt"),"utf8").trim(),
-  routerMethods,
-  graphMethods,
-  evidence,
-  note: "API/source surface probe only. No route search was run and no production behavior is changed."
-}, null, 2));
 assert(evidence.hasFindPath, "production router must expose findPath for the next controlled route benchmark");
+
+function makeLinearGraph(nodeCount) {
+  const nodes = Object.create(null), edges = [];
+  for (let i = 0; i < nodeCount; i++) {
+    const id = String(i);
+    nodes[id] = { id, lon: 139 + i * 0.0001, lat: 35 };
+    if (i > 0) {
+      const prev = String(i - 1);
+      edges.push({ from: prev, to: id, km: 0.01, speed: 50, way_id: "way-" + (Math.floor(i / 100) % 7) });
+      edges.push({ from: id, to: prev, km: 0.01, speed: 50, way_id: "way-" + (Math.floor(i / 100) % 7) });
+    }
+  }
+  return graphApi.toGraph({ schemaVersion: 3, region: "linear-route-profile",
+    nodes, edges, turnRestrictions: [], metadata: {} });
+}
+function makeBranchGraph(layers, fanout) {
+  const nodes = Object.create(null), edges = [];
+  const id=(layer,index)=>"n"+layer+"_"+index;
+  for (let l=0;l<=layers;l++) for(let k=0;k<fanout;k++) {
+    const key=id(l,k);
+    nodes[key]={id:key,lon:139+l*0.001,lat:35+k*0.000001};
+  }
+  for(let l=0;l<layers;l++) for(let a=0;a<fanout;a++) for(let b=0;b<fanout;b++) {
+    const from=id(l,a),to=id(l+1,b);
+    edges.push({from,to,km:0.1+(a===b?0:0.01),speed:50,way_id:"branch-"+a+"-"+b});
+  }
+  return graphApi.toGraph({schemaVersion:3,region:"branch-route-profile",nodes,edges,turnRestrictions:[],metadata:{}});
+}
+function timeQuery(graph,start,goal,cost) {
+  const before=performance.now();
+  const result=router.findPath(graph,start,goal,cost);
+  const duration=performance.now()-before;
+  const stats=result ? router.pathStats(graph,result.path) : null;
+  return { durationMs:Number(duration.toFixed(3)), found:!!result,
+    routeNodeCount:result?.path?.length||0, stats:stats||null,
+    resultKeys:result&&typeof result==="object"?Object.keys(result).sort():[] };
+}
+const linearCases=[];
+for(const n of [1000,5000,10000,25000]) {
+  const graph=makeLinearGraph(n);
+  const one=timeQuery(graph,"0",String(n-1),"shortest");
+  const two=timeQuery(graph,"0",String(n-1),"fastest");
+  assert(one.found && two.found, "linear long-route fixture must remain reachable at "+n+" nodes");
+  linearCases.push({nodes:n,directedEdges:(n-1)*2,shortest:one,fastest:two});
+}
+const branching=makeBranchGraph(35,5);
+const branchQuery=timeQuery(branching,"n0_0","n35_4","shortest");
+assert(branchQuery.found, "branching route fixture must remain reachable");
+console.log(JSON.stringify({
+  pass:true,archiveVersion:fs.readFileSync(path.join(appDir,"VERSION.txt"),"utf8").trim(),
+  routerMethods,graphMethods,evidence,
+  syntheticRouteProfiles:{linear:linearCases,branching:{layers:35,fanout:5,branchQuery}},
+  note:"Node host timing on synthetic graphs only. No search-state budget, timeout, abort, retry, Chiba production route or iPhone Safari claim. No production source modified."
+},null,2));
