@@ -1,0 +1,194 @@
+# Run #149 Fresh Chiba Build: Highway, Access and Geometry Audit
+
+## Build provenance and verification
+
+- GitHub Actions workflow: Run #149, ID `50287655017`
+- Run conclusion: success; all 44 workflow steps succeeded.
+- Source extract: `kanto-261217.osm.pbf`
+- Source date: 2026-12-17
+- Dated source URL: https://download.geofabrik.de/asia/japan/kanto/kanto-261217.osm.pbf
+- `freshSourceBuild=true`; workflow steps that download/reuse the previously verified package were skipped. The build consumed the downloaded dated PBF, not Run #139/144's reused fixture.
+- The PBF itself was not retained as an artifact and its own SHA-256 was not recorded in the build report. Do not infer a PBF checksum from downstream graph checksums.
+
+Run #149 artifacts:
+- Offline package: 188,212,170 bytes; SHA-256 `c15927daa5d03f83701eedfe8cdbe36f6fc47945bfa9f9178223b40b0b63bde3`.
+- Build diagnostics: 11,030 bytes; SHA-256 `7ba505f33d6dbad9b27504f4198c6c371ff16bb948205a8d57a96ed82149469a`.
+- Standalone experimental CSR artifact: 39,795,131 bytes; SHA-256 `33ac6dde95c20d2723b2587b929171ebd7700055ab47167445e63d0b1e3122da`.
+- Routing payload `chiba-routing.json.gz`: 77,318,382 bytes; SHA-256 `820600b40ba5936f547468f4b7937dad115f26fda663af36728a486638c6c02d`.
+- PMTiles: 99,001,018 bytes; SHA-256 `3c37a7e8085256e31480f91c431722d3a6e812e27cb89a85f95b0adaa09c8c74`; 24 verified 4 MiB chunks.
+- Offline PMTiles streaming regression used the actual archive and catalog: 9,993 tile entries, zoom 0–15, catalog checksum verified. Workflow step 34 passed.
+- Standalone CSR: NAVICSR1 v1.0, schemaVersion 3 source, 1,945,027 nodes, 4,173,293 directed edges, 392,282 way slots, 610 turn relations seen, 598 rows compiled, 12 rows skipped (4 missing from-way and 8 missing to-way). File 98,468,918 bytes; SHA-256 `c3252e5d7f9f3e221b1d4ca1837c388ecb59bf881cdafbd3bf25f357cec88805`. It loaded and passed structural validation plus a sample Dijkstra route, but remains separate and is not consumed by the PWA.
+
+## Graph delta against Run #138
+
+| Measure | Run #138 (2026-12-15) | Run #149 (2026-12-17) | Delta |
+|---|---:|---:|---:|
+| Nodes | 1,944,978 | 1,945,027 | +49 |
+| Directed edges | 4,173,284 | 4,173,293 | +9 |
+| POIs | 90,723 | 90,734 | +11 |
+| PMTiles bytes | 98,985,992 | 99,001,018 | +15,026 |
+| Routing gzip bytes | 77,309,425 | 77,318,382 | +8,957 |
+| Compiled turn-restriction candidates | 609 | 610 | +1 |
+| Unsupported access ways skipped | 21,331 | 21,338 | +7 |
+
+The edge total remains exceptionally stable across the two fresh dated extracts: +9 directed edges out of 4,173,284 (about +0.0002%). This does not mean that all tags are unchanged; it means the current builder's final graph structure is close for this region.
+
+## PBF-wide highway source counts
+
+The new no-filter accounting observed 2,457,003 PBF-wide OSM ways with a non-empty `highway` tag across 44 values, plus 8,414,024 way callbacks without a highway tag. These are **Kanto PBF-wide source counts**, not Chiba-only counts.
+
+Top PBF-wide highway-tagged way counts:
+
+| highway | source ways |
+|---|---:|
+| residential | 568,167 |
+| service | 540,002 |
+| footway | 423,344 |
+| unclassified | 369,794 |
+| track | 183,117 |
+| path | 99,329 |
+| tertiary | 94,764 |
+| steps | 53,895 |
+| primary | 27,689 |
+| trunk | 23,218 |
+| secondary | 21,485 |
+| pedestrian | 15,241 |
+| cycleway | 12,267 |
+| motorway | 6,972 |
+| motorway_link | 6,594 |
+
+The complete per-class counts and mutually exclusive dispositions are in the package's `build-report.json`. For every one of the 44 highway classes the accounting equation reconciles:
+
+`sourcePbfWaysSeen = excludedByHighwayExclusion + rejectedByAccess + rejectedByOneway + rejectedByInsufficientGeometry + outsideRegionalBBox + retainedInRegionalBBox`.
+
+This proves the source way accounting is complete for the reported highway classes; it is not an assessment of whether each accepted class is legally drivable.
+
+## Chiba regional retention and edge classes
+
+| Regional report field | Total |
+|---|---:|
+| `outsideRegionalBBox` | 1,208,663 ways |
+| `retainedInRegionalBBox` | 620,515 ways |
+| `retainedInRegionalBBoxZeroEdgeWays` | 228,234 ways |
+| `compiledDirectedEdges` | 4,173,293 directed edges |
+
+Non-zero directed edge counts by highway class match the Run #138 distribution closely:
+
+| highway | Run #138 edges | Run #149 edges | delta |
+|---|---:|---:|---:|
+| residential | 1,294,248 | 1,294,208 | -40 |
+| unclassified | 847,358 | 847,429 | +71 |
+| service | 719,575 | 719,637 | +62 |
+| track | 637,485 | 637,501 | +16 |
+| tertiary | 373,343 | 373,238 | -105 |
+| primary | 104,233 | 104,236 | +3 |
+| secondary | 93,407 | 93,407 | 0 |
+| trunk | 67,571 | 67,573 | +2 |
+| motorway | 10,488 | 10,488 | 0 |
+| motorway_link | 10,349 | 10,349 | 0 |
+| raceway | 3,056 | 3,056 | 0 |
+| services | 1,744 | 1,744 | 0 |
+| rest_area | 710 | 710 | 0 |
+
+All other non-zero edge classes also match the Run #138 counts. The entire 29-class output sums to exactly 4,173,293 edges.
+
+In particular, `service` and `track` account for 1,357,138 directed edges together (32.52% of the graph). They must not be removed globally. Run #138's rural POI simulation already showed that a blanket track exclusion removes 14 reachable candidate destinations, so retain the class pending much more specific tag/access evaluation.
+
+## Service and track source details
+
+### `highway=service`
+
+PBF-wide source ways:
+- no `service` subtype: 179,739
+- `alley`: 259,009
+- `parking_aisle`: 59,705
+- `driveway`: 41,043
+- `drive-through`: 351
+- `emergency_access`: 71
+- additional rare/malformed values are preserved in the raw report.
+
+Chiba retained `service` ways: 177,101; emitted 719,637 directed edges; 69,667 retained ways emitted zero edges.
+
+### `highway=track`
+
+PBF-wide source ways:
+- no `tracktype`: 136,379
+- grade1: 42,327
+- grade2: 1,974
+- grade3: 1,269
+- grade4: 679
+- grade5: 488
+- grade6: 1
+
+Chiba retained `track` ways: 67,192; emitted 637,501 directed edges; 17,438 retained ways emitted zero edges.
+
+These are source-PBF-wide subtype counts. The first-generation report does not yet cross-tabulate tracktype/surface/access by highway and region; that is the next no-filter diagnostic extension.
+
+## Area-feature geometry findings
+
+PBF-wide geometry diagnostics report:
+
+| highway | source ways | closed ways | `area=yes` | area tag missing |
+|---|---:|---:|---:|---:|
+| services | 228 | 228 | 123 | 104 |
+| rest_area | 97 | 97 | 57 | 40 |
+| service | 540,002 | 3,063 | 196 | 539,806 |
+| track | 183,117 | 86 | 0 | 183,117 |
+| residential | 568,167 | 753 | 1 | 568,166 |
+| motorway | 6,972 | 0 | 0 | 6,972 |
+
+The `services` and `rest_area` closed-way totals are source-PBF-wide, not necessarily all inside Chiba. Within the Chiba build bbox:
+- `services`: 57 ways retained, 46 ways emitted edges (1,744 edges), 11 retained ways emitted zero edges.
+- `rest_area`: 39 ways retained, 18 ways emitted edges (710 edges), 21 retained ways emitted zero edges.
+
+Therefore the previous Run #138 finding that these classes appear as closed loops is reproduced by a fresh, newer PBF. However, **do not delete all their edges automatically**: the Run #138 POI audit traced a small number of PA/SA POI paths onto these perimeter edges. A safe fix needs to preserve the facility POI/display identity and connect route endpoints to verified vehicle entrances and internal car-access roads, rather than snap a POI representative point to the nearest perimeter ring.
+
+## PBF-wide tag-value dimensions and important scope boundary
+
+The first-generation report also counts PBF-wide values for `surface`, `smoothness`, `access`, `vehicle`, `motor_vehicle`, `motorcar`, `oneway`, conditional variants, `service`, `tracktype`, `area` and `indoor`.
+
+Examples:
+- `access`: private 15,741; yes 7,837; no 7,808; customers 1,552; permissive 1,039; destination 654; permit 630.
+- `motor_vehicle`: no 3,952; yes 819; private 499; permissive 438; destination 366; permit 191; designated 186; customers 93.
+- `motorcar`: designated 10,576; no 755; yes 204; destination 68; permissive 54; private 19; delivery 15; customers 8.
+- `surface`: asphalt 155,866; paved 152,454; paving_stones 17,808; concrete 6,483; gravel 4,926; unpaved 4,275; ground 2,971; dirt 2,004; compacted 1,340; fine_gravel 1,110.
+- `smoothness`: excellent 12,871; good 2,078; intermediate 643; bad 229; impassable 80.
+
+Important: the Run #149 report's initial `sourcePbfTagDimensions` are **PBF-wide aggregate counts by tag key/value, not cross-tabulated by highway**. Likewise, `sourcePbfGeometryDimensions` are PBF-wide, not a Chiba-only geometry table. Do not combine the separate totals to infer regional combinations such as "Chiba track ways with gravel surface and motorcar=destination".
+
+A separate PR #16 diagnostic extension has now been added to produce:
+- `sourcePbfTagDimensionsByHighway[highway][tag][value]`
+- `regionalTagDimensionsByHighway[highway][tag][value]`
+- `regionalGeometryDimensionsByHighway[highway]`
+
+The cross-tab extension includes explicit `(missing)` values so each tracked tag dimension reconciles to the source or regional way count. Its CI run is in progress; no cross-tab results are claimed until that CI passes.
+
+## Turn restriction accounting
+
+PBF-wide source restriction relations: 6,941 (Run #138: 6,940).
+- 610 compiled candidates (Run #138: 609)
+- 4,524 compiled candidates outside the regional graph
+- 1,018 unsupported semantics
+- 770 malformed
+- 19 filtered by profile (`except=motorcar`)
+- 300 conditional restrictions among the PBF-wide relation dimensions
+- 536 via-way restrictions among relation dimensions
+
+The package's warning remains: via-way and conditional restrictions are not compiled; same-way non-U-turn restrictions remain unsupported; vehicle dimensions/weights are not modeled. CSR has 598 rows after it cannot map 4 from-way and 8 to-way indexes. JSON schemaVersion 3 remains the authoritative router data.
+
+## Decisions
+
+1. Keep the current schemaVersion 3 JSON.gz package as the PWA default.
+2. Keep NAVICSR1 in a separate experimental artifact and default-OFF.
+3. Do not apply global `track`, `service`, `services`, or `rest_area` filters from these counts alone.
+4. The next safe work item is the measurement-only source and regional cross-tab. After it passes, inspect Chiba's exact class/tag combinations and build multiple OD regressions before proposing any narrow eligibility change.
+5. A longer-term POI/entrance-aware model should separate facility display points from verified road entrances and internal car-access roads.
+6. No iPhone Safari/physical-device testing is claimed.
+
+## Source and artifact checks
+
+- The workflow recorded the dated PBF filename and URL, but did not store the PBF itself or its SHA-256 in the package; the graph gzip SHA and other downstream asset checksums are recorded.
+- The package artifact SHA-256 above was independently recomputed from the downloaded ZIP and matched the GitHub Actions artifact digest.
+- The CSR artifact digest was independently recomputed and matched.
+- The offline PMTiles full archive checksum and all 24 4 MiB chunk checks were verified in CI.
+
