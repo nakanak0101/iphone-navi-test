@@ -181,3 +181,37 @@ These classes demonstrate why the existing exclusion-only highway gate can admit
 ## Decision
 
 This run completes the first measurement-only source/regional cross-tab. It confirms severe tag-coverage gaps on `track` and `service`, and confirms all regional `services/rest_area` records are closed ways. It **does not justify a global filter change**. The next safe decision requires joint-tag semantics and exact way-level route-path review.
+
+
+## Speed-table coverage for retained regional edge classes
+
+The exact `routing_rules.py` speed table has explicit highway defaults for motorway/link, trunk/link, primary/link, secondary/link, tertiary/link, unclassified, residential, living_street, service, and road. It has no dedicated class default for `track`, `raceway`, `services`, `rest_area`, `corridor`, `platform`, `bus_stop`, `elevator`, `planned`, `busway`, or the rare `yes` / link classes.
+
+The helper first uses a direction-specific or generic `maxspeed` tag; when that is absent, it uses the highway table; if the class is not in the table, it falls back to 25 km/h. Therefore a missing class default is a potential fallback exposure, not proof that every edge in that class receives 25 km/h (an explicit `maxspeed` can override it).
+
+| highway class absent from the SPEED table | Directed edges | Observed stored speed values (km/h) |
+|---|---:|---|
+| track | 637,501 | 25: 637,391; 20: 110 |
+| raceway | 3,056 | 25: 2,951; 10: 20; 40: 85 |
+| services | 1,744 | 25: 1,744 |
+| rest_area | 710 | 25: 710 |
+| corridor | 438 | 25: 438 |
+| platform | 296 | 25: 296 |
+| bus_stop | 166 | 25: 166 |
+| elevator | 80 | 25: 80 |
+| planned | 52 | 25: 52 |
+| unclassified_link | 8 | 25: 8 |
+| yes | 8 | 25: 8 |
+| residential_link | 6 | 25: 6 |
+| crossing | 2 | 25: 2 |
+| busway | 1 | 25: 1 |
+| **Total** | **644,068** | **15.433% of the 4,173,293-edge graph** |
+
+The speed values above were scanned from the Run #149 schemaVersion 3 edge records. Run #153's CSR binary is byte-identical to Run #149, so its edge array and stored speeds are identical.
+
+The edge format stores the resolved numeric speed but not its source (`maxspeed` tag vs highway default vs 25 km/h fallback). A future measurement-only extension should count:
+- `maxspeed`, `maxspeed:forward`, `maxspeed:backward` (and confirm the builder's direction key use);
+- speed source: explicit direction-specific maxspeed, explicit generic maxspeed, highway-class default, or final fallback;
+- resolved speed histogram by highway class and regional retention scope.
+
+Until that report exists, do not label all 644,068 edges as fallback-speed edges. The count means only that their highway class has no explicit entry in the current SPEED table. No speed limit or routing cost was changed by this audit.
