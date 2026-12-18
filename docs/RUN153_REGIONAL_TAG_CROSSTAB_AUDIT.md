@@ -256,3 +256,27 @@ This is now a higher-confidence candidate than a global track/service filter:
 5. Before production change, run Before/After over all 90 directed IC/JCT ODs and the 181 rural POI ODs, including route-way composition, reachable endpoints, total distance/time, graph nodes/edges, gzip bytes, and CSR structure. Preserve legitimate POI navigation to the facility via an entrance candidate.
 
 No production code change or edge deletion has been applied. This section records a standards-based candidate for a narrowly scoped fix; the exact OSM source element representation and regional entrance connectivity must still be verified before implementation.
+
+
+## Distinguish `track` and `service` roads from facility-only classes
+
+The OSM semantics support a different treatment for these four classes; they should not be lumped together:
+
+| Class | OSM feature meaning | Routing implication |
+|---|---|---|
+| `highway=services` | A service-area facility, mapped as an area or node; the tag itself does not represent a road | Do not compile the facility polygon/perimeter as a general road edge; map the access link and internal road separately |
+| `highway=rest_area` | A rest-area facility, mapped as an area or node; its junction/access road is a separate `*_link` | Do not use the facility boundary as a road connector; preserve the feature for POI/search |
+| `highway=track` | A minor land-access road used mainly for agriculture, forestry, recreation, etc.; not a surface-quality tag | It can be a real four-wheeled-vehicle road, but does not imply suitability for an ordinary passenger car. Surface, tracktype, smoothness and explicit access are needed to assess it |
+| `highway=service` | A road used for access to buildings, parking, service stations, campsites, business estates, etc.; may be local/private/customer-only | Keep valid access roads, but apply access-purpose restrictions and avoid treating every service way as a public through-road |
+
+References:
+- OSM routing tags: `highway=services` explicitly does not represent a road: https://wiki.openstreetmap.org/wiki/OSM_tags_for_routing
+- OSM services mapping: map the facility as an area/node; the motorway junction uses `motorway_link`, and roads within it use `highway=service`: https://wiki.openstreetmap.org/wiki/Tag:highway=services
+- OSM rest-area mapping: the feature is a node/area; the main-road access uses a `*_link` and internal vehicle roads use `highway=service`: https://wiki.openstreetmap.org/wiki/Tag:highway=rest_area
+- OSM track semantics: `highway=track` describes road purpose rather than surface quality; it only implies enough width for a typical four-wheeled vehicle, and some tracks require high clearance/off-road vehicles: https://wiki.openstreetmap.org/wiki/Tag:highway=track
+- OSM service road semantics: service ways are local-access roads and may be inaccessible to the general public: https://wiki.openstreetmap.org/wiki/Service_road
+
+This is consistent with the Run #153 measurements:
+- All 96 regional `services/rest_area` feature ways are closed and their current graph edge records originate from the feature geometry.
+- `track` and `service` form over 1.35 million directed edges and are frequently used as genuine local connectors. Their metadata coverage is sparse, so a global removal would damage reachability and local access.
+- The next safe candidate is therefore asymmetric: exclude facility-only `services/rest_area` geometries from the general road graph while preserving the facility POI and separately mapped access roads; keep `track/service` pending per-way effective-access and road-quality diagnostics.
