@@ -60,8 +60,8 @@ function makeGrid(width, height) {
   }
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      if (x + 1 < width) addBoth(x, y, x + 1, y, "row-" + y, 25 + ((x + y) % 4) * 10, 1 + ((x * 3 + y) % 5) * 0.08, (y % 7 === 0));
-      if (y + 1 < height) addBoth(x, y, x, y + 1, "col-" + x, 30 + ((x + y * 2) % 5) * 8, 1 + ((x + y * 2) % 4) * 0.07, (x % 9 === 0));
+      if (x + 1 < width) addBoth(x, y, x + 1, y, "row-" + y, 25 + ((x + y) % 4) * 10, 1 + ((x * 3 + y) % 5) * 0.08, (x > 0 && y > 0 && ((x * 3 + y * 5) % 17 === 0)));
+      if (y + 1 < height) addBoth(x, y, x, y + 1, "col-" + x, 30 + ((x + y * 2) % 5) * 8, 1 + ((x + y * 2) % 4) * 0.07, (x > 0 && y > 0 && ((x * 7 + y * 2) % 19 === 0)));
     }
   }
   return { nodes, adjacency, turnRestrictions: [] };
