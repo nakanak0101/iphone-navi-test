@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           APP_DIR="$RUNNER_TEMP/run158-routing-builder-source-audit"
-          FACILITY_REV="410f563be2019114c1ed576a0da5c5fc23a4be28"
+          FACILITY_REV="46d25ba71f875a37e0861c494c0b4a7af5880954"
           curl --fail --silent --show-error --location \
             "https://raw.githubusercontent.com/nakanak0101/iphone-navi-test/$FACILITY_REV/tools/apply_facility_adjacency_audit_patch.py" \
             -o tools/apply_facility_adjacency_audit_patch.py
