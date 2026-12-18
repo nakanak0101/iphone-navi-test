@@ -310,7 +310,7 @@ At each of the four PA perimeter nodes where a one-way motorway-link way joins t
 | 佐原PA | `43991001` | `559377630 → 8321596298` | `8321596298 → 5511412564` |
 
 For 守谷SA, the adjacent `service` ways are bidirectional at their shared feature nodes:
-- way `1593955844`: `14486072356 → 14486072357` and `14486072357 → 14486072356`; it also joins node `14486072357` to `14486072359) in both directions.
+- way `1593955844`: `14486072356 → 14486072357` and `14486072357 → 14486072356`; it also joins node `14486072357` to `14486072359` in both directions.
 - way `1593955853`: `14486072401 → 14486072402` and `14486072402 → 14486072401).
 
 At 酒々井PA, two additional `residential` ways meet the perimeter at node `8315007960`:
@@ -325,11 +325,11 @@ An earlier quick summary grouped incident edges by OSM way ID and retained only 
 
 The corrected topology does not make the `rest_area` perimeter a verified drivable road. It only confirms that directed motorway-link edges connect to the perimeter graph at those nodes. The remaining concern is that the builder emits all segments of the closed `rest_area` perimeter as 25 km/h road edges, and the route graph can then use the perimeter as an internal connector between access links and POI snaps. The source geometry/tag means this feature may represent the facility area rather than its vehicle road centreline.
 
-The exact POI snap candidate scan against the Run #149 emitted edge data adds useful nuance:
+A local segment-projection scan over Run #149 emitted edges (using the same equirectangular projection formula as the runtime, on segments whose endpoints fall within a 450 m query envelope) adds useful nuance:
 - `守谷SAやさい村` is closest to an internal bidirectional `service` segment on way `1593955846` at 19.03 m. The `services` perimeter way `386409266` is 31.92 m away, more than the route flow's 8 m candidate-compatibility band from the closest snap; the perimeter is used on the selected route as an intermediate path, not as the closest endpoint segment.
 - `有野実苑オートキャンプ場` is closest to a `residential` segment on way `122640706` at 50.27 m.
 - `見晴らしのくつろぎデッキ` is closest to a `residential` segment on way `590329463` at 13.96 m.
-- `佐原PA展望台` is closest to a `rest_area` perimeter segment on way `432545646` at 20.78 m. A `motorway_link` segment on way `454396645` is 25.31 m away; its projected snap point is about 4.5 m from the closest perimeter projection. Both are within the current route flow's basic 8 m / 8 m compatibility criteria and can be candidates for the production router to evaluate. The final route choice must be checked by running the production route flow, not inferred from the nearest point alone.
+- `佐原PA展望台` is closest to a `rest_area` perimeter segment on way `432545646` at 20.78 m. A `motorway_link` segment on way `454396645` is 25.31 m away; its projected snap point is about 4.5 m from the closest perimeter projection. Both are within the current route flow's basic distance and projected-snap compatibility thresholds and are among the nearest local directed segments. This is a targeted source-edge scan, not a full production `nearestSegments()` invocation or a production `routeFromSnaps()` result; the final route choice must be checked by the production route flow, not inferred from the nearest point alone.
 
 Consequently:
 - The route simulations in this document, which use nearest graph nodes and Dijkstra, are **not production `nearestSegments()` / `routeFromSnaps()` results**.
