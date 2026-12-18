@@ -65,3 +65,57 @@ Run #155 (workflow ID `50303935887`) completed successfully on 2026-12-18. It us
 - The source-PBF restriction accounting reports 6,941 relations: 610 compiled, 4,524 outside graph, 1,018 unsupported semantics, 770 malformed, and 19 filtered by profile. The 610 compiled rows are the same via-node restriction count used in the earlier route audits; unsupported semantics remain a coverage gap.
 
 This continuity confirms that Run #155's new access diagnostics did not change the core CSR graph binary or PMTiles archive. It does not prove production JavaScript route selection or real-world legal access, and the 90/181 route-quality baselines still require the same explicit graph-only / turn-aware / production-router caveats.
+
+## Run #158 fresh-source candidate audit and PMTiles validation (2026-12-18)
+
+Run #158 (`50313478924`, commit `95407953a2d19fdb57c31b1ea0ffe0bf9399d9ea`) completed successfully. Its build report explicitly records `freshSourceBuild=true` and `mode=fresh-geofabrik-source-build` for `kanto-261217.osm.pbf` dated 2026-12-17. This is a fresh build of that dated snapshot, not a newer PBF date.
+
+### Graph/package continuity
+
+- 1,945,027 nodes; 4,173,293 directed edges; 90,734 POIs.
+- `chiba-routing.json.gz`: 77,434,953 bytes; SHA-256 `a7e68093cf0cffca1bb48cd95b02be726a8d7567ef268fed464ae381ce5b8561`.
+- `chiba.pmtiles`: 99,001,018 bytes.
+- The build report's `dataSnapshot.freshSourceBuild=true` and the successful way-candidate freshness gate establish that the way audit was produced from this fresh source build.
+- Step 37 applied the PMTiles streaming patch and passed storage compatibility regressions. Step 38 validated the streaming source against the actual generated Chiba PMTiles archive and catalog. Both completed successfully.
+- The CSR binary report from this run shows 1,945,027 nodes, 4,173,293 edges, 375 restricted nodes, 598 stored restriction rows, 392,282 ways, and a 98,468,586-byte binary. CSR remains experimental, outside the PWA package, and default-off.
+
+### Regional way-candidate review counts
+
+The report scope is `regional_bbox_retained_ways_only`; it is not a count of all OSM source ways, not a route-edge count, and not a recommended exclusion list. The per-highway reason counts overlap and must not be added as mutually exclusive totals.
+
+| highway value | candidate ways | diagnostic reason counts |
+|---|---:|---|
+| `track` | 1,245 | non-sealed surface 887; `tracktype=grade3+` 452; purpose-limited access 10 |
+| `service` | 475 | purpose-limited access 310; special service subtype 131; closed-area geometry 34 |
+| `corridor` | 488 | feature/nonroad review 488; purpose-limited access 2 |
+| `services` | 57 | feature/nonroad review 57 |
+| `rest_area` | 39 | feature/nonroad review 39 |
+| `busway` | 12 | implied bus-only access review 12 |
+| `planned` | 4 | not-yet-built highway review 4 |
+| `raceway` | 50 | special-purpose access review 50 |
+| `platform` | 29 | feature/nonroad review 29 |
+| `bus_stop` | 33 | feature/nonroad review 33 |
+| `elevator` | 89 | feature/nonroad review 89 |
+
+The audit caps sampled way IDs at 1,000 per highway value. The table reports full candidate counts, not the number of sampled IDs. For `track` and `service`, multiple reason categories can apply to the same way. Do not sum the reason counts to infer unique candidate IDs.
+
+### Restriction accounting from the same fresh source
+
+The report's primary classification is mutually exclusive and reconciles the 6,941 source-PBF restriction relations:
+
+| primary disposition | count |
+|---|---:|
+| compiled | 610 |
+| outside graph | 4,524 |
+| unsupported semantics | 1,018 |
+| malformed | 770 |
+| ambiguous | 0 |
+| duplicate | 0 |
+| filtered by profile | 19 |
+| **total** | **6,941** |
+
+The separate `reasons` / `dimensions` summaries are overlapping tag/member views, not replacement totals. In particular, do not substitute the broad `turnRestrictionsUnsupported` aggregate for the primary disposition table. Among the relation dimensions, 536 had via-way members, 300 had conditional tags, and 782 had missing or multiple members. This is a compiler-coverage gap to review separately from road-class filtering; it is not evidence that every such relation affects a route within the Chiba graph.
+
+### Decision boundary
+
+No highway class or access policy is changed by Run #158. The previous 181-rural-POI and 90-directed-IC OD gates remain required for any future candidate policy change. In particular, the measured `track` / `service` counts do not justify a global filter, and shared nodes around `rest_area`/facility outlines do not prove a legal physical entrance. Any next audit must tie candidate OSM way IDs to actual selected route edges, direction, snap candidates, and route before/after deltas.
