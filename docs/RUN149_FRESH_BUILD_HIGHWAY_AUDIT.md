@@ -349,3 +349,40 @@ Interpretation:
 - Do not prune the 22,154 nodes outside the largest SCC merely because they are outside the giant SCC; many may be valid one-way stubs, cul-de-sacs, private/local destinations, or directed subnetworks. Any pruning would require destination coverage and OD evidence.
 
 Method: SCC and weak-component labels were computed directly from the Run #149 CSR `node_edge_offsets` and `edge_target` arrays. This is a graph-connectivity measurement only; compiled turn restrictions are not applied in the component calculation. It is not an actual PWA route or a vehicle-access legality audit.
+
+
+## Directed connectivity comparison against Run #138
+
+A sparse graph analysis was run on the exact Run #149 NAVICSR1 binary using its CSR offsets and target arrays. The same SciPy directed strong/weak component calculation was previously run on Run #138.
+
+| Metric | Run #138 | Run #149 | Delta |
+|---|---:|---:|---:|
+| Nodes | 1,944,978 | 1,945,027 | +49 |
+| Directed SCC count | 5,403 | 5,399 | -4 |
+| Largest SCC | 1,922,802 | 1,922,873 | +71 |
+| Largest SCC share | 98.8598329% | 98.8609927% | +0.0011598 pp |
+| Nodes outside largest SCC | 22,176 | 22,154 | -22 |
+| Singleton SCCs | 4,127 | 4,127 | 0 |
+| Weak component count | 1,202 | 1,198 | -4 |
+| Largest weak component | 1,927,822 | 1,927,893 | +71 |
+| Largest weak-component share | 99.1179335% | 99.1190868% | +0.0011533 pp |
+| Nodes outside largest weak component | 17,156 | 17,134 | -22 |
+| Outdegree-zero nodes | 252 | 252 | 0 |
+| Indegree-zero nodes | 277 | 277 | 0 |
+| Nodes with both indegree/outdegree zero | 0 | 0 | 0 |
+| Maximum outdegree / indegree | 11 / 10 | 11 / 10 | unchanged |
+| Median outdegree / indegree | 2 / 2 | 2 / 2 | unchanged |
+| P95 outdegree / indegree | 3 / 3 | 3 / 3 | unchanged |
+
+Run #149 CSR binary:
+- Bytes: 98,468,918
+- SHA-256: `c3252e5d7f9f3e221b1d4ca1837c388ecb59bf881cdafbd3bf25f357cec88805`
+
+Run #138 CSR binary:
+- SHA-256: `748476d0c721af27c42b7c62825df6b3f40a8a95fce0e53518a31fc594bc0a82`
+
+Interpretation:
+- The latest dated source extract adds 49 graph nodes and 9 directed edges, but the large-scale topology remains almost unchanged.
+- The largest directed SCC grows by 71 while its share changes by only about 0.00116 percentage points.
+- This is topology stability, not a legality test. SCC membership does not establish that a road is open to ordinary cars, and it is not a basis for deleting smaller components.
+- The CSR remains a separate experimental artifact. The production PWA continues to use schemaVersion 3 JSON.gz, and no iPhone/Safari performance or real-device behavior is inferred from this sparse graph analysis.
