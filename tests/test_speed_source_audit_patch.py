@@ -107,9 +107,8 @@ def main():
     assert report["motorway"]["directedEdges"] == 4
     assert report["motorway"]["edgeCountBySource"] == {
         "direction_specific_maxspeed": 1,
-        "generic_maxspeed": 1,
+        "generic_maxspeed": 2,
         "highway_class_default": 1,
-        "generic_maxspeed": 1,
     }
     assert report["residential"]["edgeCountBySource"] == {"generic_maxspeed": 2}
     assert report["service"]["edgeCountBySource"] == {"highway_class_default": 2}
