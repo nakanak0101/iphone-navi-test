@@ -183,10 +183,12 @@ A second diagnostic compared one origin with multiple actual POI records from th
 | newly unreachable POI records | — | 14 |
 | records whose baseline shortest path used at least one track edge | 114 / 174 | n/a |
 | records whose baseline fastest-edge-time path used at least one track edge | 25 / 174 | n/a |
-| still-reachable records with a longer shortest distance | — | 99 |
-| shortest-distance increase among those 99 | — | +0.01 to +0.951 km |
-| still-reachable records with a slower fastest-edge-time estimate | — | 5 |
-| fastest-time increase among those 5 | — | +0.11 to +0.36 min |
+| still-reachable records with shortest-distance increase greater than 0.005 km (5 m) | — | 99 |
+| shortest-distance increase among those 99 | — | +0.01007 to +0.95176 km |
+| still-reachable records with fastest-edge-time increase greater than 0.05 min (3 s) | — | 5 |
+| fastest-time increase among those 5 | — | +0.11709 to +0.36356 min |
+
+The thresholds above exclude tiny numerical changes: at full precision, 100 still-reachable records had any positive shortest-distance increase (the smallest was +0.00216 km), and 11 had any positive fastest-edge-time increase (the smallest was +0.02009 min). The reported 99 and 5 counts use the explicit 5 m and 3 s thresholds shown in the table.
 
 Of the 14 records that became unreachable after removing tracks, 10 had a nearest-node snap of 25 m or less. The lost records covered five camp-site POIs, five viewpoint POIs, and four farm POIs.
 
