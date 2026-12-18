@@ -1,0 +1,31 @@
+name: CSR zero-copy section contract
+
+on:
+  pull_request:
+    branches:
+      - experiment/routing-load-step1-validated-20261215
+    paths:
+      - 'tests/csr-binary-loader.test.js'
+      - 'tests/csr-random-equivalence.test.js'
+      - '.github/workflows/validate-csr-zero-copy.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  csr-loader-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate NAVICSR1 loader and routing equivalence
+        run: |
+          node tests/csr-binary-loader.test.js
+          node tests/csr-random-equivalence.test.js
