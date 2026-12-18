@@ -428,3 +428,21 @@ Interpretation and limits:
 - Read these component results together with the 181-POI OD simulation above. The OD test directly observed 14 lost destinations under track deletion and one under services/rest_area deletion.
 - None of these scenarios applies turn restrictions, source access re-evaluation, traffic or real route-segment snapping. They are graph-only sensitivity tests, not a legal-road assessment or production-router output.
 - Do not use SCC size as an automatic pruning rule.
+
+
+## Makuhari Station ↔ Chiba-kita IC OD regression against Run #138
+
+The same representative coordinates used in the Run #138 OD graph diagnostic were re-snapped to the Run #149 CSR:
+- Makuhari Station: (35.65938, 140.05795) → nearest Run #149 node 1,932,563; snap distance 47.88 m.
+- Chiba-kita IC: (35.67100, 140.11910) → nearest Run #149 node 41,210; snap distance 8.41 m.
+- Haversine straight-line distance between the representative coordinates: 5.673330 km.
+
+| Directed graph diagnostic | Run #138 | Run #149 |
+|---|---:|---:|
+| Makuhari → Chiba-kita shortest distance | 6.929928 km | 6.929928 km |
+| Makuhari → Chiba-kita fastest-edge-time estimate | 8.378297 min | 8.378297 min |
+| Chiba-kita → Makuhari shortest distance | 18.839969 km | 18.839969 km |
+
+The same OD graph costs survived the fresh 2026-12-17 PBF rebuild even though the regional graph gained 49 nodes and 9 directed edges. This is a useful stable regression fixture for this specific OD, but it does not prove the entire graph or all destinations are unchanged.
+
+Limitations: Dijkstra over directed CSR edges; no turn restrictions, road-segment snapping, vehicle legality re-evaluation, traffic, signals or PWA runtime behavior. The fastest-edge-time estimate uses edge length / edge speed and is not a driving ETA. Nearest-node coordinates are not verified road-entry snaps.
