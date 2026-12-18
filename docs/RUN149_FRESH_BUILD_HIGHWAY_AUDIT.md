@@ -15,6 +15,7 @@ Run #149 artifacts:
 - Build diagnostics: 11,030 bytes; SHA-256 `7ba505f33d6dbad9b27504f4198c6c371ff16bb948205a8d57a96ed82149469a`.
 - Standalone experimental CSR artifact: 39,795,131 bytes; SHA-256 `33ac6dde95c20d2723b2587b929171ebd7700055ab47167445e63d0b1e3122da`.
 - Routing payload `chiba-routing.json.gz`: 77,318,382 bytes; SHA-256 `820600b40ba5936f547468f4b7937dad115f26fda663af36728a486638c6c02d`.
+- Routing JSON uncompressed size measured by the package audit: 937,666,415 bytes (about 937.7 MB); POI JSON uncompressed size 29,449,657 bytes; address JSON uncompressed size 2,867,028 bytes. This is a file-size/decompression measurement, not JavaScript heap or iPhone/WebKit RAM.
 - PMTiles: 99,001,018 bytes; SHA-256 `3c37a7e8085256e31480f91c431722d3a6e812e27cb89a85f95b0adaa09c8c74`; 24 verified 4 MiB chunks.
 - Offline PMTiles streaming regression used the actual archive and catalog: 9,993 tile entries, zoom 0–15, catalog checksum verified. Workflow step 34 passed.
 - Standalone CSR: NAVICSR1 v1.0, schemaVersion 3 source, 1,945,027 nodes, 4,173,293 directed edges, 392,282 way slots, 610 turn relations seen, 598 rows compiled, 12 rows skipped (4 missing from-way and 8 missing to-way). File 98,468,918 bytes; SHA-256 `c3252e5d7f9f3e221b1d4ca1837c388ecb59bf881cdafbd3bf25f357cec88805`. It loaded and passed structural validation plus a sample Dijkstra route, but remains separate and is not consumed by the PWA.
