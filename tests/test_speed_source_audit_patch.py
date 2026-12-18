@@ -86,7 +86,7 @@ def main():
     module = load_builder(args.app_dir)
     collector = module.Collector(PolygonStub())
     cases = [
-        (1, {"highway":"motorway","maxspeed:forward":"100 mph","maxspeed":"80"},
+        (1, {"highway":"motorway","oneway":"no","maxspeed:forward":"100 mph","maxspeed":"80"},
          "directional+generic"),
         (2, {"highway":"residential","maxspeed":"30 mph"},
          "generic"),
@@ -94,7 +94,7 @@ def main():
         (4, {"highway":"raceway"}, "fallback"),
         # Match speed_kmh's current precedence precisely: a non-numeric
         # direction-specific value shadows the generic value, then class-defaults.
-        (5, {"highway":"motorway","maxspeed:forward":"signals","maxspeed":"50"},
+        (5, {"highway":"motorway","oneway":"no","maxspeed:forward":"signals","maxspeed":"50"},
          "invalid_directional"),
     ]
     for way_id, tags, _ in cases:
