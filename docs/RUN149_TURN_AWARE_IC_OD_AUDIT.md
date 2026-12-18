@@ -144,3 +144,43 @@ Results:
 - All four reversals use the same trunk way `23334877` and the same shape node OSM `10128246909` (CSR node index 4980).
 
 This is a second independent validation of the exact edge-instance paths. It confirms that the turn-aware harness respected the compiled via-node rules and isolates the remaining shape-node reversal as a distinct issue. It remains a C++ offline harness, not the production JavaScript A* runtime; equal-cost tie choices may differ on parallel edges.
+
+
+## Direct execution of the archived production JavaScript `NaviRouter.findPath()`
+
+To move beyond the C++ mirror, the exact Run #149 package's `js/router.js` was loaded in Node and its exported `NaviRouter.findPath()` was executed on the full Run #149 CSR arrays through a lazy graph adapter.
+
+Input semantics:
+- All 1,945,027 nodes, 4,173,293 directed edge records and 598 compiled via-node turn rows came from the exact Run #149 CSR binary.
+- Node coordinates came from the CSR E7 arrays.
+- Each yielded adjacency edge retained its exact CSR edge index, target, Float32 length, Float32 speed, toll flag and way-index identity.
+- CSR turn from-way / to-way indexes were represented as the same stable string IDs on both the edge and turn-rule sides, preserving exact way identity.
+- The graph adapter supplied the precomputed conservative heuristic bounds measured over the full graph.
+- Start/goal were the exact motorway-junction node IDs used in the prior diagnostics; this bypasses POI snap selection and tests the route search itself.
+
+Observed current JavaScript router results:
+
+| OD / mode | JavaScript result | Edges | A* visited states | Runtime in this desktop Node harness |
+|---|---:|---:|---:|---:|
+| 木更津JCT → 君津IC, shortest | 13.023868 km / 9.141305 min edge sum | 257 | 3,639 | 212.6 ms |
+| 木更津JCT → 君津IC, fastest | 13.023868 km / 9.141305 min | 257 | 2,698 | 130.2 ms |
+| 木更津JCT → 富浦IC, shortest | 50.085119 km / 36.820656 min edge sum | 798 | 195,829 | 8.97 s |
+| 木更津JCT → 富浦IC, fastest | 50.085119 km / 36.820656 min | 798 | 304,035 | 14.75 s |
+
+All four JavaScript results contain the same immediate reversal:
+- incoming edge arrives at CSR node `4980` from `4981`;
+- outgoing edge returns to `4981`;
+- both edges use CSR way index `307`, which maps to OSM trunk way `23334877`;
+- exact edge IDs are `10395` then `10394`;
+- CSR node `4980` maps to OSM node `10128246909` at (140.0016320, 35.3862198).
+
+This is direct evidence that the unchanged JavaScript route-search function, not only the C++ harness, allows this shape-node U-turn under the current compiled turn rows.
+
+Scope limitations:
+- The JavaScript router function was executed directly, but the full PWA application, data manager, `NaviOSMGraph.nearestSegments()`, `NaviNavigation.routeFromSnaps()`, UI and actual Safari runtime were not executed. Exact node anchors bypass snapping.
+- The graph object was backed by a lazy CSR adapter rather than by the standard schemaVersion 3 JSON object graph. It preserves the graph edge/turn semantics used by `findPath()`, but the adapter's performance is not a production runtime benchmark.
+- A third query (千葉北IC → 佐倉IC) exceeded the 200-second harness time limit and produced no result; it is not reported as a JavaScript check here.
+- The desktop Node timings are not representative of iPhone Safari.
+- The C++ edge-state harness remains useful for the larger 22-path offline matrix; the JS confirmation above independently validates only the two Kisarazu-origin routes in both modes.
+
+No production `router.js`, graph payload, schema, or route behavior was modified.
