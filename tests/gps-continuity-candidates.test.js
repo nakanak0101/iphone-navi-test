@@ -99,11 +99,27 @@ assert.equal(ground.edge.layer, 0);
 assert.equal(bridge.edge.layer, 1);
 assert.equal(bridge.edge.bridge, "yes");
 
+
+ 
+// Ambiguous midpoint between two parallel carriageways: the geometric API must
+// expose both nearly-equal candidates. The caller, not nearestSegments(), must
+// decide whether heading / prior-road continuity can disambiguate them.
+const ambiguous = query(139.005, 35.00005, 45, 8);
+const west = ambiguous.find(hit => hit.edge.way_id === "road-west");
+const center = ambiguous.find(hit => hit.edge.way_id === "road-center");
+assert(west && center, "an equidistant midpoint must retain both plausible carriageway candidates");
+const separationM = Math.abs(west.distanceMeters - center.distanceMeters);
+assert(separationM < 1.0, "midpoint candidates should be geometrically ambiguous within 1m");
+const ambiguousTop = String(ambiguous[0].edge.way_id);
+assert(["road-west","road-center"].includes(ambiguousTop),
+  "the top candidate should be one of the two equidistant carriageways");
+
 console.log(JSON.stringify({
   pass: true,
   implementation: "actual NaviOSMGraph.nearestSegments",
   sequenceSamples: sequence.length,
   bestWaySequence: bestWays,
   crossingCandidates: [ground.edge.way_id, bridge.edge.way_id],
+  ambiguousMidpoint: { ways: ["road-west","road-center"], top: ambiguousTop, distanceDeltaM: separationM },
   note: "candidate stability only; no production temporal matcher or altitude-based grade separation is claimed"
 }));
