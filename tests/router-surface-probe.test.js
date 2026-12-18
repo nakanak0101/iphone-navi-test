@@ -69,9 +69,11 @@ function timeQuery(graph,start,goal,cost) {
   const before=performance.now();
   const result=router.findPath(graph,start,goal,cost);
   const duration=performance.now()-before;
-  const stats=result ? router.pathStats(graph,result.path) : null;
+  const stats=result ? router.pathStats(graph,result) : null;
+  const route = Array.isArray(result?.path) ? result.path : null;
+  assert(route && route.length >= 1, "findPath must return a result with a path array");
   return { durationMs:Number(duration.toFixed(3)), found:!!result,
-    routeNodeCount:result?.path?.length||0, stats:stats||null,
+    routeNodeCount:route.length, stats:stats||null,
     resultKeys:result&&typeof result==="object"?Object.keys(result).sort():[] };
 }
 const linearCases=[];
