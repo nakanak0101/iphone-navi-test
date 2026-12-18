@@ -1,0 +1,29 @@
+name: Planned highway exclusion candidate guardrails
+
+on:
+  pull_request:
+    branches:
+      - parallel/run155-way-level-candidate-audit-20261218
+
+permissions:
+  contents: read
+
+concurrency:
+  group: planned-highway-candidate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  planned-exclusion-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run exact-baseline planned exclusion candidate tests
+        run: python -m unittest discover -s tests -p 'test_planned_highway_exclusion_candidate.py' -v
