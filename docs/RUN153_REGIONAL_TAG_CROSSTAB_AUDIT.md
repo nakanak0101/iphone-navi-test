@@ -365,3 +365,23 @@ Both endpoints also participate in ordinary `highway=tertiary` way segments:
 Thus the one generated busway edge connects two tertiary road sequences and is topologically able to act as a vehicle connector. This is a concrete candidate false inclusion, not just an unused highway class in a source count. It is rejected by the OSM `highway=busway` definition for an ordinary car regardless of whether the OSM way redundantly repeats `access=no`: the tag's documented implied access default already excludes motorists.
 
 The exact percentage of OD paths using this 40 m edge was not measured; do not claim it is used by a current tested route. No production edge was removed.
+
+
+### Local shortest-path sensitivity for the exact emitted busway edge
+
+The Run #153 CSR was tested for the two exact endpoint nodes of the only emitted `busway` edge, way `399566749`. The test removed **only that one directed edge** from an in-memory CSR graph and reran Dijkstra between its own endpoints.
+
+| Directed endpoint test | With busway edge | Exclude only busway edge | Delta |
+|---|---:|---:|---:|
+| node 4022976575 → 4022976574, distance | 0.040280145 km | 0.053359424 km | +0.013079280 km |
+| same direction, edge-time estimate | 0.096672 min | 0.097907 min | +0.001235 min |
+| reverse node 4022976574 → 4022976575, distance | 0.132401147 km | 0.132401147 km | 0 |
+
+Interpretation:
+- The busway edge is the shortest local connector between its two endpoints, saving about 13.08 m versus the shortest route using other road edges.
+- Excluding that one edge does not disconnect its endpoints; an alternative path remains.
+- There is no reverse busway edge, and reverse distance is unchanged.
+- This is a local endpoint-pair graph test, not evidence that a user-facing IC/JCT or POI OD currently uses the busway edge. A broader all-OD rerun was not completed; do not extrapolate this 13 m delta to other OD pairs.
+- The edge's OSM definition remains bus-only with implied `access=no`, so it is an invalid normal-car candidate even though the alternative is only 13 m longer. It is a narrowly scoped exclusion candidate with measured local connectivity impact.
+
+No stored graph, edge, or route policy was changed by this test.
