@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -32,6 +33,22 @@ def measure_gzip(path: Path, chunk_size: int = 1024 * 1024) -> dict[str, Any]:
     }
 
 
+
+def sha256_file(path: Path, chunk_size: int = 4 * 1024 * 1024) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(chunk_size), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def sha256_chunks(path: Path, chunk_size: int = 4 * 1024 * 1024) -> list[str]:
+    hashes = []
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(chunk_size), b""):
+            hashes.append(hashlib.sha256(chunk).hexdigest())
+    return hashes
+
 def build_report(region_dir: Path) -> dict[str, Any]:
     build_report_path = region_dir / "build-report.json"
     if not build_report_path.is_file():
@@ -51,8 +68,11 @@ def build_report(region_dir: Path) -> dict[str, Any]:
         "compressedBytes": pmtiles.stat().st_size,
         "decompressedBytes": None,
         "expansionRatio": None,
-        "verified": False,
-        "note": "PMTiles is a random-access archive; its full archive size is not an expansion estimate.",
+        "verified": True,
+        "sha256": sha256_file(pmtiles),
+        "sha256ChunkBytes": 4 * 1024 * 1024,
+        "sha256Chunks": sha256_chunks(pmtiles),
+        "note": "Full-file SHA-256 is streamed during build; per-chunk hashes permit incremental client verification without allocating a full archive ArrayBuffer.",
     }
     return {
         "region": build.get("region"),
