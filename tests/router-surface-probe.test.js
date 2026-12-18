@@ -90,10 +90,18 @@ for (const [layers,fanout] of [[35,5],[60,10],[80,16]]) {
   const graph=makeBranchGraph(layers,fanout);
   const query=timeQuery(graph,"n0_0","n"+layers+"_"+(fanout-1),"shortest");
   assert(query.found, "branching route fixture must remain reachable at "+layers+"/"+fanout);
-  const unreachable=timeQuery(graph,"n0_0","absent-target","shortest");
-  assert.equal(unreachable.found,false,"missing targets must remain no-route, not a fabricated fallback");
+  // A valid node ID in a disconnected component forces a full reachable-component
+  // exhaustion; a missing ID would be rejected before the search starts.
+  const disconnectedKey="isolated-target";
+  graph.nodes[disconnectedKey]={id:disconnectedKey,lon:140,lat:36};
+  graph.adjacency[disconnectedKey]=[];
+  const disconnected=timeQuery(graph,"n0_0",disconnectedKey,"shortest");
+  assert.equal(disconnected.found,false,"disconnected target must remain no-route");
+  assert(disconnected.visitedStates>0,"disconnected target must exhaust a nonempty component");
+  const missing=timeQuery(graph,"n0_0","absent-target","shortest");
+  assert.equal(missing.found,false,"missing target ID must remain no-route");
   branchingCases.push({layers,fanout,nodeCount:(layers+1)*fanout,
-    directedEdges:layers*fanout*fanout,query,unreachable});
+    directedEdges:layers*fanout*fanout,query,disconnected,missing});
 }
 console.log(JSON.stringify({
   pass:true,archiveVersion:fs.readFileSync(path.join(appDir,"VERSION.txt"),"utf8").trim(),
