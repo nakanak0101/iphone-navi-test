@@ -108,15 +108,19 @@ const missingWayReference = Buffer.from(buffer);
 missingWayReference.writeUInt32LE(0, descriptors[10].offset);
 assert.throws(() => CSR.loadBinary(missingWayReference), /restriction row/i);
 
-// ArrayBuffer input (the result of Blob.arrayBuffer() in the browser) must
-// back the typed sections directly; duplicating this ~98 MB payload wastes
-// another full payload-sized allocation on memory-constrained devices.
+// Blob.arrayBuffer() returns an aligned ArrayBuffer. Every typed section
+// must be a view over that exact input buffer, not a separate allocation.
 const alignedInput = Uint8Array.from(buffer).buffer;
 const zeroCopyGraph = CSR.loadBinary(alignedInput);
-assert.strictEqual(zeroCopyGraph.lonE7.buffer, alignedInput,
-  "ArrayBuffer loads must not allocate a second backing buffer");
-assert.strictEqual(zeroCopyGraph.edgeWay.buffer, alignedInput,
-  "all binary sections must share the original ArrayBuffer");
+const zeroCopySectionNames = [
+  "lonE7", "latE7", "offsets", "edgeTarget", "edgeLengthKm", "edgeSpeedKmh",
+  "edgeFlags", "edgeWay", "restrictionNodeIds", "restrictionOffsets",
+  "restrictionFromWay", "restrictionToWay", "restrictionKind", "restrictionUTurn"
+];
+for (const name of zeroCopySectionNames) {
+  assert.strictEqual(zeroCopyGraph[name].buffer, alignedInput,
+    name + " must share the original ArrayBuffer without a full-payload copy");
+}
 assert.equal(CSR.validateBinaryGraph(zeroCopyGraph).edgeCount, 4);
 
 // The loader must honor a view's byteOffset and byteLength, not the backing
@@ -134,6 +138,13 @@ const misalignedView = new Uint8Array(
   misalignedBacking.byteOffset + 1,
   buffer.byteLength
 );
-assert.equal(CSR.validateBinaryGraph(CSR.loadBinary(misalignedView)).edgeCount, 4);
+const misalignedGraph = CSR.loadBinary(misalignedView);
+assert.equal(CSR.validateBinaryGraph(misalignedGraph).edgeCount, 4);
+assert.notStrictEqual(misalignedGraph.lonE7.buffer, misalignedBacking.buffer,
+  "an unaligned typed-array view must be normalized without exposing surrounding bytes");
+for (const name of zeroCopySectionNames) {
+  assert.strictEqual(misalignedGraph[name].buffer, misalignedGraph.lonE7.buffer,
+    name + " must share the single normalized backing buffer");
+}
 
 console.log("PASS: NAVICSR1 header/section validation, dense-index routing, turn restrictions, Float32 speed and corruption checks");
