@@ -115,6 +115,59 @@ const ambiguousTop = String(ambiguous[0].edge.way_id);
 assert(["road-west","road-center"].includes(ambiguousTop),
   "the top candidate should be one of the two equidistant carriageways");
 
+
+
+// Heading-aware ranking: when both one-way directions share the same geometry,
+// the actual candidate API should rank the edge consistent with the measured course.
+const headingNodes = {
+  h0: { id: "h0", lon: 139.0000, lat: 35.0100 },
+  h1: { id: "h1", lon: 139.0100, lat: 35.0100 }
+};
+const headingEdgeEast = { from: "h0", to: "h1", edgeIndex: 10, km: 0.9, speed: 50, way_id: "two-way-road" };
+const headingEdgeWest = { from: "h1", to: "h0", edgeIndex: 11, km: 0.9, speed: 50, way_id: "two-way-road" };
+const headingSegmentEast = { from: "h0", to: "h1", edge: headingEdgeEast };
+const headingSegmentWest = { from: "h1", to: "h0", edge: headingEdgeWest };
+const headingCells = Object.create(null);
+const headingCellKeys = new Set();
+for (let x = Math.floor(139.0 / size) - 1; x <= Math.floor(139.01 / size) + 1; x++) {
+  for (let y = Math.floor(35.01 / size) - 1; y <= Math.floor(35.01 / size) + 1; y++) {
+    headingCellKeys.add(x + ":" + y);
+  }
+}
+for (const cell of headingCellKeys) headingCells[cell] = [headingSegmentEast, headingSegmentWest];
+const headingGraph = { nodes: headingNodes, segments: headingCells, segmentCellSize: size };
+const eastHeadingHits = O.nearestSegments(headingGraph, 139.005, 35.0100, 25, 90, 4);
+const westHeadingHits = O.nearestSegments(headingGraph, 139.005, 35.0100, 25, 270, 4);
+assert.equal(eastHeadingHits[0].edge.from, "h0", "eastbound GPS heading ranks the eastbound directed edge first");
+assert.equal(westHeadingHits[0].edge.from, "h1", "westbound GPS heading ranks the westbound directed edge first");
+
+// Co-linear ground/bridge carriageways within 3 m must remain explicitly ambiguous.
+// This is not silently resolved by heading alone; navigation may defer routing.
+const gradeNodes = {
+  g0: { id: "g0", lon: 139.0000, lat: 35.0200 },
+  g1: { id: "g1", lon: 139.0100, lat: 35.0200 },
+  h0: { id: "h0", lon: 139.0000, lat: 35.02001 },
+  h1: { id: "h1", lon: 139.0100, lat: 35.02001 }
+};
+const gradeGround = { from: "g0", to: "g1", edge: { from: "g0", to: "g1", way_id: "ground-parallel", layer: 0, bridge: "no", tunnel: "no" } };
+const gradeBridge = { from: "h0", to: "h1", edge: { from: "h0", to: "h1", way_id: "bridge-parallel", layer: 1, bridge: "yes", tunnel: "no" } };
+const gradeCells = Object.create(null);
+const gradeCellKeys = new Set();
+for (let x = Math.floor(139.0 / size) - 1; x <= Math.floor(139.01 / size) + 1; x++) {
+  for (let y = Math.floor(35.02 / size) - 1; y <= Math.floor(35.02001 / size) + 1; y++) {
+    gradeCellKeys.add(x + ":" + y);
+  }
+}
+for (const cell of gradeCellKeys) gradeCells[cell] = [gradeGround, gradeBridge];
+const gradeGraph = { nodes: gradeNodes, segments: gradeCells, segmentCellSize: size };
+const gradeHits = O.nearestSegments(gradeGraph, 139.005, 35.0200, 25, 90, 4);
+const gradeGroundHit = gradeHits.find(hit => hit.edge.way_id === "ground-parallel");
+const gradeBridgeHit = gradeHits.find(hit => hit.edge.way_id === "bridge-parallel");
+assert(gradeGroundHit && gradeBridgeHit, "both near-coincident grade-separated ways remain visible");
+assert.equal(gradeGroundHit.gradeAmbiguous, true, "ground candidate must be flagged ambiguous");
+assert.equal(gradeBridgeHit.gradeAmbiguous, true, "bridge candidate must be flagged ambiguous");
+assert.equal(gradeGroundHit.ambiguityReason, "overlapping-grade-separated-roads");
+
 console.log(JSON.stringify({
   pass: true,
   implementation: "actual NaviOSMGraph.nearestSegments",
