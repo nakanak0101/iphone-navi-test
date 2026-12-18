@@ -9,6 +9,7 @@
 - Dated source URL: https://download.geofabrik.de/asia/japan/kanto/kanto-261217.osm.pbf
 - `freshSourceBuild=true`; workflow steps that download/reuse the previously verified package were skipped. The build consumed the downloaded dated PBF, not Run #139/144's reused fixture.
 - The PBF itself was not retained as an Artifact. The builder-computed source PBF SHA-256 is recorded in the packaged routing payload's `metadata.pbfSha256`: `4f6346ebe461278292d004696cce8902dbd5be676ef7b525d08b897e4097cc25`. The separate `build-report.json` does not duplicate that hash; it records the dated PBF filename/URL and `freshSourceBuild=true`. Because the original PBF is not retained, the hash is a builder-reported checksum rather than an independently recomputed checksum.
+- The routing payload's legacy `metadata.sourcePbf` / `metadata.sourceUrl` still show the pre-rewrite `kanto-latest.osm.pbf` alias. The build wrapper log and `build-report.json.dataSnapshot` record the actual dated target `kanto-261217.osm.pbf` and dated URL. For source-date provenance, use the dated `dataSnapshot` plus the successful fresh-source workflow log; for content identity, use the builder-computed `metadata.pbfSha256` above. The alias mismatch is metadata provenance only and does not affect routing graph contents.
 
 Run #149 artifacts:
 - Offline package: 188,212,170 bytes; SHA-256 `c15927daa5d03f83701eedfe8cdbe36f6fc47945bfa9f9178223b40b0b63bde3`.
