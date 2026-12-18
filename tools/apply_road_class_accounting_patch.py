@@ -16,12 +16,18 @@ INIT_REPLACEMENT = INIT_ANCHOR + '''        self.highway_class_accounting={key:{
             "tracktypeSourceWaysSeen", "tracktypeRetainedWays", "tracktypeCompiledDirectedEdges",
         )}
         self.missing_highway_tag_ways_seen=0
+        self.highway_tag_dimensions={}
 '''
 
 METHODS = '''    def _count_highway_class(self,bucket,value,amount=1):
         key=str(value).strip() or "(missing)"
         counts=self.highway_class_accounting[bucket]
         counts[key]=counts.get(key,0)+amount
+
+    def _count_highway_tag_dimension(self,tag,value):
+        key=str(value).strip() or "(empty)"
+        counts=self.highway_tag_dimensions.setdefault(tag,{})
+        counts[key]=counts.get(key,0)+1
 
     def record_compiled_way(self,tags,way_edges):
         highway=tags.get("highway")
@@ -60,6 +66,8 @@ METHODS = '''    def _count_highway_class(self,bucket,value,amount=1):
             "regionalAndGraph":{key:ordered(key) for key in regional},
             "serviceSubtype":{key:ordered(key) for key in service},
             "tracktype":{key:ordered(key) for key in track},
+            "sourcePbfTagDimensions":{key:dict(sorted(values.items()))
+                                      for key,values in sorted(self.highway_tag_dimensions.items())},
         }
 
 '''
@@ -77,6 +85,8 @@ def patch_build_region(source: str) -> str:
         required = (
             '"sourcePbfHighwayWaysSeen"',
             '"compiledDirectedEdges"',
+            '"sourcePbfTagDimensions"',
+            'self._count_highway_tag_dimension',
             'h.record_compiled_way(tags,way_edges)',
             '"highwayClassAccounting":highway_class_accounting',
         )
@@ -91,6 +101,12 @@ def patch_build_region(source: str) -> str:
     old = '        tags=dict(w.tags);hw=tags.get("highway")\n'
     new = old + '''        if hw:
             self._count_highway_class("sourcePbfWaysSeen",hw)
+            for tag_key in ("service","tracktype","surface","smoothness","access","vehicle",
+                            "motor_vehicle","motorcar","oneway","access:conditional",
+                            "vehicle:conditional","motor_vehicle:conditional",
+                            "motorcar:conditional","oneway:conditional","area","indoor"):
+                if tag_key in tags:
+                    self._count_highway_tag_dimension(tag_key,tags[tag_key])
             if hw=="service":
                 self._count_highway_class("serviceSubtypeSourceWaysSeen",tags.get("service") or "(missing)")
             if hw=="track":
