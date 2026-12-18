@@ -1,0 +1,52 @@
+name: PMTiles atomic rollback contract
+
+on:
+  pull_request:
+    branches:
+      - parallel/run155-way-level-candidate-audit-20261218
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pmtiles-atomic-rollback-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  indexeddb-rollback-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python and Node.js
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Extract source and apply existing PMTiles streaming patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -tq iphone_navi_v1_6.zip
+          mkdir -p "$RUNNER_TEMP/navi"
+          unzip -q iphone_navi_v1_6.zip -d "$RUNNER_TEMP/navi"
+          APP="$RUNNER_TEMP/navi/iphone_navi_v1_6"
+          python tools/apply_pmtiles_chunk_verification_patch.py --app-dir "$APP"
+          python tools/apply_pmtiles_streaming_patch.py --app-dir "$APP"
+          echo "APP_DIR=$APP" >> "$GITHUB_ENV"
+
+      - name: Verify stream patch and transaction rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_pmtiles_streaming_patch.py "$APP_DIR"
+          node tests/pmtiles-atomic-rollback.test.js "$APP_DIR/js/data-manager.js"
+          node tests/pmtiles-streaming.test.js "$APP_DIR/js/data-manager.js"
