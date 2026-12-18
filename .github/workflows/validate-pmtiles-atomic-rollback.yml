@@ -15,7 +15,7 @@ concurrency:
 jobs:
   indexeddb-rollback-contract:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,12 +26,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
 
-      - name: Extract source and apply existing PMTiles streaming patch
+      - name: Extract V1.6.1 and replay the proven Step 1 dependency order
         shell: bash
         run: |
           set -euo pipefail
@@ -39,8 +38,23 @@ jobs:
           mkdir -p "$RUNNER_TEMP/navi"
           unzip -q iphone_navi_v1_6.zip -d "$RUNNER_TEMP/navi"
           APP="$RUNNER_TEMP/navi/iphone_navi_v1_6"
+
+          # Match the ordered, no-build patch sequence that has already passed
+          # in PR #16; do not run the expensive Chiba PBF/PMTiles build here.
+          python tools/apply_routing_barrier_patch.py --app-dir "$APP"
+          python tools/apply_search_patch.py --app-dir "$APP"
+          python tools/apply_service_worker_cache_patch.py --app-dir "$APP"
+          python tools/apply_storage_preflight_patch.py --app-dir "$APP"
+          python tools/apply_storage_persistence_patch.py --app-dir "$APP"
+          python tools/apply_safe_mode_patch.py --app-dir "$APP"
+          python tools/apply_safe_mode_map_only_patch.py --app-dir "$APP"
+          python tools/apply_stage_diagnostics_patch.py --app-dir "$APP"
+          python tools/apply_safe_mode_interruption_patch.py --app-dir "$APP"
+          python tools/apply_stage_diagnostics_precache_patch.py --app-dir "$APP"
+          python tools/apply_navigation_overlay_patch.py --app-dir "$APP"
           python tools/apply_pmtiles_chunk_verification_patch.py --app-dir "$APP"
           python tools/apply_pmtiles_streaming_patch.py --app-dir "$APP"
+
           echo "APP_DIR=$APP" >> "$GITHUB_ENV"
 
       - name: Verify stream patch and transaction rollback
@@ -48,5 +62,8 @@ jobs:
         run: |
           set -euo pipefail
           python tests/test_pmtiles_streaming_patch.py "$APP_DIR"
+          node --check "$APP_DIR/js/data-manager.js"
+          node --check "$APP_DIR/js/maplibre-adapter.js"
+          node --check "$APP_DIR/js/app.js"
           node tests/pmtiles-atomic-rollback.test.js "$APP_DIR/js/data-manager.js"
           node tests/pmtiles-streaming.test.js "$APP_DIR/js/data-manager.js"
