@@ -1,0 +1,7 @@
+{
+  "sourceCommit": "a82ea424db4c1af5bfaa77d07f732b00e1a1bcef",
+  "workflowRunId": "49524081061",
+  "runAttempt": "1",
+  "artifactId": 16877001876,
+  "note": "Complete build-info.json including runtime JS inventory/SHA-256 is in the handover ZIP."
+}

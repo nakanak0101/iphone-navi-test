@@ -1,0 +1,80 @@
+{
+  "date": "2026-12-15",
+  "runId": 49524081061,
+  "pr": 16,
+  "prHead": "853be0431ebc66bdfeac9735eeb0f849d112e06f",
+  "sourceCommit": "a82ea424db4c1af5bfaa77d07f732b00e1a1bcef",
+  "artifacts": [
+    {
+      "id": 16877001876,
+      "name": "iphone-navi-chiba-offline-package",
+      "bytes": 188174315,
+      "sha256": "cf49c3c3bcbb33021e3b1e0d7bb872f1e976e31197c6caa067ba32cea65b7c5c",
+      "entries": 1115,
+      "crc": "PASS"
+    },
+    {
+      "id": 16876072171,
+      "name": "chiba-routing-csr-experimental",
+      "bytes": 39793110,
+      "sha256": "9ae2bf710be7697060a5511fe8581cdf6282ca48e268e253afc7c38ac0c3590e"
+    },
+    {
+      "id": 16875472761,
+      "name": "chiba-build-diagnostics",
+      "bytes": 3674,
+      "sha256": "77de967e12b9caed8df85a5f729388d625c12c98d568f2dd080e8053641eb83a"
+    }
+  ],
+  "chiba": {
+    "nodes": 1944936,
+    "directedEdges": 4173198,
+    "pois": 90715,
+    "pmtilesBuilt": true,
+    "files": {
+      "routing": {
+        "bytes": 77307401,
+        "sha256": "fe31cd387a96838d54b2876e2f2aff3e1ba8af3a1e6e1006f4199c7f09db14e2",
+        "expandedBytes": 937613025,
+        "expandedSha256": "bc1629332f91acf581fc13f56f423bf44d3bb1bcc4af976f3b3a1194f8e04125"
+      },
+      "poi": {
+        "bytes": 4810272,
+        "sha256": "e11cde81dfe240b47fd55ecf505a9fd0fa6ca159b600e4b16723ac8bd692478b",
+        "expandedBytes": 29444514,
+        "expandedSha256": "888b9687feca3b306358b72c7dcffe6735d1ea686cfaca12f4138757b074fa6a"
+      },
+      "addresses": {
+        "bytes": 502482,
+        "sha256": "4e7888ca60eb2082cec45e1686a3f2bd78bfba6c1c001603a6b6a9e3935cf213",
+        "expandedBytes": 2866748,
+        "expandedSha256": "2e21ae243a35705c0fd928714e9ec9b1d0ae8f8578cf9c4d01144277fe1a6737"
+      },
+      "pmtiles": {
+        "bytes": 98985992,
+        "sha256": "bb2174e00b0c4e15cecd9b817e9003371b558b13c64a8a4f364e8a551cc6785c",
+        "format": "PMTiles v3",
+        "chunkBytes": 4194304,
+        "chunkCount": 24
+      }
+    }
+  },
+  "restrictionRelations": {
+    "found": 6940,
+    "compiled": 609,
+    "outsideGraph": 4524,
+    "unsupportedSemantics": 1018,
+    "malformed": 770,
+    "filteredByProfile": 19
+  },
+  "build": {
+    "elapsed": "56:41.46",
+    "maxRssKiB": 6746368,
+    "exitStatus": 0
+  },
+  "limitations": {
+    "pr16UsedOldCurlWrapper": true,
+    "pmtilesFullBlobRetained": true,
+    "physicalIPhoneTest": false
+  }
+}

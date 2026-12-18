@@ -1,0 +1,1 @@
+1,115 entries. Full per-path file inventory and byte sizes are included in the downloadable handover ZIP: record/offline-package-file-inventory.txt.
