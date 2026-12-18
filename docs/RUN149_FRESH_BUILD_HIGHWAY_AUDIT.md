@@ -265,3 +265,25 @@ The three inspected OSM feature ways contain 56, 102, and 76 directed edges resp
 - The current nearest-node/segment logic can snap a POI representative point to the closest perimeter edge rather than an actual entrance. Deleting perimeter edges without introducing entrance-aware candidate routing can make the POI unreachable.
 - The preferred future model is still: preserve the area as searchable/displayable POI geometry, keep the perimeter out of the car graph unless independently road-verified, and route to verified vehicle entrances or internal service roads.
 - These are frozen Run #149 graph simulations, not real-world drive tests or production PWA route output. Nearest graph-node snaps are not entrance snaps; turn restrictions and access-purpose rules were not applied.
+
+
+## 8. Regional tag cross-tab diagnostic extension (Run #153)
+
+A follow-on measurement-only extension was added to PR #16 after the Run #149 fresh-build audit:
+
+- Source PBF cross-tabs: `sourcePbfTagDimensionsByHighway[highway][tag][value]`.
+- Chiba-retained cross-tabs: `regionalTagDimensionsByHighway[highway][tag][value]`.
+- Chiba-retained geometry cross-tabs: `regionalGeometryDimensionsByHighway[highway]`.
+
+For every highway class, each tracked source tag dimension must sum exactly to the source-PBF highway-way count. For each Chiba-retained highway class, every tag dimension and each of the three geometry dimensions (`closedWay`, `areaTag`, and `closedWayByAreaTag`) must sum exactly to the retained-way count. The `(missing)` bucket is explicit, so absence is not silently omitted from the reconciliation.
+
+### Run #153 CI/source verification so far
+
+- Run #153 ID: `50295381526`, PR #16 head `e41ce67c1e738cbcbf5ea872f6f81fcf7ee5a601`.
+- Step 25, "Add highway x tag-value source and Chiba regional cross-tabs": success.
+- Routing contract tests, CSR builder/loader tests, and Python/shell static checks: success.
+- Exact source audit artifact ID `17225289989`, SHA-256 `39b76aaf6e69dbdfa78a5413a4b19ef76d0cd102bcc6cb899eea5146d0a3d529`.
+- All nine files in that artifact's `SHA256SUMS.txt` passed independent `sha256sum -c`.
+- The three diagnostic patch tests (road class, closed-way geometry, regional tag cross-tabs) were rerun independently from the archived source and all passed; the six routing-rule unit tests and Python compilation also passed.
+
+At the time of this note, Run #153 was still in the Chiba PBF build step (step 31). Therefore **no Run #153 cross-tab data values are claimed yet**. The Run #149 numbers above remain the latest completed fresh-build measurements. The cross-tab patch changes measurement/report fields only; it does not change road eligibility, speed, the routing edge schema, or the production router.
