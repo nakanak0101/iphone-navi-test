@@ -278,6 +278,21 @@ jobs:
           grep -Fq '"regionalTagDimensionsByHighway"' "$APP_DIR/tools/build_region.py"
           grep -Fq '"regionalGeometryDimensionsByHighway"' "$APP_DIR/tools/build_region.py"
 
+      - name: Add per-way effective access and track/service joint-tag diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_effective_access_cross_tab_patch.py --app-dir "$APP_DIR"
+          python tools/apply_effective_access_cross_tab_patch.py --app-dir "$APP_DIR"
+          python tests/test_effective_access_cross_tab_patch.py --app-dir "$APP_DIR"
+          python -m py_compile "$APP_DIR/tools/build_region.py"
+          grep -Fq '"sourcePbfEffectiveAccessByHighway"' "$APP_DIR/tools/build_region.py"
+          grep -Fq '"regionalEffectiveAccessByHighway"' "$APP_DIR/tools/build_region.py"
+          grep -Fq '"sourceTrackSurfaceEffectiveAccessJoint"' "$APP_DIR/tools/build_region.py"
+          grep -Fq '"regionalTrackSurfaceEffectiveAccessJoint"' "$APP_DIR/tools/build_region.py"
+          grep -Fq '"sourceServiceSurfaceEffectiveAccessJoint"' "$APP_DIR/tools/build_region.py"
+          grep -Fq '"regionalServiceSurfaceEffectiveAccessJoint"' "$APP_DIR/tools/build_region.py"
+
       - name: Prepare exact routing builder source audit bundle
         shell: bash
         run: |
@@ -293,13 +308,15 @@ jobs:
           cp "$GITHUB_WORKSPACE/tests/test_closed_way_diagnostics_patch.py" "$AUDIT_DIR/tests/"
           cp "$GITHUB_WORKSPACE/tools/apply_regional_tag_cross_tab_patch.py" "$AUDIT_DIR/tools/"
           cp "$GITHUB_WORKSPACE/tests/test_regional_tag_cross_tab_patch.py" "$AUDIT_DIR/tests/"
+          cp "$GITHUB_WORKSPACE/tools/apply_effective_access_cross_tab_patch.py" "$AUDIT_DIR/tools/"
+          cp "$GITHUB_WORKSPACE/tests/test_effective_access_cross_tab_patch.py" "$AUDIT_DIR/tests/"
           {
             echo "source_archive=iphone_navi_v1_6.zip"
             echo "source_version=$(cat "$APP_DIR/VERSION.txt")"
             echo "workflow_run=${GITHUB_RUN_ID}"
             echo "workflow_sha=${GITHUB_SHA}"
           } > "$AUDIT_DIR/BUILD_INFO.txt"
-          (cd "$AUDIT_DIR" && sha256sum tools/routing_rules.py tools/build_region.py tests/routing_rules_test.py tools/apply_road_class_accounting_patch.py tests/test_road_class_accounting_patch.py tools/apply_closed_way_diagnostics_patch.py tests/test_closed_way_diagnostics_patch.py tools/apply_regional_tag_cross_tab_patch.py tests/test_regional_tag_cross_tab_patch.py > SHA256SUMS.txt)
+          (cd "$AUDIT_DIR" && sha256sum tools/routing_rules.py tools/build_region.py tests/routing_rules_test.py tools/apply_road_class_accounting_patch.py tests/test_road_class_accounting_patch.py tools/apply_closed_way_diagnostics_patch.py tests/test_closed_way_diagnostics_patch.py tools/apply_regional_tag_cross_tab_patch.py tests/test_regional_tag_cross_tab_patch.py tools/apply_effective_access_cross_tab_patch.py tests/test_effective_access_cross_tab_patch.py > SHA256SUMS.txt)
 
       - name: Upload exact routing builder source audit bundle
         uses: actions/upload-artifact@v4
