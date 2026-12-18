@@ -215,3 +215,44 @@ The edge format stores the resolved numeric speed but not its source (`maxspeed`
 - resolved speed histogram by highway class and regional retention scope.
 
 Until that report exists, do not label all 644,068 edges as fallback-speed edges. The count means only that their highway class has no explicit entry in the current SPEED table. No speed limit or routing cost was changed by this audit.
+
+
+## OSM tagging semantics: facility polygons are not their access roads
+
+The source geometry findings now have an explicit mapping-specification cross-check:
+
+### `highway=services`
+
+OpenStreetMap describes `highway=services` as the service-area facility where drivers leave a road to refuel, rest or eat. Its mapping guidance says to draw an **area** (or a node if an area cannot be mapped); it identifies the junction/access way from the main road as `highway=motorway_link`, and uses `highway=service` for roads within the service area. The OSM routing-tags guide explicitly states that `highway=services` does not represent a road. Sources:
+- OSM Tag:highway=services: https://wiki.openstreetmap.org/wiki/Tag:highway=services
+- OSM OSM tags for routing: https://wiki.openstreetmap.org/wiki/OSM_tags_for_routing
+
+This matters because Run #153 retained 57 regional `highway=services` ways and emitted 1,744 directed edges from them; every one of the 57 source ways was geometrically closed. The 32 with `area=yes` and the 25 without it should not be blindly treated as 57 ordinary road rings. The facility feature is not the link road. The exact semantics of the 25 missing-`area` records should be checked at the source PBF / OSM element level, but the `highway=services` tag itself is not a routing road class.
+
+### `highway=rest_area`
+
+OpenStreetMap describes `highway=rest_area` as a place along a road where drivers stop to rest, and says to map it as a node or draw the area. Its mapping guidance separately maps the junction from the highway with `highway=*_link`, and roads inside the site (where relevant) with `highway=service`. Sources:
+- OSM Tag:highway=rest_area: https://wiki.openstreetmap.org/wiki/Tag:highway=rest_area
+- Japanese OSM rest-area tagging guidance: https://wiki.openstreetmap.org/wiki/JA:Tag:highway=rest_area
+
+Run #153 retained 39 regional `rest_area` ways, all 39 geometrically closed, and compiled 710 directed edges from them. The 22 with `area=yes` and 17 without it all need to be treated as rest-area feature geometry, not assumed to be a car-access ring. The access link and any internal vehicle roads are separate mapped features.
+
+### Direct consequence for this router
+
+The Run #149 shortest path from 千葉北IC to 佐倉IC traversed one edge on `rest_area` way `444687410` (酒々井PA 下り) and then an 11-edge `track` chain. Public facility information identifies 酒々井PA 下り as a rest area on the outbound Higashi-Kanto Expressway and only for that carriageway:
+- NEXCO East official facility page: https://www.driveplaza.com/sapa/1120/1120046/2/shisetsu_service.html
+- Rest Areas Japan (directional facility listing): https://restareasjapan.com/ja/chiba/shisui-pa-outbound/
+- OSM feature: https://mapcarta.com/W444687410
+
+The path has no violation among the 610 compiled via-node turn restrictions. Given the OSM feature semantics above, this is a strong, source-backed false-road-edge candidate: the service/rest-area polygon perimeter was converted into a routable line and used as a connector, even though the actual road-to-facility access is represented separately. The absence of a compiled turn-rule violation does not make the facility boundary a road.
+
+### Recommended narrow production correction (not applied)
+
+This is now a higher-confidence candidate than a global track/service filter:
+1. Exclude closed feature ways whose highway tag is `services` or `rest_area` from the general road-edge compiler, while retaining them in the facility / POI geometry index.
+2. Keep mapped `motorway_link` / `*_link` access roads and internal `highway=service` vehicle roads, subject to the normal one-way, barrier and access-profile checks.
+3. Preserve POI search/display at its area representative point, but add explicit route-access candidates linked to verified entrance roads. Do not snap the facility's centroid or perimeter to the nearest edge.
+4. Add fixtures where the PA/SA is connected only from its legal carriageway, including outbound/inbound separation, and where internal parking aisles are available only from the correct entrance.
+5. Before production change, run Before/After over all 90 directed IC/JCT ODs and the 181 rural POI ODs, including route-way composition, reachable endpoints, total distance/time, graph nodes/edges, gzip bytes, and CSR structure. Preserve legitimate POI navigation to the facility via an entrance candidate.
+
+No production code change or edge deletion has been applied. This section records a standards-based candidate for a narrowly scoped fix; the exact OSM source element representation and regional entrance connectivity must still be verified before implementation.
