@@ -51,3 +51,17 @@ A proposed road-class change is not accepted solely because a major-road OD rema
 ## Status
 
 This document is a parallel review checklist and records previously verified Run #149 / #153 results. It does not claim that Run #155 has completed, that any candidate filter has been implemented, or that iPhone Safari / physical-device routing has been validated.
+
+
+## Run #155 completion and baseline continuity
+
+Run #155 (workflow ID `50303935887`) completed successfully on 2026-12-18. It used a fresh build from the same dated `kanto-261217.osm.pbf` snapshot (2026-12-17), not a newer PBF date.
+
+- Graph counts remain 1,945,027 nodes, 4,173,293 directed edges and 90,734 POIs.
+- Run #155 NAVICSR1 binary is 98,468,918 bytes and has SHA-256 `c3252e5d7f9f3e221b1d4ca1837c388ecb59bf881cdafbd3bf25f357cec88805`, exactly the same binary hash as Run #153.
+- Run #155 PMTiles remains 99,001,018 bytes with SHA-256 `3c37a7e8085256e31480f91c431722d3a6e812e27cb89a85f95b0adaa09c8c74`, also identical to Run #153.
+- The CSR ZIP wrapper/manifest differs, but its embedded CSR binary is byte-identical. The experimental CSR remains outside the PWA and default-off.
+- Routing gzip is 77,340,613 bytes, 9,779 bytes larger than Run #153's 77,330,834 bytes. The new joint-tag/effective-access report extends diagnostic metadata; this size delta is not a measured routing-runtime memory change.
+- The source-PBF restriction accounting reports 6,941 relations: 610 compiled, 4,524 outside graph, 1,018 unsupported semantics, 770 malformed, and 19 filtered by profile. The 610 compiled rows are the same via-node restriction count used in the earlier route audits; unsupported semantics remain a coverage gap.
+
+This continuity confirms that Run #155's new access diagnostics did not change the core CSR graph binary or PMTiles archive. It does not prove production JavaScript route selection or real-world legal access, and the 90/181 route-quality baselines still require the same explicit graph-only / turn-aware / production-router caveats.
