@@ -87,3 +87,45 @@ The exact audited `routing_rules.py` was imported locally and exercised with a s
 A separate fixture confirmed `access=yes`, `permissive`, `designated`, `destination`, `delivery`, and `customers` are all accepted by the current helper; `private` and `no` are rejected.
 
 These are small synthetic code-path tests, **not** counts or evidence that those tags occur in the Run #138 Chiba graph. They demonstrate why a positive allowlist and explicit access profile policy are needed before treating every emitted edge as an ordinary passenger-car road.
+
+
+## Access-purpose semantics: accepted does not mean unrestricted through traffic
+
+The helper accepts all six values in `ALLOWED`, but these values do not all mean the same thing for ordinary passenger-car navigation:
+
+| Value | OSM meaning | Safe general through-routing interpretation |
+|---|---|---|
+| `yes` | Public access is legally allowed | Generally routable, subject to mode-specific overrides |
+| `permissive` | Public may use it with the owner's permission | Generally routable |
+| `designated` | Designated for the specific mode when used on that mode-specific key | Review the selected key/mode |
+| `destination` | Local/destination traffic only; through traffic is forbidden | Not an unrestricted through edge; route-purpose/terminal handling is required |
+| `delivery` | Only when making a delivery | Not generally available to ordinary trips |
+| `customers` | Only customers/visitors of the associated facility | Not generally available to unrelated trips |
+
+The exact current code path is:
+1. Reject any way with conditional access in `access:conditional`, `vehicle:conditional`, `motor_vehicle:conditional`, or `motorcar:conditional`.
+2. Select the first populated key in specificity order: `motorcar` → `motor_vehicle` → `vehicle` → `access`.
+3. Return `value in ALLOWED`. For `destination`, `delivery`, and `customers`, this returns `True` without checking the origin, endpoint, trip purpose, or whether the route merely passes through the restricted segment.
+4. The emitted schemaVersion 3 edge record does not retain the access value or a no-through-traffic flag, so the runtime router cannot recover the distinction later.
+
+OSM's access guidance defines `destination` as access only when travelling to the element/area, and identifies `delivery` and `customers` as purpose/group-restricted values. It also notes that a service road with `access=customers` is only for customers. Valhalla's public routing-tag documentation demonstrates one compatible treatment: it marks `destination`, `delivery`, and `customers` as `no_thru_traffic`, so a route may start or end on such a way but cannot use it as a general through shortcut.
+
+### Why simply changing ALLOWED is not yet the final fix
+
+A blanket rejection of `destination`, `delivery`, and `customers` would be conservative for through traffic but can remove legitimate access to houses, businesses, loading areas, and customer destinations. A better policy needs to separate:
+- **General through access**: `yes` / `permissive` and explicitly allowed mode-specific access.
+- **Terminal/local access**: `destination` and possibly `customers`, only when the final route endpoint qualifies for the restriction.
+- **Purpose-specific access**: `delivery`, only when the trip mode/purpose is explicitly selected; the default general-car profile should not assume delivery.
+- **Restricted**: `no` / `private` and more specific mode overrides.
+
+This requires route-state semantics or an explicit conservative fallback. A boolean `access_allowed()` alone cannot represent the distinction. A future schema revision or a build-time filtered graph may need to carry access-purpose classes so the router can reject leaving a restricted subgraph back onto public roads while still allowing a valid destination trip.
+
+### Required follow-up measurements and tests
+
+- Count source-PBF access values by specificity key (`motorcar`, `motor_vehicle`, `vehicle`, `access`) and by highway class. The new Run #149 diagnostics count these dimensions separately and do not treat them as mutually exclusive totals.
+- Add synthetic routes with a restricted subgraph between two public roads. Verify that `destination` / `customers` can be used only when the requested destination is within that subgraph, and that `delivery` is not available in the default non-delivery profile.
+- Test mode-specific precedence, e.g. `access=no + motorcar=yes` and `access=yes + motorcar=no`, with the exact selected key and route result recorded.
+- Compare multiple OD fixtures, including both local destinations and through routes, before any behavior change.
+- Keep schemaVersion 3 compatibility and the default route engine unchanged until the new policy has a verified migration and regression plan.
+
+No access policy or runtime edge record has been changed by this audit.
