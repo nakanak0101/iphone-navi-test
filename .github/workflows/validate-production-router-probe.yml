@@ -1,4 +1,4 @@
-name: Production router surface probe
+name: Production router search profiling
 
 on:
   pull_request:
@@ -9,11 +9,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: production-router-probe-${{ github.event.pull_request.number || github.ref }}
+  group: production-router-profile-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  router-surface:
+  router-profile:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -33,5 +33,5 @@ jobs:
           APP="$RUNNER_TEMP/navi/iphone_navi_v1_6"
           test "$(cat "$APP/VERSION.txt")" = "1.6.1"
           echo "APP_DIR=$APP" >> "$GITHUB_ENV"
-      - name: Probe actual production router API and search controls
+      - name: Run actual production findPath against bounded synthetic route graphs
         run: node tests/router-surface-probe.test.js "$APP_DIR"
