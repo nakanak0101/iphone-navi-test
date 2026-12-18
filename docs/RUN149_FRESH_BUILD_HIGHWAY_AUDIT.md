@@ -8,7 +8,7 @@
 - Source date: 2026-12-17
 - Dated source URL: https://download.geofabrik.de/asia/japan/kanto/kanto-261217.osm.pbf
 - `freshSourceBuild=true`; workflow steps that download/reuse the previously verified package were skipped. The build consumed the downloaded dated PBF, not Run #139/144's reused fixture.
-- The PBF itself was not retained as an artifact and its own SHA-256 was not recorded in the build report. Do not infer a PBF checksum from downstream graph checksums.
+- The PBF itself was not retained as an Artifact. The builder-computed source PBF SHA-256 is recorded in the packaged routing payload's `metadata.pbfSha256`: `4f6346ebe461278292d004696cce8902dbd5be676ef7b525d08b897e4097cc25`. The separate `build-report.json` does not duplicate that hash; it records the dated PBF filename/URL and `freshSourceBuild=true`. Because the original PBF is not retained, the hash is a builder-reported checksum rather than an independently recomputed checksum.
 
 Run #149 artifacts:
 - Offline package: 188,212,170 bytes; SHA-256 `c15927daa5d03f83701eedfe8cdbe36f6fc47945bfa9f9178223b40b0b63bde3`.
@@ -188,7 +188,7 @@ The package's warning remains: via-way and conditional restrictions are not comp
 
 ## Source and artifact checks
 
-- The workflow recorded the dated PBF filename and URL, but did not store the PBF itself or its SHA-256 in the package; the graph gzip SHA and other downstream asset checksums are recorded.
+- The workflow recorded the dated PBF filename and URL in `dataSnapshot`; the routing payload metadata additionally records builder-computed `pbfSha256` above. The PBF bytes themselves are not retained in the package, so the recorded PBF hash could not be independently recomputed after the job. Graph gzip, PMTiles, CSR, package and diagnostic artifact checksums were independently verified.
 - The package artifact SHA-256 above was independently recomputed from the downloaded ZIP and matched the GitHub Actions artifact digest.
 - The CSR artifact digest was independently recomputed and matched.
 - The offline PMTiles full archive checksum and all 24 4 MiB chunk checks were verified in CI.
