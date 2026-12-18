@@ -7,6 +7,7 @@ candidate experiment for review and route-quality comparison only.
 from __future__ import annotations
 
 import argparse
+import ast
 from pathlib import Path
 import re
 import sys
@@ -25,7 +26,7 @@ def patch_source(source: str) -> str:
         raise ValueError(f"Expected exactly one EXCLUDED set; found {len(matches)}")
     literal = matches[0].group(1)
     try:
-        current = set(eval(literal, {"__builtins__": {}}, {}))
+        current = set(ast.literal_eval(literal))
     except Exception as exc:
         raise ValueError("EXCLUDED set is not a safe literal") from exc
     if not EXPECTED.issubset(current):
