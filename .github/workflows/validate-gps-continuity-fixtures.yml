@@ -3,9 +3,7 @@ name: GPS continuity candidate fixtures
 on:
   pull_request:
     branches:
-      - main
-      - integrate/v1.6.2-source-20261205
-      - build/chiba-safemode-integrity-20261215
+      - parallel/run155-way-level-candidate-audit-20261218
 
 permissions:
   contents: read
