@@ -27,6 +27,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Validate graph consume patcher contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest tests/test_graph_memory_patch.py -v
       - name: Extract and apply the existing graph-consume candidate patch
         shell: bash
         run: |
@@ -36,7 +41,7 @@ jobs:
           unzip -q iphone_navi_v1_6.zip -d "$RUNNER_TEMP/navi"
           APP="$RUNNER_TEMP/navi/iphone_navi_v1_6"
           python tools/apply_graph_memory_patch.py --app-dir "$APP"
-          python tests/test_graph_memory_patch.py "$APP"
+          python tests/test_graph_memory_patch.py --self-test
           echo "APP_DIR=$APP" >> "$GITHUB_ENV"
       - name: Verify non-destructive and consuming conversion semantics
         run: node tests/graph-memory-conversion-contract.test.js "$APP_DIR"
