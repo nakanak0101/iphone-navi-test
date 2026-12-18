@@ -186,3 +186,22 @@ After Run #149 completes, a later no-filter diagnostic patch should add:
 These are overlapping dimensions and must remain separate from the mutually exclusive primary disposition totals. The extension should not change route filtering, output edge schema, speeds, or the PWA router. The exact new-source PBF build should be completed first so the current Run #149 artifact remains available as a before-extension comparison.
 
 No production filter or route behavior is changed by this scope clarification.
+
+
+## Distinguish per-tag marginals from joint tag combinations
+
+The PR #16 regional diagnostics add `highway × tag-key × tag-value` tables. For a given `highway`, they report each tag key independently. For example, they can report:
+- number of regional `track` ways with `surface=gravel`;
+- number of regional `track` ways with `tracktype=grade4`;
+- number of regional `track` ways with `motorcar=destination`.
+
+Those are **marginal counts**, not an intersection. They cannot by themselves prove how many of the same way records have both `surface=gravel` and `motorcar=destination`, or how many `grade4` ways have `access=no`.
+
+A second-stage diagnostic may be justified after the regional marginals are available. Keep it narrowly targeted to classes whose policy is genuinely under consideration:
+- `tracktype × surface × effective access key/value` for `highway=track`;
+- `service subtype × surface × effective access key/value` for `highway=service`;
+- `area=yes × closed-way × highway` for `services` and `rest_area`.
+
+The "effective access" dimension must reflect the exact specificity order (`motorcar` → `motor_vehicle` → `vehicle` → `access`) and record conditional-access rejection separately. Raw key/value marginals must not be combined as if their intersections were known.
+
+Do not create an unbounded Cartesian product of every OSM tag. Record only the selected keys, explicitly bucket missing values, and verify each joint combination sum equals the corresponding regional way total for that highway. This remains measurement-only; no filter, speed, or runtime behavior changes.
