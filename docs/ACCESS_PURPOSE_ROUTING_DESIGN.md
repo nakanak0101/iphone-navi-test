@@ -108,3 +108,24 @@ Data-backed tests:
 ## Decision
 
 Do not change `ALLOWED`, emitted edge schema, router transitions, or endpoint snapping based on this note. The current access behavior remains unchanged until source-PBF counts, component-boundary semantics, synthetic regressions, and data-backed OD results are reviewed.
+
+
+## Exact production-router integration points inspected
+
+The schemaVersion 3 runtime from Run #138 was inspected directly (`js/osm-graph.js`, `js/navigation.js`, and `js/router.js`):
+
+1. `NaviOSMGraph.nearestSegments()` returns projected road-segment candidates and retains the original edge object as `candidate.edge`. It ranks candidates by distance and optional heading; it does not currently rank by access-purpose or "entrance to destination area" semantics.
+2. `NaviNavigation.routeFromSnaps()` selects a small compatible set of start/goal snap candidates, then builds virtual endpoint edges.
+3. Start virtual edges are manually constructed by copying known fields (`way_id`, `highway`, `name`, `speed`, toll/bridge/tunnel/layer). A future `accessComponentId` / no-through field would **not** be copied automatically by this start-edge constructor. The direct-start-to-goal virtual edge is also manually constructed. The goal virtual edge uses object spread from the candidate edge, so it keeps additional fields.
+4. `NaviRouter.findPath()` uses state key `node + incomingWay + incomingFrom`. A terminal-access extension would need to add the access component/state to this key and enforce transitions before relaxation, alongside the existing turn-restriction checks.
+5. The current endpoint coordinates are projections onto the nearest road segment. For a POI generated from a closed area way, the representative POI point is not guaranteed to be the road entrance. Snapping the area centroid/representative point to the nearest perimeter edge can make a facility ring appear to be its only routable entrance.
+
+Required implementation checklist if this proposal is later approved:
+- add a verified access-zone / component lookup to the graph without altering existing V3 route behavior when the lookup is absent;
+- propagate component and no-through metadata through every virtual endpoint edge, including both start candidates and same-edge direct routes;
+- ensure snap candidate selection does not prefer an illegal area ring over an explicit entrance/access road;
+- associate named POI areas with routable entrance nodes or entrance road segments from source-PBF geometry and tags;
+- test origin-inside, goal-inside, entry, exit, multiple-zone, turn-restriction and grade-separated crossing cases;
+- record added payload size and route-state growth before considering iPhone Safari memory costs.
+
+This integration review is static source inspection only. It does not claim the candidate model is implemented or that POI entrance mapping is complete.
