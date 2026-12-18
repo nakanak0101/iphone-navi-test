@@ -293,6 +293,16 @@ jobs:
           grep -Fq '"sourceServiceSurfaceEffectiveAccessJoint"' "$APP_DIR/tools/build_region.py"
           grep -Fq '"regionalServiceSurfaceEffectiveAccessJoint"' "$APP_DIR/tools/build_region.py"
 
+      - name: Export bounded regional way-level road candidates
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_way_candidate_audit_patch.py --app-dir "$APP_DIR"
+          python tools/apply_way_candidate_audit_patch.py --app-dir "$APP_DIR"
+          python tests/test_way_candidate_audit_patch.py --app-dir "$APP_DIR"
+          python -m py_compile "$APP_DIR/tools/build_region.py"
+          grep -Fq '"regionalWayCandidateAudit"' "$APP_DIR/tools/build_region.py"
+
       - name: Prepare exact routing builder source audit bundle
         shell: bash
         run: |
@@ -310,6 +320,8 @@ jobs:
           cp "$GITHUB_WORKSPACE/tests/test_regional_tag_cross_tab_patch.py" "$AUDIT_DIR/tests/"
           cp "$GITHUB_WORKSPACE/tools/apply_effective_access_cross_tab_patch.py" "$AUDIT_DIR/tools/"
           cp "$GITHUB_WORKSPACE/tests/test_effective_access_cross_tab_patch.py" "$AUDIT_DIR/tests/"
+          cp "$GITHUB_WORKSPACE/tools/apply_way_candidate_audit_patch.py" "$AUDIT_DIR/tools/"
+          cp "$GITHUB_WORKSPACE/tests/test_way_candidate_audit_patch.py" "$AUDIT_DIR/tests/"
           {
             echo "source_archive=iphone_navi_v1_6.zip"
             echo "source_version=$(cat "$APP_DIR/VERSION.txt")"
