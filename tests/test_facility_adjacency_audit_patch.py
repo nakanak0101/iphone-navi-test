@@ -93,8 +93,8 @@ def main():
         # Internal service road shares an endpoint node and has purpose-limited access.
         ("511", {"highway":"service","service":"parking_aisle","access":"customers"},
          [("3",139.81,35.61),("9",139.82,35.61)]),
-        # Rest-area candidate road has private access and one-way reverse direction.
-        ("512", {"highway":"service","access":"private","oneway":"-1"},
+        # Rest-area candidate road has purpose-limited but currently accepted access.
+        ("512", {"highway":"service","access":"customers","oneway":"-1"},
          [("5",139.83,35.60),("10",139.84,35.60)]),
         ("520", {"highway":"residential"},
          [("20",139.85,35.60),("21",139.86,35.60)]),
@@ -130,8 +130,19 @@ def main():
     pa_road = pa["sampledRoadWays"][0]
     assert pa_road["roadWayId"] == "512"
     assert pa_road["onewayDirection"] == "reverse"
-    assert pa_road["selectedAccess"]["value"] == "private"
+    assert pa_road["selectedAccess"]["value"] == "customers"
     assert "not proof of a drivable entrance" in report["interpretation"]
+
+    # The diagnostic only sees ways retained by Collector.way(). A private
+    # service road must be rejected before entering the retained-way list.
+    private_collector = module.Collector(PolygonStub())
+    private_collector.way(Way(
+        "513",
+        {"highway":"service","access":"private","oneway":"-1"},
+        [("11",139.84,35.60),("12",139.85,35.60)],
+    ))
+    assert private_collector.ways == []
+    assert private_collector.highway_class_accounting["rejectedByAccess"]["service"] == 1
 
     sample_cap = by_id["502"]
     assert sample_cap["sharedNodeRoadWayCount"] == 51
