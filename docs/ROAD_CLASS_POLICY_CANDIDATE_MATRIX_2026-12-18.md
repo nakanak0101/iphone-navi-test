@@ -146,3 +146,22 @@ The Run #155 joint tuples also reveal a route-purpose issue that should be handl
 These 320 are not candidates for blind deletion. A destination/customer/delivery road can be valid when the route actually serves the destination or delivery purpose. The concern is unrestricted through-routing. A route-state / terminal-access model should allow a route to enter the relevant restricted component when it terminates there, while preventing it from using that component as a shortcut between unrelated public-road endpoints. The existing `ACCESS_PURPOSE_ROUTING_DESIGN.md` describes the state-model boundary; the Run #155 counts now quantify its Chiba track/service scope.
 
 The counts are based on the selected key after the current precedence `motorcar → motor_vehicle → vehicle → access`, not raw key marginals. They therefore avoid double-counting a generic `access=destination` when a more-specific selected key overrides it.
+
+
+## Run #156 validation boundary — no fresh way-level measurements yet
+
+Run #156 (workflow ID `50312365750`) completed successfully and verified the new way-candidate patcher, tests, static checks, and package/runtime validation. However, its `dataSnapshot` explicitly reports:
+
+- `freshSourceBuild=false`;
+- source PBF `kanto-261214.osm.pbf`, dated 2026-12-14;
+- reused source workflow run `49574384831`;
+- the Geofabrik source host was unreachable, so a previously verified package snapshot was used.
+
+The Run #156 package therefore has 1,944,936 nodes, 4,173,198 directed edges and 90,715 POIs, rather than Run #155's 1,945,027 / 4,173,293 / 90,734. The diagnostics artifact does not contain `regionalWayCandidateAudit` values. **Do not treat Run #156 as a fresh way-ID extraction or as a new OSM road measurement.**
+
+What Run #156 does prove:
+- the new builder patch applies twice and is idempotent;
+- the synthetic way-ID / bbox / reason-code tests pass;
+- the full workflow can package and validate without changing routing semantics.
+
+The way-ID output must be populated by a later run with `freshSourceBuild=true` against the dated Chiba/Kanto PBF. The candidate report is designed to state the source scope and sample truncation explicitly.
