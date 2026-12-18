@@ -114,15 +114,15 @@ def main() -> None:
         module = load_builder(app_dir)
         collector = module.Collector(PolygonStub())
         cases = [
-            Way(1, {"highway": "motorway"}, [(11, 0.10, 0.10), (12, 0.20, 0.10)]),
+            Way(1, {"highway": "motorway", "surface": "asphalt", "motor_vehicle": "yes"}, [(11, 0.10, 0.10), (12, 0.20, 0.10)]),
             Way(2, {"highway": "platform"}, [(21, 0.10, 0.20), (22, 0.20, 0.20)]),
             Way(3, {"highway": "footway"}, [(31, 0.10, 0.30), (32, 0.20, 0.30)]),
-            Way(4, {"highway": "primary", "access": "private"}, [(41, 0.10, 0.40), (42, 0.20, 0.40)]),
+            Way(4, {"highway": "primary", "access": "private", "area": "no"}, [(41, 0.10, 0.40), (42, 0.20, 0.40)]),
             Way(5, {"highway": "primary", "oneway": "reversible"}, [(51, 0.10, 0.50), (52, 0.20, 0.50)]),
             Way(6, {"highway": "tertiary"}, [(61, 0.10, 0.60, False), (62, 0.20, 0.60)]),
             Way(7, {"highway": "residential"}, [(71, 2.00, 2.00), (72, 2.10, 2.10)]),
-            Way(8, {"highway": "service", "service": "parking_aisle"}, [(81, 0.10, 0.70), (82, 0.20, 0.70)]),
-            Way(9, {"highway": "track", "tracktype": "grade2"}, [(91, 0.10, 0.80), (92, 0.20, 0.80)]),
+            Way(8, {"highway": "service", "service": "parking_aisle", "access": "permissive", "surface": "paved"}, [(81, 0.10, 0.70), (82, 0.20, 0.70)]),
+            Way(9, {"highway": "track", "tracktype": "grade2", "surface": "gravel", "smoothness": "intermediate", "motorcar": "destination", "access:conditional": "no @ (night)"}, [(91, 0.10, 0.80), (92, 0.20, 0.80)]),
             Way(10, {"name": "non-highway way"}, [(101, 0.10, 0.90), (102, 0.20, 0.90)]),
         ]
         for way in cases:
@@ -160,6 +160,15 @@ def main() -> None:
         assert report["serviceSubtype"]["serviceSubtypeCompiledDirectedEdges"] == {"parking_aisle": 2}
         assert report["tracktype"]["tracktypeSourceWaysSeen"] == {"grade2": 1}
         assert report["tracktype"]["tracktypeCompiledDirectedEdges"] == {"grade2": 2}
+        dimensions = report["sourcePbfTagDimensions"]
+        assert dimensions["surface"] == {"asphalt": 1, "gravel": 1, "paved": 1}
+        assert dimensions["smoothness"] == {"intermediate": 1}
+        assert dimensions["motor_vehicle"] == {"yes": 1}
+        assert dimensions["motorcar"] == {"destination": 1}
+        assert dimensions["access"] == {"permissive": 1, "private": 1}
+        assert dimensions["oneway"] == {"reversible": 1}
+        assert dimensions["access:conditional"] == {"no @ (night)": 1}
+        assert dimensions["area"] == {"no": 1}
 
         collector.record_compiled_way({"highway": "track", "tracktype": "grade2"}, [])
         refreshed = collector.highway_class_accounting_report()
