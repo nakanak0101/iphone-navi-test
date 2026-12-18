@@ -28,12 +28,13 @@ def patch_build_region(source: str) -> str:
         "import argparse, gzip, hashlib, json, math, re, shutil, subprocess, sys\n",
         "regular-expression import",
     )
-    source = replace_once(
-        source,
-        "from routing_rules import access_allowed, oneway_direction, speed_kmh, EXCLUDED, ALLOWED, compile_way_segments, compile_turn_restriction, classify_turn_restriction_disposition, turn_restriction_dimensions, barrier_blocks_motor_vehicle\n",
-        "from routing_rules import access_allowed, oneway_direction, speed_kmh, SPEED, EXCLUDED, ALLOWED, compile_way_segments, compile_turn_restriction, classify_turn_restriction_disposition, turn_restriction_dimensions, barrier_blocks_motor_vehicle\n",
-        "speed table import",
-    )
+    import_lines=[line for line in source.splitlines() if line.startswith("from routing_rules import ")]
+    if len(import_lines)!=1:
+        raise ValueError(f"Expected one routing_rules import line; found {len(import_lines)}")
+    imported=import_lines[0].split(" import ",1)[1].split(",")
+    if "SPEED" not in imported:
+        old_line=import_lines[0]
+        source=replace_once(source,old_line,old_line+", SPEED","speed table import")
     source = replace_once(
         source,
         "        self.regional_way_candidate_truncated={}\n",
