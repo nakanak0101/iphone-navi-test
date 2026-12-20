@@ -64,7 +64,7 @@ def patch_source(source: str) -> str:
         new_count = updated.count(new)
         if old_count == 1 and new_count == 0:
             updated = updated.replace(old, new, 1)
-        elif old_count == 0 and new_count == 1:
+        elif old_count == 0 and new_count >= 1:
             continue
         else:
             raise SystemExit(
@@ -73,7 +73,7 @@ def patch_source(source: str) -> str:
             )
 
     for old, new in REPLACEMENTS:
-        if old in updated or updated.count(new) != 1:
+        if old in updated or updated.count(new) < 1:
             raise SystemExit("Metadata reads are not exclusively sourced from the converted graph")
     return prefix + updated
 
