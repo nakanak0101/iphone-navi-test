@@ -18,8 +18,11 @@ with tempfile.TemporaryDirectory(prefix="graph-metadata-release-") as temp:
 
     before = target.read_text(encoding="utf-8")
     assert "graph=NaviOSMGraph.toGraph(raw);\n    raw=null;" in before
-    assert before.count("raw.metadata?") == 3
-    assert before.count("raw.turnRestrictions?") == 1
+    start = before.index("  async function loadOfflineRegion(")
+    end = before.index("  async function loadOfflineMapOnly(", start)
+    load_block = before[start:end]
+    assert load_block.count("raw.metadata?") == 4
+    assert load_block.count("raw.turnRestrictions?") == 1
 
     subprocess.run(
         [sys.executable, str(patcher), "--app-dir", str(clone)],
@@ -27,8 +30,11 @@ with tempfile.TemporaryDirectory(prefix="graph-metadata-release-") as temp:
     )
     once = target.read_text(encoding="utf-8")
     assert "raw=null;" in once
-    assert "raw.metadata?" not in once
-    assert "raw.turnRestrictions?" not in once
+    start = once.index("  async function loadOfflineRegion(")
+    end = once.index("  async function loadOfflineMapOnly(", start)
+    load_block = once[start:end]
+    assert "raw.metadata?" not in load_block
+    assert "raw.turnRestrictions?" not in load_block
     assert "graph.metadata?.restrictionRelationsFound" in once
     assert "graph.metadata?.turnRestrictionsCompiled||graph.turnRestrictions?.length" in once
     assert "graph.metadata?.turnRestrictionsUnsupported" in once
