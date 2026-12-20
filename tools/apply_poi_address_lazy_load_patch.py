@@ -5,16 +5,33 @@ import argparse
 def patch(source: str) -> str:
     marker='  async function ensureSearchData(region){'
     if marker in source:
-        required=('searchDataPromise','activeSearchRecords','searchDataGeneration','if(searchDataRegion!==region||searchDataGeneration!==generation)return false;','async function routeTo(destination)','async function startDemo()','for(let i=0;i<addresses.length;i++)pois.push(addresses[i]);','activeSearchRecords=pois;','if(poiBlob){','try{\\n    let result=null;','目的地検索またはルート計算に失敗しました:')
-        missing=[x for x in required if x not in source]
+        required=(
+            'searchDataPromise',
+            'activeSearchRecords',
+            'searchDataGeneration',
+            'if(searchDataRegion!==region||searchDataGeneration!==generation)return false;',
+            'async function routeTo(destination)',
+            'async function startDemo()',
+            'for(let i=0;i<addresses.length;i++)pois.push(addresses[i]);',
+            'activeSearchRecords=pois;',
+            'if(poiBlob){',
+            '    try{\n    let result=null;',
+            '    }catch(error){',
+            '目的地検索またはルート計算に失敗しました:'
+        )
+        missing=[item for item in required if item not in source]
         if 'activePois' in source or 'activeAddresses' in source:
             missing.append('legacy POI/address arrays still retained')
-        if missing: raise ValueError('partial lazy-load patch: '+', '.join(missing))
+        if missing:
+            raise ValueError('partial lazy-load patch: '+', '.join(missing))
         return source
+
     old_decl='  let graph=NaviGraph, activePois=[], activeAddresses=[], destinationSnaps=[];'
     new_decl='  let graph=NaviGraph, activeSearchRecords=[], destinationSnaps=[];\n  let searchDataRegion=null, searchDataPromise=null, routeRequestId=0, searchDataGeneration=0;'
-    if source.count(old_decl)!=1: raise ValueError('unique app state anchor not found')
+    if source.count(old_decl)!=1:
+        raise ValueError('unique app state anchor not found')
     source=source.replace(old_decl,new_decl,1)
+
     old_eager='''    const poiBlob=await NaviDataManager.getAsset(region,region+"-poi");
     activePois=poiBlob?JSON.parse(await decodePackageJSON(poiBlob)):[];
     const addressBlob=await NaviDataManager.getAsset(region,region+"-addresses");
@@ -22,8 +39,10 @@ def patch(source: str) -> str:
     new_eager='''    // Search payloads are loaded on first explicit destination lookup, not during map boot.
     activeSearchRecords=[];
     searchDataRegion=region;searchDataPromise=null;searchDataGeneration++;routeRequestId++;'''
-    if source.count(old_eager)!=1: raise ValueError('unique eager POI/address load block not found')
+    if source.count(old_eager)!=1:
+        raise ValueError('unique eager POI/address load block not found')
     source=source.replace(old_eager,new_eager,1)
+
     add_func='''  async function ensureSearchData(region){
     if(searchDataRegion!==region){
       activeSearchRecords=[];
@@ -62,9 +81,16 @@ def patch(source: str) -> str:
   }
 '''
     anchor='  function status(t){$("statusLine").textContent=t}\n'
-    if source.count(anchor)!=1: raise ValueError('status function anchor not unique')
+    if source.count(anchor)!=1:
+        raise ValueError('status function anchor not unique')
     source=source.replace(anchor,add_func+anchor,1)
-    source=source.replace('  function routeTo(destination){\\n    let result=null;','  async function routeTo(destination){\\n    try{\\n    let result=null;',1)
+
+    old_route_start='  function routeTo(destination){'
+    new_route_start='  async function routeTo(destination){\n    try{'
+    if source.count(old_route_start)!=1:
+        raise ValueError('unique routeTo function declaration not found')
+    source=source.replace(old_route_start,new_route_start,1)
+
     old_route='''      const hits=NaviOSMGraph.searchName(activePois.concat(activeAddresses),destination,1);'''
     new_route='''      const requestId=++routeRequestId, routeGraph=graph, routeRegion=graph.region;
       status("目的地検索データを読み込み中…");
@@ -77,15 +103,40 @@ def patch(source: str) -> str:
       }
       if(requestId!==routeRequestId||graph!==routeGraph||graph.region!==routeRegion)return;
       const hits=NaviOSMGraph.searchName(activeSearchRecords,destination,1);'''
-    if source.count(old_route)!=1: raise ValueError('unique searchName call not found')
+    if source.count(old_route)!=1:
+        raise ValueError('unique searchName call not found')
     source=source.replace(old_route,new_route,1)
-    source=source.replace('  function startDemo(){\n    stopDemo();if(!activeRoute)routeTo("千葉駅");','  async function startDemo(){\n    stopDemo();if(!activeRoute)await routeTo("千葉駅");',1)
+
+    old_route_end='''    activeRoute=result;renderActiveRoute(true);
+  }
+  function updateProgressGuidance'''
+    new_route_end='''    activeRoute=result;renderActiveRoute(true);
+    }catch(error){
+      status("目的地検索またはルート計算に失敗しました: "+(error?.message||String(error)));
+    }
+  }
+  function updateProgressGuidance'''
+    if source.count(old_route_end)!=1:
+        raise ValueError('unique routeTo closing boundary not found')
+    source=source.replace(old_route_end,new_route_end,1)
+
+    old_demo='  function startDemo(){\n    stopDemo();if(!activeRoute)routeTo("千葉駅");'
+    new_demo='  async function startDemo(){\n    stopDemo();if(!activeRoute)await routeTo("千葉駅");'
+    if source.count(old_demo)!=1:
+        raise ValueError('unique demo start call site not found')
+    source=source.replace(old_demo,new_demo,1)
     return source
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--app-dir',type=Path,required=True)
+    p=argparse.ArgumentParser()
+    p.add_argument('--app-dir',type=Path,required=True)
     app=p.parse_args().app_dir
-    f=app/'js/app.js'; old=f.read_text(); new=patch(old)
-    if new!=old:f.write_text(new)
+    f=app/'js/app.js'
+    old=f.read_text(encoding='utf-8')
+    new=patch(old)
+    if new!=old:
+        f.write_text(new,encoding='utf-8',newline='\n')
     print('POI/address lazy load patch '+('applied' if new!=old else 'already applied'))
-if __name__=='__main__':main()
+
+if __name__=='__main__':
+    main()
