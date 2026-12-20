@@ -1,0 +1,39 @@
+name: Candidate way edge crosswalk tool tests
+
+on:
+  pull_request:
+    branches:
+      - parallel/run155-way-level-candidate-audit-20261218
+  push:
+    branches:
+      - parallel/way-candidate-edge-crosswalk-tool-20261219
+
+permissions:
+  contents: read
+
+concurrency:
+  group: candidate-way-edge-crosswalk-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  candidate-way-edge-crosswalk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run crosswalk CLI fixture tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests -p 'test_candidate_way_edge_crosswalk.py' -v
