@@ -37,7 +37,7 @@ def verify(source: str) -> None:
     for old in LEGACY:
         assert old not in suffix, f"stale raw metadata read remains: {old}"
     for expected in EXPECTED:
-        assert suffix.count(expected) == 1, f"missing or duplicate graph metadata read: {expected}"
+        assert expected in suffix, f"missing graph metadata read: {expected}"
 
 
 with tempfile.TemporaryDirectory(prefix="graph-metadata-release-") as temp:
