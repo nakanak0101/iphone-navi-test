@@ -143,3 +143,14 @@ The 15% headline is numerically very close to removing every `track` edge (15.27
 By contrast, the listed smaller non-road/facility-like classes above together account for only 6,553 edges (0.157%). Thus the claimed ~15% reduction is not achieved by merely removing the tiny obvious facility classes; it likely depends on a substantive decision about `track` or other major classes.
 
 Decision: **do not apply a 15% allowlist/filter based on the external percentage**. First define the vehicle policy, then compare the exact candidate on all canonical 90 directed IC/JCT OD and 181 rural POI fixtures. The canonical fixtures were not available in the current Run #158 package, so no route-quality Before/After result is claimed. Preserve `track`, `service`, `services`, and `rest_area` in the current graph until that evidence is available.
+
+
+## 11. Graph metadata lifetime guard (PR #47, 2026-12-20)
+
+The Run #158 packaged application showed a real lifetime hazard: the routing JSON object is released after graph conversion, while routing metadata UI diagnostics must remain available. The current V1.6.2 integration workflow starts from the pinned V1.6.1 source archive and applies `tools/apply_graph_memory_patch.py` before the new guard. That existing memory patch already moves the four diagnostic reads from `raw.metadata` / `raw.turnRestrictions` to the converted `graph` metadata before setting `raw=null`.
+
+PR #47 is therefore treated as a **regression guard**, not as proof that the current integration source still contains the original dereference. CI Run #161 (`50580614084`) failed because the first guard assumed function names from the packaged application that were not present in the pinned V1.6.1 source tree. Run #163 (`50584371875`) then reached the guard but failed because the guard incorrectly required a single occurrence of a graph metadata expression; the existing memory patch legitimately causes one expression to appear in more than one location. Neither run reached the Chiba data build; downstream steps were skipped.
+
+The latest guard uses stable conversion/release anchors (`NaviOSMGraph.toGraph(raw,{consume:true})` followed by `raw=null;`) rather than loader function names. It repairs the four exact legacy diagnostic expressions if present, accepts one or more converted-graph references, and fails if stale `raw` metadata reads remain after release. A fixture exercises legacy-shape repair and idempotency; the actual extracted application tree is also checked.
+
+At the time of this note, Run #165 (`50584649410`, head `702b85e16f03f9df64534eff1c7a45675a75a5a0`) is pending. Run #164 (`50584646406`) is an earlier run on the patcher-only commit and is not the final combined test revision. The guard is **not yet CI-verified** on the latest combined revision, and no successful full Chiba rebuild is claimed. The graph-memory benchmark values from these runs are synthetic Node/Linux results, not iPhone Safari measurements.
