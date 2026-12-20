@@ -65,7 +65,7 @@ jobs:
       - name: Patcher contract tests
         run: |
           python tests/test_poi_address_lazy_load_patch.py
-          python tests/test_download_lifetime_patch.py
+          python tests/test_download_lifetime_patch.py "$APP_DIR"
           node tests/poi-address-lazy-load-contract.test.js
       - name: Syntax checks
         run: |
