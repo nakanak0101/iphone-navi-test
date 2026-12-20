@@ -10,7 +10,7 @@ def patch(source: str) -> str:
         if missing: raise ValueError('partial lazy-load patch: '+', '.join(missing))
         return source
     old_decl='  let graph=NaviGraph, activePois=[], activeAddresses=[], destinationSnaps=[];'
-    new_decl='  let graph=NaviGraph, activeSearchRecords=[], destinationSnaps[];\n  let searchDataRegion=null, searchDataPromise=null, routeRequestId=0, searchDataGeneration=0;'
+    new_decl='  let graph=NaviGraph, activeSearchRecords=[], destinationSnaps=[];\n  let searchDataRegion=null, searchDataPromise=null, routeRequestId=0, searchDataGeneration=0;'
     if source.count(old_decl)!=1: raise ValueError('unique app state anchor not found')
     source=source.replace(old_decl,new_decl,1)
     old_eager='''    const poiBlob=await NaviDataManager.getAsset(region,region+"-poi");
