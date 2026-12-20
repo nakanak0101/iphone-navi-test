@@ -85,3 +85,27 @@ The current diagnostic bundle reports compressed asset sizes but does not provid
 Run #156 completed successfully, but the build report identifies its data as a reused verified artifact from workflow `49574384831`, source `kanto-261214.osm.pbf` dated 2026-12-14, with `freshSourceBuild=false`. Its package values (1,944,936 nodes, 4,173,198 directed edges, 90,715 POIs; routing gzip 77,307,401 B; PMTiles 98,985,992 B) are therefore not a fresh comparison against the Run #155 2026-12-17 snapshot. They should not replace the Run #153 / #155 fresh-source baseline in this note.
 
 Run #156 validates the workflow and diagnostics source integration, not new source-PBF way-level measurements. Its diagnostics artifact does not include a fresh `regionalWayCandidateAudit` result because the data snapshot was reused.
+
+
+
+## Run #158 and low-risk Safari memory follow-up (2026-12-20)
+
+The newer Run #158 package provides the current repository-side payload checkpoint:
+- routing gzip: 77,434,953 B (SHA-256 `a7e68093cf0cffca1bb48cd95b02be726a8d7567ef268fed464ae381ce5b8561`)
+- PMTiles: 99,001,018 B
+- graph: 1,945,027 nodes and 4,173,293 directed edges
+- source snapshot: `kanto-261217.osm.pbf`, dated 2026-12-17, with `freshSourceBuild=true`.
+
+This is package/file evidence only. It does not measure the iPhone process memory or establish the expanded Run #158 JSON byte count.
+
+A new documentation-only low-risk plan is tracked in `docs/SAFARI_MEMORY_LOW_RISK_PLAN_2026-12-20.md`. Its main recommendation is to reuse the existing local-only stage diagnostics and map-only Safe Mode candidate (PR #17) instead of duplicating instrumentation, then measure a physical-device baseline before changing loader behavior.
+
+Important interpretation updates:
+- PR #39's 26,330,896 B median difference is a synthetic Node post-GC graph-only retained-heap checkpoint. It is not a peak conversion-memory measurement and not Safari/WebKit RAM. After synthetic POI/address fixture allocations and releasing both raw inputs, the reported retained-heap medians differed by only 224 B.
+- The architecture study's host streaming-tokenizer experiment avoids the full JSON text allocation, but feeding the existing object-per-node graph builder still reached about 1.04 GB host RSS after nodes/spatial structures and about 1.17 GB at 500,000 edges. Therefore streaming JSON parsing alone is not a demonstrated full solution.
+- Approximate 100 MB / 200 MB mobile Safari crash observations in a third-party test are device/OS-specific observations, not universal Safari memory limits or safe app budgets. Likewise, a universal “JSON.parse uses at least 2×” multiplier is not established.
+- The current PMTiles chunked reader's 4 MiB chunks are not a 4 MiB total WebKit memory bound; network/range buffers, storage transaction buffers, renderer/GPU allocations and other caches remain separate.
+
+The low-risk order is: (1) real-iPhone cold/warm baseline using existing diagnostics, (2) audit references and object lifetimes across decode/parse/graph stages, (3) test one isolated and reversible POI/address lazy-load or reference-lifetime candidate only after confirming dependencies, (4) evaluate map/cache adjustments separately, and (5) reserve streaming parser / TypedArray / CSR or chunked graph work for isolated experiments after identifying the actual dominant device-side stage.
+
+Physical iPhone Safari/WebKit RAM measurement, Safe Mode interruption/retry, and long-route behavior remain pending. No 80 MB or 100 MB absolute acceptance threshold should be claimed without device-specific measurement methodology. Keep schemaVersion 3 JSON.gz authoritative, CSR/NAVICSR1 default-off, all candidate PRs Draft/open, and do not merge or deploy.
