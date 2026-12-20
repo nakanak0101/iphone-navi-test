@@ -218,3 +218,25 @@ A separate Go streaming decoder was run directly over the extracted gzip. It did
 The per-class values also matched the table in section 7 exactly, including track 708/1,000 (sample only), service 284/475, planned 4/4 and 52 edges, rest_area 18/39 and 710 edges, and services 46/57 and 1,744 edges.
 
 This was a second independent verification of the existing measurement, not a new PBF build, not a route-selection test, and not legal/physical access evidence. The checked-in Go CLI test in PR #44 also passes all nine fixture tests on both push and pull-request CI runs (Run IDs 50563341646 and 50563345614).
+
+
+## 11. PA/SA facility geometry and access-link follow-up
+
+The Run #158 regional audit contains 39 sampled rest_area feature ways and 57 sampled services feature ways. Every sampled feature in those two classes is marked closedWay=yes. The report also provides exact candidate way IDs, valid-node counts, bounding boxes and the area tag snapshot, but it does not include full node-reference sequences for those ways or for every retained connecting road.
+
+Representative verified candidate IDs and geometry metadata:
+
+| highway | OSM way ID | closed | valid nodes | area tag |
+|---|---:|---|---:|---|
+| services | 62111068 | yes | 51 | yes |
+| services | 170351725 | yes | 40 | yes |
+| services | 168583438 | yes | 12 | yes |
+| rest_area | 444687410 | yes | 52 | missing |
+| rest_area | 28127745 | yes | 23 | missing |
+| rest_area | 444687835 | yes | 35 | missing |
+
+The original Run #158 PBF itself is not included in the offline package artifact. The build report records its provenance as kanto-261217.osm.pbf (2026-12-17), but only the compiled routing graph, candidate metadata, and builder-source audit are retained in the published artifacts. Consequently the full shared-node adjacency collector from PR #34 cannot be faithfully rerun against all retained source ways using the package alone.
+
+The Run #158 emitted graph crosswalk remains useful for targeted inspection: rest_area way 444687410 generated 102 directed edge records, and services way 170351725 generated 78. This confirms their sequential geometry was compiled into routing edges, but it does not give their exact connection to motorway_link or service-road ways. No entry point, legal access, or physical passability conclusion is made here.
+
+Next evidence required for the exact facility audit is the original dated PBF or a source-side artifact that includes the full node-reference sequences for all selected facility outlines and nearby retained road ways. With that input, rerun the PR #34 audit on Run #158 and then correlate each shared-node link with directed emitted edges and route sequences. Until then, do not filter closed service-area outlines or change any access policy.
