@@ -6,7 +6,9 @@ Status: documentation-only proposal. No production loader, graph, routing payloa
 
 ## Executive decision
 
-Preserve the current V1.6.1-derived runtime and schemaVersion 3 `chiba-routing.json.gz` as the authoritative route source. Do not switch the default to NAVICSR1/CSR, do not split the regional graph, and do not replace the loader with a streaming parser as the first step.
+Preserve the current V1.6.1-derived runtime and schemaVersion 3 `chiba-routing.json.gz` as the authoritative route source. Do not switch the default to NAVICSR1, do not split the regional graph, and do not replace the loader with a streaming parser as the first step.
+
+**Terminology correction:** CSR in this project means *Compressed Sparse Row*, a compact graph representation using JavaScript TypedArrays. It does not mean Client-Side Routing or C++ implementation. CSR/NAVICSR1 remains a valid isolated experiment and default-off; this plan does not reject it.
 
 The safest path is:
 1. Reuse existing local-only stage diagnostics and map-only Safe Mode candidates (PR #17 and the related PR #16 line); do not duplicate them.
@@ -17,6 +19,10 @@ The safest path is:
 6. Consider a new compact representation only after the above establishes what portion of the high-water mark remains dominant.
 
 No merge, Pages deployment, Firebase deployment, or production switch is authorized by this study.
+
+## Map and terminology boundary
+
+The map renderer is MapLibre with PMTiles, not Leaflet. References in the external report to Leaflet are not applicable to this repository. Terms such as “POI closed loop” or “PA/SA closed loop” have no established meaning in the reviewed project docs; do not use them as evidence without a precise definition. A closed OSM way, facility polygon, routing cycle and drivable access road are distinct.
 
 ## Repository-specific evidence
 
@@ -138,3 +144,36 @@ A candidate advances only if all apply:
 3. Reuse PR #30 and the architecture study as evidence; do not duplicate the design.
 4. Create one new Draft PR containing this audit/experiment plan only, based on the existing memory/storage audit branch.
 5. In parallel, identify a current iPhone test device and prepare exact latest package + Web Inspector steps. Device testing remains pending until physical-device evidence is supplied.
+
+
+## iOS compatibility correction
+
+The gzip `DecompressionStream` path is targeted at iOS 16.4 or later. This is an API-level candidate minimum, not verified whole-app support. MapLibre, PMTiles, IndexedDB, Service Worker, offline relaunch and large-graph behavior still require device testing. Runtime feature detection remains authoritative; do not rely only on User-Agent. See `INTEGRATION_README.md` and `docs/DEVICE_MEASUREMENT.md`.
+
+
+## Run #158 loader dependency audit (2026-12-20)
+
+This is a static source audit of the exact Run #158 package archive, not a runtime measurement or a proposed production change.
+
+### Observed ownership and call graph
+
+- In `js/app.js`, `loadOfflineRegion(region)` first retrieves and parses the routing asset and converts it to the graph. It then eagerly retrieves, decompresses and parses `region+"-poi"` into `activePois`, followed by `region+"-addresses"` into `activeAddresses`. MapLibre/PMTiles initialization occurs after those steps.
+- Within the reviewed `js/app.js`, the only direct use of `activePois` and `activeAddresses` is the destination lookup in `routeTo(destination)`: `NaviOSMGraph.searchName(activePois.concat(activeAddresses), destination, 1)`. They are not used by graph conversion, nearest-road snapping, route expansion or MapLibre tile initialization in this file.
+- `routeTo` is currently synchronous and has multiple callers: the route button, the demo-start path, and the no-installed-region startup path. A lazy-load candidate must update and test all these call paths deliberately; changing only the button handler would be incomplete.
+- `js/data-manager.js` already exposes `getAsset(region,key)`, which resolves the current installed manifest in IndexedDB and returns the stored Blob for an asset key. A search-triggered loader can reuse the existing local asset API and existing asset names; a new download/catalog/storage mechanism is not required by this source audit.
+- `js/osm-graph.js`'s `field(record,key)` reads promoted top-level fields first and falls back to `record.tags`. `searchIndex` memoizes by record in a `WeakMap`; the audit found no other direct application-level consumer of the loaded POI/address arrays in `js/app.js`.
+
+### Low-risk candidate and limits
+
+The first lazy-load experiment should defer POI/address Blob decode and JSON.parse until the first explicit destination search, while preserving the exact existing search input order and `searchName(activePois.concat(activeAddresses), destination, 1)` semantics. It must have a single-flight guard so rapid repeated route-button/demo requests do not start duplicate decodes; failures must leave graph/map state usable and allow a later retry. Keep the package asset keys, catalog, schemaVersion 3 routing asset and offline IndexedDB storage unchanged.
+
+This can reduce work and retained POI/address objects during initial graph activation when the user does not search immediately. It **does not eliminate the POI/address parse peak when the first search occurs**, and it does not reduce the routing graph's own conversion peak. The POI slimming candidate in PR #48 should be validated against a full package build before combining it with lazy loading. Releasing search arrays after a successful lookup may further reduce retained memory, but should be a separate measurable change because repeat-search latency and target-record ownership need explicit tests.
+
+### Required regression gates before implementation
+
+- Compare the exact ordered result IDs for the existing four representative queries and all promoted POI fields before/after lazy loading.
+- Preserve address normalization, Japanese aliases, postcode matching and POI-before-address tie ordering.
+- Test search after cold offline restore, after manual Safe Mode retry, first search after reload, repeated searches, rapid duplicate requests, missing asset, corrupt gzip/JSON, and a retry after a transient failure.
+- Verify route-button and demo-start callers await or safely handle the asynchronous search operation; the no-installed-region demo graph path must retain current behavior.
+- Record first-search latency separately from startup duration and post-search retained heap. iPhone Safari/WebKit values remain unmeasured until physical-device testing.
+- Keep this as a separate Draft branch/PR after PR #48's full Chiba package validation; do not stack it into the official base.
