@@ -1,0 +1,130 @@
+name: iPhone NAVI private preview package
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Exact branch, tag or commit to validate"
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: iphone-navi-preview-${{ github.workflow }}-${{ inputs.source_ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout workflow helpers
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Checkout selected source into a separate directory
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref }}
+          path: selected-source
+          persist-credentials: false
+      - name: Record exact source and source archive checksum
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd selected-source
+          test -s iphone_navi_v1_6.zip
+          ACTUAL_SHA="$(sha256sum iphone_navi_v1_6.zip | awk '{print $1}')"
+          echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "archive_sha=$ACTUAL_SHA" >> "$GITHUB_OUTPUT"
+          echo "source_ref=${{ inputs.source_ref }}" >> "$GITHUB_OUTPUT"
+          echo "Selected ref: ${{ inputs.source_ref }}"
+          echo "Resolved SHA: $(git rev-parse HEAD)"
+          echo "Archive SHA256: $ACTUAL_SHA"
+      - name: Verify pinned archive and prepare preview package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd selected-source
+          unzip -tq iphone_navi_v1_6.zip
+          mkdir -p "$RUNNER_TEMP/preview"
+          unzip -q iphone_navi_v1_6.zip -d "$RUNNER_TEMP/preview"
+          APP="$RUNNER_TEMP/preview/iphone_navi_v1_6"
+          test -f "$APP/index.html"
+          test -f "$APP/sw.js"
+          test -f "$APP/manifest.webmanifest"
+          test -f "$APP/js/app.js"
+          # Keep archive root layout stable for this preview; no build/deploy step.
+          cp -a "$APP/." "$RUNNER_TEMP/preview/"
+          rm -rf "$RUNNER_TEMP/preview/iphone_navi_v1_6"
+      - name: Apply existing V1.6.2 runtime patches to the extracted V1.6.1 package
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/preview"
+          cd "$GITHUB_WORKSPACE"
+          python -m py_compile tools/apply_graph_memory_patch.py tools/apply_storage_preflight_patch.py tools/apply_storage_persistence_patch.py tools/apply_service_worker_cache_patch.py
+          python tools/apply_graph_memory_patch.py --app-dir "$APP"
+          python tools/apply_graph_memory_patch.py --app-dir "$APP"
+          python tools/apply_storage_preflight_patch.py --app-dir "$APP"
+          python tools/apply_storage_preflight_patch.py --app-dir "$APP"
+          python tools/apply_storage_persistence_patch.py --app-dir "$APP"
+          python tools/apply_storage_persistence_patch.py --app-dir "$APP"
+          python tools/apply_service_worker_cache_patch.py --app-dir "$APP"
+          python tools/apply_service_worker_cache_patch.py --app-dir "$APP"
+          node --check "$APP/js/osm-graph.js"
+          node --check "$APP/js/app.js"
+          node --check "$APP/js/data-manager.js"
+          node --check "$APP/js/storage.js"
+          node --check "$APP/sw.js"
+          python tests/test_graph_memory_patch.py
+          python tests/test_storage_preflight_patch.py
+          python tests/test_storage_persistence_patch.py
+          python tests/test_service_worker_cache_patch.py
+          node tests/graph-memory-consume.test.js "$APP"
+          node tests/storage-preflight.test.js "$APP"
+          node tests/storage-persistence.test.js "$APP"
+          node tests/service-worker-cache-policy.test.js "$APP/sw.js"
+          (cd selected-source/iphone_navi_v1_6 && for t in tests/*.test.js; do
+            case "$(basename "$t")" in
+              graph-memory-consume.test.js|storage-preflight.test.js|storage-persistence.test.js|service-worker-cache-policy.test.js) continue ;;
+            esac
+            node "$t"
+          done)
+      - name: Write immutable build metadata and checksums
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.source_sha }}
+          ARCHIVE_SHA: ${{ steps.source.outputs.archive_sha }}
+          SOURCE_REF: ${{ steps.source.outputs.source_ref }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/preview"
+          cat > build-info.json <<EOF
+          {
+            "sourceRef": "$SOURCE_REF",
+            "sourceSha": "$SOURCE_SHA",
+            "sourceArchiveSha256": "$ARCHIVE_SHA",
+            "workflowRunId": "$GITHUB_RUN_ID",
+            "runAttempt": "$GITHUB_RUN_ATTEMPT",
+            "artifactName": "iphone-navi-preview-$GITHUB_RUN_ID"
+          }
+          EOF
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Upload preview package (no Pages deployment)
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-navi-preview-${{ github.run_id }}
+          path: ${{ runner.temp }}/preview/
+          if-no-files-found: error
+          retention-days: 3
+      - name: Print preview provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Preview artifact: iphone-navi-preview-$GITHUB_RUN_ID"
+          echo "Source SHA: ${{ steps.source.outputs.source_sha }}"
+          echo "Archive SHA256: ${{ steps.source.outputs.archive_sha }}"
+          echo "No Pages deploy, no public port, no production change."
