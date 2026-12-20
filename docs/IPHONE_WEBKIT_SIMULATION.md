@@ -11,7 +11,7 @@ The test fetches the complete offline package artifact produced by **Run #165** 
 - Actual Run #165 package inventory and catalog sizes.
 - SHA-256 for the compressed JSON indexes and streamed gzip expansion size for the routing graph.
 - Presence of every static file listed by the offline map asset manifest.
-- The real app shell in Playwright WebKit with a 390 × 844 CSS-pixel viewport, 3× device scale factor, touch input, Japanese locale and timezone.
+- The real app shell in Playwright WebKit with a 390 × 844 CSS-pixel viewport, 3× device scale factor, Playwright tap automation, Japanese locale and timezone. In the successful Run #5, WebKit reported `navigator.maxTouchPoints = 0`; tap automation passing is not equivalent to native iPhone touch hardware.
 - Demo route initialization, primary controls, settings dialog, 2D/3D unavailable-state handling and GPS watch path with a synthetic location.
 - Service Worker installation/control, cached shell reload with network disabled, and portrait/landscape viewport changes.
 - Storage estimate/persistence API availability and `performance.memory` availability when exposed by the engine.
