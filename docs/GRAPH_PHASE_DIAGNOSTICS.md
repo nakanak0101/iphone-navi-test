@@ -8,6 +8,8 @@ Status: isolated Draft candidate; diagnostics are disabled unless explicitly ena
 Run #165, artifact \`iphone-navi-chiba-offline-package\`, run ID \`50584649410\`.
 The Chiba routing payload is 77,317,862 compressed bytes and 937,708,008 decoded UTF-8 JSON bytes (12.128x expansion). It describes 1,945,188 nodes and 4,173,606 directed edges. These are file and graph-shape measurements, not Safari heap or process memory measurements.
 
+A separate host-side streaming inflate of the exact Run #165 routing gzip was checked: compressed SHA-256 `24bc33521f53e19120ad0f4ba50aac8000592a4cf43b65d173f90fa8b770bb60`, inflated byte count 937,708,008 (exactly matching the build report), elapsed 3.492s, process max RSS 170,760 KiB. The harness streamed 1MiB chunks and discarded them; it did not materialize one 937MB JavaScript string, call JSON.parse, or build the graph. This is only a host integrity/throughput reference, not a Safari baseline.
+
 ## What the patch records
 
 Add \`?naviMemoryDiagnostics=1\` to the app URL to enable local console records with prefix \`[NaviMemoryPhase]\`.
