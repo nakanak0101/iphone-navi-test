@@ -3,6 +3,7 @@ from pathlib import Path
 import os
 import sys
 import unittest
+
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
 from apply_poi_address_lazy_load_patch import patch
@@ -24,11 +25,16 @@ APP_FIXTURE='''(() => {
   async function decodePackageJSON(blob){return blob.text()}
   function status(t){$("statusLine").textContent=t}
   function routeTo(destination){
+    let result=null;
     if(graph.region){
       const hits=NaviOSMGraph.searchName(activePois.concat(activeAddresses),destination,1);
       if(!hits.length)return;
+    }else{
+      result=null;
     }
+    activeRoute=result;renderActiveRoute(true);
   }
+  function updateProgressGuidance(){}
   function startDemo(){
     stopDemo();if(!activeRoute)routeTo("千葉駅");
     if(!activeRoute)return;
@@ -45,8 +51,11 @@ class LazyLoadPatchTests(unittest.TestCase):
         self.assertNotIn("activePois",patched)
         self.assertNotIn("activeAddresses",patched)
         self.assertIn("await ensureSearchData(routeRegion)",patched)
-        self.assertIn("async function routeTo(destination)",patched)\n        self.assertIn("try{\\n    let result=null;",patched)\n        self.assertIn("目的地検索またはルート計算に失敗しました:",patched)
-        self.assertIn('async function startDemo()',patched)
+        self.assertIn("async function routeTo(destination)",patched)
+        self.assertIn("    try{\n    let result=null;",patched)
+        self.assertIn("    }catch(error){",patched)
+        self.assertIn("目的地検索またはルート計算に失敗しました:",patched)
+        self.assertIn("async function startDemo()",patched)
         self.assertIn('await routeTo("千葉駅")',patched)
         self.assertEqual(patch(patched),patched)
         return patched
