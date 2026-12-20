@@ -87,7 +87,7 @@ function createServer(root) {
 async function waitForServiceWorker(page) {
   await page.waitForFunction(
     () => "serviceWorker" in navigator && !!navigator.serviceWorker.controller,
-    { timeout: 240000 }
+    null, { timeout: 240000 }
   );
   return page.evaluate(async () => {
     const registration = await navigator.serviceWorker.ready;
@@ -165,7 +165,7 @@ async function main() {
     await page.waitForFunction(() => {
       const status = document.querySelector("#statusLine")?.textContent || "";
       return status.includes("探索") || status.includes("経路") || status.includes("ルートが見つかりません");
-    }, { timeout: 20000 });
+    }, null, { timeout: 20000 });
 
     const initial = await page.evaluate(() => ({
       title: document.title,
@@ -209,7 +209,7 @@ async function main() {
       await page.waitForFunction(() => {
         const status = document.querySelector("#statusLine")?.textContent || "";
         return status.includes("GPS測位中") || status.includes("GPSエラー");
-      }, { timeout: 15000 });
+      }, null, { timeout: 15000 });
       gpsStatus = await page.locator("#statusLine").textContent();
       assert(gpsStatus.includes("GPS測位中"),
         "Geolocation did not deliver the configured synthetic position: " + gpsStatus);
