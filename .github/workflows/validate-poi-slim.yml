@@ -1,0 +1,63 @@
+name: Validate POI search-field slimming
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'iphone_navi_v1_6.zip'
+      - 'tools/apply_poi_slim_patch.py'
+      - 'tools/apply_search_patch.py'
+      - 'tests/test_poi_slim_patch.py'
+      - 'tests/poi-slim-search-regression.test.js'
+      - 'tests/test_search_patcher.py'
+      - '.github/workflows/validate-poi-slim.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate-poi-slim:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Extract the pinned V1.6.1 source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/poi-slim"
+          APP="$ROOT/iphone_navi_v1_6"
+          mkdir -p "$ROOT"
+          unzip -tq iphone_navi_v1_6.zip
+          unzip -q iphone_navi_v1_6.zip -d "$ROOT"
+          test -f "$APP/tools/build_region.py"
+          test -f "$APP/js/osm-graph.js"
+          echo "APP_DIR=$APP" >> "$GITHUB_ENV"
+
+      - name: Apply Japanese search patch and verify legacy search behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_search_patch.py --app-dir "$APP_DIR"
+          python tools/apply_search_patch.py --app-dir "$APP_DIR"
+          python tests/test_search_patcher.py tools/apply_search_patch.py "$APP_DIR"
+          (cd "$APP_DIR" && node "$GITHUB_WORKSPACE/tests/address-search-regression.test.js")
+
+      - name: Apply POI search-field slimming patch and verify builder
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_poi_slim_patch.py --app-dir "$APP_DIR"
+          python tools/apply_poi_slim_patch.py --app-dir "$APP_DIR"
+          python tests/test_poi_slim_patch.py tools/apply_poi_slim_patch.py "$APP_DIR"
+          python -m py_compile "$APP_DIR/tools/build_region.py"
+          node tests/poi-slim-search-regression.test.js "$APP_DIR"
