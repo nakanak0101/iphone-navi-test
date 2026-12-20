@@ -86,12 +86,12 @@ jobs:
           node tests/storage-preflight.test.js "$APP"
           node tests/storage-persistence.test.js "$APP"
           node tests/service-worker-cache-policy.test.js "$APP/sw.js"
-          for t in tests/*.test.js; do
+          (cd selected-source/iphone_navi_v1_6 && for t in tests/*.test.js; do
             case "$(basename "$t")" in
               graph-memory-consume.test.js|storage-preflight.test.js|storage-persistence.test.js|service-worker-cache-policy.test.js) continue ;;
             esac
             node "$t"
-          done
+          done)
       - name: Write immutable build metadata and checksums
         shell: bash
         env:
