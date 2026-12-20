@@ -41,6 +41,11 @@ jobs:
           test -f "$APP/js/app.js"
           test -f "$APP/js/data-manager.js"
           echo "APP_DIR=$APP" >> "$GITHUB_ENV"
+      - name: Patcher contract tests
+        run: |
+          python tests/test_poi_address_lazy_load_patch.py
+          python tests/test_download_lifetime_patch.py "$APP_DIR"
+          node tests/poi-address-lazy-load-contract.test.js
       - name: Apply existing baseline-compatible V1.6.2 patch chain twice
         shell: bash
         run: |
@@ -62,11 +67,6 @@ jobs:
           python tools/apply_service_worker_cache_patch.py --app-dir "$APP_DIR"
           python tools/apply_poi_address_lazy_load_patch.py --app-dir "$APP_DIR"
           python tools/apply_download_lifetime_patch.py --app-dir "$APP_DIR"
-      - name: Patcher contract tests
-        run: |
-          python tests/test_poi_address_lazy_load_patch.py
-          python tests/test_download_lifetime_patch.py "$APP_DIR"
-          node tests/poi-address-lazy-load-contract.test.js
       - name: Syntax checks
         run: |
           node --check "$APP_DIR/js/app.js"
