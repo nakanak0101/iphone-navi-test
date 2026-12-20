@@ -1,0 +1,95 @@
+name: iPhone NAVI private preview package
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Exact branch, tag or commit to validate"
+        required: true
+        type: string
+      source_sha256:
+        description: "Expected SHA256 of iphone_navi_v1_6.zip (optional; leave empty to record current)"
+        required: false
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: iphone-navi-preview-${{ github.workflow }}-${{ inputs.source_ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout selected source ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+      - name: Record exact source and source archive checksum
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s iphone_navi_v1_6.zip
+          ACTUAL_SHA="$(sha256sum iphone_navi_v1_6.zip | awk '{print $1}')"
+          if [ -n "${{ inputs.source_sha256 }}" ]; then
+            test "$ACTUAL_SHA" = "${{ inputs.source_sha256 }}"
+          fi
+          echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "archive_sha=$ACTUAL_SHA" >> "$GITHUB_OUTPUT"
+          echo "source_ref=${{ inputs.source_ref }}" >> "$GITHUB_OUTPUT"
+          echo "Selected ref: ${{ inputs.source_ref }}"
+          echo "Resolved SHA: $(git rev-parse HEAD)"
+          echo "Archive SHA256: $ACTUAL_SHA"
+      - name: Verify pinned archive and prepare preview package
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -tq iphone_navi_v1_6.zip
+          mkdir -p "$RUNNER_TEMP/preview"
+          unzip -q iphone_navi_v1_6.zip -d "$RUNNER_TEMP/preview"
+          APP="$RUNNER_TEMP/preview/iphone_navi_v1_6"
+          test -f "$APP/index.html"
+          test -f "$APP/sw.js"
+          test -f "$APP/manifest.webmanifest"
+          test -f "$APP/js/app.js"
+          # Keep archive root layout stable for this preview; no build/deploy step.
+          cp -a "$APP/." "$RUNNER_TEMP/preview/"
+          rm -rf "$RUNNER_TEMP/preview/iphone_navi_v1_6"
+      - name: Write immutable build metadata and checksums
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.source_sha }}
+          ARCHIVE_SHA: ${{ steps.source.outputs.archive_sha }}
+          SOURCE_REF: ${{ steps.source.outputs.source_ref }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/preview"
+          cat > build-info.json <<EOF
+          {
+            "sourceRef": "$SOURCE_REF",
+            "sourceSha": "$SOURCE_SHA",
+            "sourceArchiveSha256": "$ARCHIVE_SHA",
+            "workflowRunId": "$GITHUB_RUN_ID",
+            "runAttempt": "$GITHUB_RUN_ATTEMPT",
+            "artifactName": "iphone-navi-preview-$GITHUB_RUN_ID"
+          }
+          EOF
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Upload preview package (no Pages deployment)
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-navi-preview-${{ github.run_id }}
+          path: ${{ runner.temp }}/preview/
+          if-no-files-found: error
+          retention-days: 3
+      - name: Print preview provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Preview artifact: iphone-navi-preview-$GITHUB_RUN_ID"
+          echo "Source SHA: ${{ steps.source.outputs.source_sha }}"
+          echo "Archive SHA256: ${{ steps.source.outputs.archive_sha }}"
+          echo "No Pages deploy, no public port, no production change."
