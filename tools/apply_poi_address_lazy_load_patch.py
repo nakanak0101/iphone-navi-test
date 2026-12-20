@@ -5,7 +5,7 @@ import argparse
 def patch(source: str) -> str:
     marker='  async function ensureSearchData(region){'
     if marker in source:
-        required=('searchDataPromise','activeSearchRecords','searchDataGeneration','if(searchDataRegion!==region||searchDataGeneration!==generation)return false;','async function routeTo(destination)','async function startDemo()','for(let i=0;i<addresses.length;i++)pois.push(addresses[i]);','activeSearchRecords=pois;')
+        required=('searchDataPromise','activeSearchRecords','searchDataGeneration','if(searchDataRegion!==region||searchDataGeneration!==generation)return false;','async function routeTo(destination)','async function startDemo()','for(let i=0;i<addresses.length;i++)pois.push(addresses[i]);','activeSearchRecords=pois;','if(poiBlob){')
         missing=[x for x in required if x not in source]
         if 'activePois' in source or 'activeAddresses' in source:
             missing.append('legacy POI/address arrays still retained')
@@ -34,9 +34,11 @@ def patch(source: str) -> str:
     const task=(async()=>{
       let poiBlob=null,poiText=null,pois=[];
       poiBlob=await NaviDataManager.getAsset(region,region+"-poi");
-      if(!poiBlob)throw new Error("施設検索データが保存されていません");
-      poiText=await decodePackageJSON(poiBlob);
-      pois=JSON.parse(poiText);
+      // Preserve the previous behavior: an absent POI file still permits address-only search.
+      if(poiBlob){
+        poiText=await decodePackageJSON(poiBlob);
+        pois=JSON.parse(poiText);
+      }
       poiText=null;poiBlob=null;
       if(!Array.isArray(pois))throw new Error("施設検索データの形式が不正です");
       let addressBlob=null,addressText=null;
