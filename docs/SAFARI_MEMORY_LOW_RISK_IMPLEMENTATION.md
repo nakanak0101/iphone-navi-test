@@ -36,6 +36,8 @@ Safety details:
 
 Expected impact: less startup parse work and less memory overlap before map boot. It does **not** reduce routing JSON parse/graph-conversion peak, and the first destination search now pays POI/address parse latency.
 
+Run #165 host-only comparison (Node v24, one run per mode, explicit GC checkpoints): POI JSON decoded text was 25,224,251 JS string code units and address text 2,567,531. Parsing both retained about 67.3MB heap after GC before combining. Baseline `pois.concat(addresses)` retained about 67.34MB at the final checkpoint; in-place append retained about 67.57MB (+~0.22MB in this run). Total elapsed time was 1.80s baseline vs 1.30s candidate in this single host run. This supports the startup deferral/repeated-search-allocation rationale, but does **not** demonstrate a lower retained heap; the candidate's combined array can retain slightly more capacity. These figures are Node host measurements, not iPhone Safari results.
+
 ## Candidate B — shorten per-file download object lifetime
 
 The current downloader collects response chunks into an array, constructs a Blob, optionally creates an ArrayBuffer for WebCrypto SHA-256, then stores the Blob in IndexedDB. This candidate:
