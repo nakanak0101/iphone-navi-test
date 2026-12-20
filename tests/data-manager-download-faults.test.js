@@ -94,7 +94,7 @@ function makeHarness(options={}){
   };
   const sandbox={
     window:{},indexedDB,fetch,Blob,URL,DOMException,AbortController,
-    crypto:webcrypto,location:{href:"https://example.test/index.html"},
+    crypto:webcrypto,location:{href:"https://example.test/index.html",origin:"https://example.test"},
     navigator:{storage:{estimate:async()=>({quota:100000000,usage:0})}},
     console:{debug(){},warn(){},error(){}}
   };
