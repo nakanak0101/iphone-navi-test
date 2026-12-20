@@ -10,7 +10,9 @@ FIXTURE='''window.NaviDataManager = (() => {
 async function readWithProgress(response,file,baseBytes,total,signal,onProgress){
  const reader=response.body.getReader(),chunks=[];
  let size=0;
- while(true){const {done,value}=await reader.read();if(done)break;chunks.push(value);size+=value.byteLength;}
+ try{
+  while(true){const {done,value}=await reader.read();if(done)break;chunks.push(value);size+=value.byteLength;}
+ }catch(error){try{await reader.cancel()}catch(_){};throw error}
  return new Blob(chunks,{type:file.type||response.headers.get("content-type")||"application/octet-stream"});
 }
 async function download(region,onProgress=()=>{}){
