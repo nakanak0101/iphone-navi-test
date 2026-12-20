@@ -223,6 +223,11 @@ async function main() {
     await context.setOffline(true);
     await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
     await page.waitForSelector("#destinationInput", { timeout: 15000 });
+    await page.waitForFunction(() => {
+      const remaining = document.querySelector("#remaining")?.textContent || "";
+      const status = document.querySelector("#statusLine")?.textContent || "";
+      return remaining !== "--" && (status.includes("探索") || status.includes("経路"));
+    }, null, { timeout: 20000 });
     const offline = await page.evaluate(() => ({
       title: document.title,
       status: document.querySelector("#statusLine")?.textContent || "",
