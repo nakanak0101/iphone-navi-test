@@ -1,6 +1,9 @@
 name: Validate POI search-field slimming
 
 on:
+  push:
+    branches:
+      - parallel/poi-search-tags-slim-20261220
   pull_request:
     branches:
       - main
