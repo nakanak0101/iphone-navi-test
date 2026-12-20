@@ -70,7 +70,7 @@ Status: review memo. 外部レポート由来の端末上限値・クラッシ�
 | 項目 | Before | After | テストログ | 実機/WebKit |
 |---|---|---|---|---|
 | POI遅延ロード | 未計測 | 未計測 | 未実施 | 未計測 |
-| POIスリム化 | 未計測 | 未計測 | 未実施 | 未計測 |
+| POIスリム化 | Run #158: 29,449,657 B expanded / 4,811,538 B gzip | 13,419,454 B expanded / 2,732,333 B gzip | Run #158 exact-data transform + GitHub Actions Run #5 | iPhone/WebKit未計測 |
 | 住所遅延ロード | 未計測 | 未計測 | 未実施 | 未計測 |
 | JSON展開・parse・グラフ | Run/Artifact固定後に測定 | 未実施 | 未実施 | 未計測 |
 | Node retained heap / peak RSS | 未計測（同一入力の新規基準値が必要） | 未実施 | 未実施 | 対象外 |
@@ -116,7 +116,7 @@ Exact ordered search result IDs matched between the original Run #158 POI data a
 
 A package-wide scan of JavaScript files found the `record.tags` fallback only in `js/osm-graph.js`'s generic field accessor, which the Japanese search patcher uses. The promoted key set includes name aliases, brand, official/short/old names, Japanese name variants, operator, address components and postcodes. Builder-level tests cover both node and named-way POI serialization, helper selection, idempotency and Python syntax.
 
-Implementation is isolated in Draft PR #48. Its dedicated GitHub Actions workflow completed one full run successfully on the pinned V1.6.1 source archive, including the existing address-search regression and new POI serializer/search fixtures. A second push-triggered validation run is in progress. The actual full Run #158 PBF rebuild with this patch has not yet been performed, so the sizes above are an exact-data transformation experiment, not yet a newly emitted full-package artifact.
+Implementation remains isolated in Draft PR #48. Its latest dedicated GitHub Actions validation, Run #5 (`50584445516`, head `96cbe568154801bf7144ba16436b9034cebd64d6`), succeeded on the pinned V1.6.1 source archive. The workflow applies the Japanese search patch, runs the existing address-search regression, checks node and named-way POI serialization, verifies all 20 promoted tag keys, and compares search result IDs for the four representative Japanese queries plus every promoted key. The full Run #158 PBF rebuild with this patch has not yet been performed, so the sizes above remain an exact-data transformation experiment, not a newly emitted full-package artifact.
 
 This experiment is POI slimming only. It does not yet implement POI/address lazy loading. No address schema, routing graph, schemaVersion 3, CSR/NAVICSR1, road eligibility or deployment behavior changed.
 
