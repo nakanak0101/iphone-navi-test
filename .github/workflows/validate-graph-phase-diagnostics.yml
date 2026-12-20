@@ -1,0 +1,51 @@
+name: Validate graph phase diagnostics candidate
+on:
+  push:
+    branches:
+      - parallel/graph-phase-diagnostics-20261220
+  pull_request:
+    branches:
+      - integrate/v1.6.2-source-20261205
+    paths:
+      - 'tools/apply_graph_phase_diagnostics_patch.py'
+      - 'tests/test_graph_phase_diagnostics_patch.py'
+      - '.github/workflows/validate-graph-phase-diagnostics.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Extract pinned V1.6.1 application
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/graph-diagnostic"
+          mkdir -p "$ROOT"
+          unzip -tq iphone_navi_v1_6.zip
+          unzip -q iphone_navi_v1_6.zip -d "$ROOT"
+          APP="$ROOT/iphone_navi_v1_6"
+          test -f "$APP/js/app.js"
+          echo "APP_DIR=$APP" >> "$GITHUB_ENV"
+      - name: Apply existing graph-consume patch and test exact app source
+        run: |
+          python tools/apply_graph_memory_patch.py --app-dir "$APP_DIR"
+          python tests/test_graph_phase_diagnostics_patch.py "$APP_DIR"
+          python tools/apply_graph_phase_diagnostics_patch.py --app-dir "$APP_DIR"
+          python tools/apply_graph_phase_diagnostics_patch.py --app-dir "$APP_DIR"
+      - name: Syntax and unchanged graph conversion checks
+        run: |
+          node --check "$APP_DIR/js/app.js"
+          node --check "$APP_DIR/js/osm-graph.js"
+          python tests/test_graph_memory_patch.py
+          node tests/graph-memory-consume.test.js "$APP_DIR"
