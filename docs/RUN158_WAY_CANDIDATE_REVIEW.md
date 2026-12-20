@@ -192,3 +192,29 @@ The current source's SPEED table has no dedicated entry for planned, rest_area, 
 3. Separately inspect closed services/rest_area candidate ways against their access links and service aisles. Do not combine this with the planned patch.
 4. Keep track and ordinary service ways in the graph. Any change to purpose-limited destination/customers/delivery access requires an explicit trip-purpose model and a separate route-quality comparison.
 5. Keep schemaVersion 3 JSON.gz authoritative, CSR/NAVICSR1 experimental and default-off. No production edge filtering or speed change is made by this document.
+
+## 10. Independent reproducibility check (2026-12-20)
+
+The Run #158 evidence was re-extracted from the original GitHub Actions artifacts and independently reprocessed in this session:
+
+- Source workflow: Run #158 (50313478924), completed successfully.
+- Original offline package artifact: iphone-navi-chiba-offline-package (Artifact ID 17236982648, 188,466,682 bytes).
+- Extracted data/regions/chiba/build-report.json (2,486,142 bytes) and data/regions/chiba/chiba-routing.json.gz (77,434,953 bytes).
+- Routing gzip SHA-256: a7e68093cf0cffca1bb48cd95b02be726a8d7567ef268fed464ae381ce5b8561 (matches the value recorded in this document).
+- ZIP integrity check: passed; all 1,115 package entries readable.
+- Build report confirmed freshSourceBuild=true, PBF kanto-261217.osm.pbf dated 2026-12-17, 1,945,027 nodes, 4,173,293 directed edges and 90,734 POIs.
+- Candidate audit independently confirmed 1,245 track ways, 1,000 sampled and 245 truncated; all 475 service ways sampled; total candidate sample 2,339.
+
+A separate Go streaming decoder was run directly over the extracted gzip. It did not materialize the full routing JSON in memory. Its results independently reproduce the crosswalk table and totals:
+
+| Independent check | Result |
+|---|---:|
+| Directed edge records scanned | 4,173,293 |
+| Candidate sample IDs | 2,339 |
+| Candidate IDs present in emitted edges | 1,270 |
+| Candidate IDs absent from emitted edges | 1,069 |
+| Directed edges attributed to matched candidates | 20,491 |
+
+The per-class values also matched the table in section 7 exactly, including track 708/1,000 (sample only), service 284/475, planned 4/4 and 52 edges, rest_area 18/39 and 710 edges, and services 46/57 and 1,744 edges.
+
+This was a second independent verification of the existing measurement, not a new PBF build, not a route-selection test, and not legal/physical access evidence. The checked-in Go CLI test in PR #44 also passes all nine fixture tests on both push and pull-request CI runs (Run IDs 50563341646 and 50563345614).
