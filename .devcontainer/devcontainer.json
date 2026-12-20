@@ -2,7 +2,10 @@
   "name": "iPhone NAVI private HTTPS preview",
   "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
   "features": {
-    "ghcr.io/devcontainers/features/github-cli:1": {}
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    "ghcr.io/devcontainers/features/common-utils:2": {
+      "installJq": true
+    }
   },
   "forwardPorts": [4173],
   "portsAttributes": {
