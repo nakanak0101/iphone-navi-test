@@ -47,3 +47,16 @@ The routing spec was revised after deterministic parser and graph-state simulati
 - Fixtures cover strict numeric unit parsing, malformed/symbolic/conditional values as unknown, exact boundary decisions, intersecting `only_*` exit sets, relation-local matcher deviation reset, sequence reuse after deviation, prohibited-route detours, no-compliant-route behavior, explicit search-budget failure and A* state-key distinction.
 - These are independent specification-contract simulations only. They do not import or validate the production integrated router/compiler and must not be presented as feature implementation or proof of full OSM semantics.
 - Pending CI execution on the updated PR head; no Chiba PBF rebuild or iPhone Safari test performed by this commit.
+
+
+
+## iOS / Safari minimum-version note (2026-12-20)
+
+The Chiba offline routing loader uses the browser `DecompressionStream` API with gzip. The current compatibility target for this API is **iOS 16.4 or later**. This is an API-level requirement only; it does not by itself certify that the complete application, MapLibre/PMTiles integration, Service Worker, IndexedDB storage, offline relaunch, or large Chiba graph works correctly on every iOS 16.4+ device.
+
+- iOS 16.4 or later: minimum candidate for the gzip-decompression path; full-app support remains subject to device testing.
+- Earlier iOS versions or browsers without `DecompressionStream`: routing package loading is unsupported by the current path. The UI should state that gzip decompression requires iOS 16.4+ Safari, rather than only saying that the browser does not support gzip.
+- Runtime feature detection remains authoritative. Do not rely only on the User-Agent string.
+- Test the actual Safari tab and home-screen-installed app separately.
+
+Physical-device compatibility status: **未計測**. Do not describe iOS 16.4 as a fully verified minimum OS for all app features until the device matrix in `docs/DEVICE_MEASUREMENT.md` has results.
