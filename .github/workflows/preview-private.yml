@@ -17,16 +17,23 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
-      - name: Checkout selected source ref
+      - name: Checkout workflow helpers
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Checkout selected source into a separate directory
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.source_ref }}
+          path: selected-source
           persist-credentials: false
       - name: Record exact source and source archive checksum
         id: source
         shell: bash
         run: |
           set -euo pipefail
+          cd selected-source
           test -s iphone_navi_v1_6.zip
           ACTUAL_SHA="$(sha256sum iphone_navi_v1_6.zip | awk '{print $1}')"
           echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -39,6 +46,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          cd selected-source
           unzip -tq iphone_navi_v1_6.zip
           mkdir -p "$RUNNER_TEMP/preview"
           unzip -q iphone_navi_v1_6.zip -d "$RUNNER_TEMP/preview"
@@ -55,6 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           APP="$RUNNER_TEMP/preview"
+          cd "$GITHUB_WORKSPACE"
           python -m py_compile tools/apply_graph_memory_patch.py tools/apply_storage_preflight_patch.py tools/apply_storage_persistence_patch.py tools/apply_service_worker_cache_patch.py
           python tools/apply_graph_memory_patch.py --app-dir "$APP"
           python tools/apply_graph_memory_patch.py --app-dir "$APP"
