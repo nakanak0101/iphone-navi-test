@@ -1,0 +1,48 @@
+name: Validate iOS gzip compatibility message
+
+on:
+  push:
+    branches:
+      - parallel/ios-gzip-min-version-message-20261220
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'iphone_navi_v1_6.zip'
+      - 'tools/apply_ios_gzip_compat_message_patch.py'
+      - 'tests/test_ios_gzip_compat_message_patch.py'
+      - '.github/workflows/validate-ios-gzip-compat.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate-ios-gzip-message:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Extract pinned V1.6.1 source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="$RUNNER_TEMP/ios-gzip"
+          APP="$ROOT/iphone_navi_v1_6"
+          mkdir -p "$ROOT"
+          unzip -tq iphone_navi_v1_6.zip
+          unzip -q iphone_navi_v1_6.zip -d "$ROOT"
+          test -f "$APP/js/app.js"
+          echo "APP_DIR=$APP" >> "$GITHUB_ENV"
+      - name: Apply compatibility message patch and test
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_ios_gzip_compat_message_patch.py --app-dir "$APP_DIR"
+          python tools/apply_ios_gzip_compat_message_patch.py --app-dir "$APP_DIR"
+          python tests/test_ios_gzip_compat_message_patch.py tools/apply_ios_gzip_compat_message_patch.py "$APP_DIR"
+          node --check "$APP_DIR/js/app.js"
