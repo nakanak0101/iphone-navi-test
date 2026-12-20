@@ -88,3 +88,34 @@ Status: review memo. 外部レポート由来の端末上限値・クラッシ�
 - 既存JavaScript、address-search regression、patcher idempotency、package integrityを維持する。
 - 1項目1コミット。各候補は独立して戻せるようにする。
 - PRはDraft/openを維持。Merge、Pages公開、deployは禁止。
+
+
+## 9. Run #158 POI slimming experiment (2026-12-20)
+
+The exact Run #158 package was inspected. Its POI JSON contains 90,734 records; every record has a `tags` dictionary. There are 1,058 distinct tag keys across the dataset. The address JSON contains 17,394 records (not 17,392 in the external report) and expands to 2,867,028 B. Address data was not changed.
+
+A candidate POI serializer was tested by promoting the current search-consumed fields to each POI record's top level and omitting the full `tags` object. Node POIs and named-way POIs use the same helper.
+
+| Run #158 POI measure | Before | Candidate after | Difference |
+|---|---:|---:|---:|
+| Records | 90,734 | 90,734 | unchanged |
+| gzip bytes | 4,811,538 | 2,732,333 | -2,079,205 (-43.21%) |
+| expanded JSON bytes | 29,449,657 | 13,419,454 | -16,030,203 (-54.43%) |
+| Records retaining full `tags` | 90,734 | 0 | all removed |
+
+Five independent Node v24/Linux processes were run per representation. After parsing and executing the four representative queries, post-GC median measurements were:
+
+| Node host metric | Before | Candidate after | Difference |
+|---|---:|---:|---:|
+| retained JS heap | 105,311,840 B | 69,388,792 B | -35,923,048 B |
+| process RSS | 260,538,368 B | 169,762,816 B | -90,775,552 B |
+
+These are Node host measurements, not Safari/WebKit or iPhone measurements. They do not establish iPhone RAM savings. The same host test also measured parse-only post-GC heap medians of 113,683,816 B before and 49,895,744 B after; report this separately from post-search values.
+
+Exact ordered search result IDs matched between the original Run #158 POI data and the slim candidate for all four representative queries: `千葉駅`, `幕張メッセ`, `らーめん`, and `260-0026`.
+
+A package-wide scan of JavaScript files found the `record.tags` fallback only in `js/osm-graph.js`'s generic field accessor, which the Japanese search patcher uses. The promoted key set includes name aliases, brand, official/short/old names, Japanese name variants, operator, address components and postcodes. Builder-level tests cover both node and named-way POI serialization, helper selection, idempotency and Python syntax.
+
+Implementation is isolated in Draft PR #48. Its dedicated GitHub Actions workflow completed one full run successfully on the pinned V1.6.1 source archive, including the existing address-search regression and new POI serializer/search fixtures. A second push-triggered validation run is in progress. The actual full Run #158 PBF rebuild with this patch has not yet been performed, so the sizes above are an exact-data transformation experiment, not yet a newly emitted full-package artifact.
+
+This experiment is POI slimming only. It does not yet implement POI/address lazy loading. No address schema, routing graph, schemaVersion 3, CSR/NAVICSR1, road eligibility or deployment behavior changed.
