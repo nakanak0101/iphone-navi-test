@@ -22,9 +22,12 @@ Static app source audit found \`loadOfflineRegion(region)\` eagerly fetched and 
 
 This patch moves POI/address retrieval and JSON parsing to the first explicit destination search. It reuses \`NaviDataManager.getAsset(region,key)\`, existing IndexedDB manifest keys, existing gzip decoder, existing JSON schema, and existing \`NaviOSMGraph.searchName\`. No new storage format or network request is introduced for an installed region.
 
+Source-level call-site audit (Run #165 app.js): the original app contains five `routeTo(` references: the function declaration, demo-start route, route-button callback, and two startup fallback calls. The patch converts the route function to async, makes demo startup await the default route, and leaves the button/startup call sites as fire-and-forget calls; the lazy loader catches read/parse failures internally and checks request/graph identity before continuing.
+
 Safety details:
 - one in-flight Promise is shared by concurrent searches;
 - successful parsed records are cached for the active region;
+- missing POI payload is treated as an empty POI list, preserving the previous address-only search possibility when address data exists;
 - a failed read/parse clears the Promise so the next search can retry;
 - address records are appended in order to the POI array, retaining one combined search array instead of separately retaining POI, address, and concatenated arrays;
 - a generation/graph guard discards stale results after a region/map reload;
@@ -59,7 +62,11 @@ PR #48 remains the separate candidate for reducing stored POI payload by promoti
 - Existing graph consume, storage preflight/persistence, Service Worker isolation, Japanese address search, package integrity tests.
 - Lazy-loader contract: simultaneous calls, cache reuse, ordered results, failed fetch retry, missing/corrupt payload.
 - Download path: identical size/hash checks, PMTiles header validation, single-file sequential loop, same manifest commit semantics, previous generation retained until new manifest commits.
-- Inject fetch/size/hash/IDB errors and confirm incomplete attempt never updates active manifest.
+- CI Run #50618782195 passed the exact archived app call-site audit, patch idempotency, syntax checks, and existing runtime regressions.
+- A Node VM fault-injection test exercises success, second-file fetch failure, size mismatch, SHA-256 mismatch, asset IndexedDB write failure, and manifest commit failure. It verifies failed updates preserve the old manifest and clean the incomplete new generation. This is a transaction-contract simulation, not an iOS IndexedDB implementation test.
+- The patcher now permits absent POI while still loading addresses; the exact Run #165 app source is tested to ensure the five known routeTo references remain accounted for.
+- Full Chiba PBF rebuild and canonical 90 directed IC/JCT OD +181 rural POI checks are still required for data-shape or routing changes.
+- Real iPhone Safari validation remains mandatory. Report JS heap, process memory (if available), device termination and phase timing separately.
 - Full Chiba PBF rebuild and canonical 90 directed IC/JCT OD +181 rural POI checks are still required for data-shape or routing changes.
 - Real iPhone Safari validation remains mandatory. Report JS heap, process memory (if available), device termination and phase timing separately.
 
