@@ -6,7 +6,9 @@ Status: documentation-only proposal. No production loader, graph, routing payloa
 
 ## Executive decision
 
-Preserve the current V1.6.1-derived runtime and schemaVersion 3 `chiba-routing.json.gz` as the authoritative route source. Do not switch the default to NAVICSR1/CSR, do not split the regional graph, and do not replace the loader with a streaming parser as the first step.
+Preserve the current V1.6.1-derived runtime and schemaVersion 3 `chiba-routing.json.gz` as the authoritative route source. Do not switch the default to NAVICSR1, do not split the regional graph, and do not replace the loader with a streaming parser as the first step.
+
+**Terminology correction:** CSR in this project means *Compressed Sparse Row*, a compact graph representation using JavaScript TypedArrays. It does not mean Client-Side Routing or C++ implementation. CSR/NAVICSR1 remains a valid isolated experiment and default-off; this plan does not reject it.
 
 The safest path is:
 1. Reuse existing local-only stage diagnostics and map-only Safe Mode candidates (PR #17 and the related PR #16 line); do not duplicate them.
@@ -17,6 +19,10 @@ The safest path is:
 6. Consider a new compact representation only after the above establishes what portion of the high-water mark remains dominant.
 
 No merge, Pages deployment, Firebase deployment, or production switch is authorized by this study.
+
+## Map and terminology boundary
+
+The map renderer is MapLibre with PMTiles, not Leaflet. References in the external report to Leaflet are not applicable to this repository. Terms such as “POI closed loop” or “PA/SA closed loop” have no established meaning in the reviewed project docs; do not use them as evidence without a precise definition. A closed OSM way, facility polygon, routing cycle and drivable access road are distinct.
 
 ## Repository-specific evidence
 
@@ -138,3 +144,8 @@ A candidate advances only if all apply:
 3. Reuse PR #30 and the architecture study as evidence; do not duplicate the design.
 4. Create one new Draft PR containing this audit/experiment plan only, based on the existing memory/storage audit branch.
 5. In parallel, identify a current iPhone test device and prepare exact latest package + Web Inspector steps. Device testing remains pending until physical-device evidence is supplied.
+
+
+## iOS compatibility correction
+
+The gzip `DecompressionStream` path is targeted at iOS 16.4 or later. This is an API-level candidate minimum, not verified whole-app support. MapLibre, PMTiles, IndexedDB, Service Worker, offline relaunch and large-graph behavior still require device testing. Runtime feature detection remains authoritative; do not rely only on User-Agent. See `INTEGRATION_README.md` and `docs/DEVICE_MEASUREMENT.md`.
