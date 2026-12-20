@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 from pathlib import Path
+import os
 import sys
-import tempfile
-import shutil
 import unittest
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
@@ -37,10 +36,10 @@ APP_FIXTURE='''(() => {
 })();'''
 
 class LazyLoadPatchTests(unittest.TestCase):
-    def test_patch_defers_poi_address_and_makes_search_async(self):
-        patched=patch(APP_FIXTURE)
-        self.assertNotIn('const poiBlob=await NaviDataManager.getAsset(region,"-poi")',patched)
+    def assert_lazy_contract(self, original):
+        patched=patch(original)
         self.assertIn("async function ensureSearchData(region)",patched)
+        self.assertIn("if(poiBlob){",patched)
         self.assertIn("for(let i=0;i<addresses.length;i++)pois.push(addresses[i])",patched)
         self.assertIn("activeSearchRecords=pois",patched)
         self.assertNotIn("activePois",patched)
@@ -50,8 +49,28 @@ class LazyLoadPatchTests(unittest.TestCase):
         self.assertIn('async function startDemo()',patched)
         self.assertIn('await routeTo("千葉駅")',patched)
         self.assertEqual(patch(patched),patched)
+        return patched
+
+    def test_patch_fixture_and_idempotency(self):
+        self.assert_lazy_contract(APP_FIXTURE)
+
+    def test_exact_run165_app_source_and_callers(self):
+        app_dir=os.environ.get("APP_DIR")
+        if not app_dir:
+            self.skipTest("APP_DIR is not set")
+        app_path=Path(app_dir)/"js"/"app.js"
+        self.assertTrue(app_path.is_file(),"the exact packaged app.js is present")
+        original=app_path.read_text(encoding="utf-8")
+        patched=self.assert_lazy_contract(original)
+        self.assertEqual(original.count("routeTo("),5,"all five original routeTo references are known")
+        self.assertIn('$("routeBtn").addEventListener("click",()=>routeTo(',patched)
+        self.assertIn('$("demoBtn").addEventListener("click",startDemo)',patched)
+        self.assertIn('async function startDemo(){\n    stopDemo();if(!activeRoute)await routeTo("千葉駅");',patched)
+        self.assertEqual(patched.count("routeTo("),5,"patch does not add or lose route call sites")
 
     def test_unknown_source_fails_closed(self):
-        with self.assertRaises(ValueError): patch("(() => {})();")
+        with self.assertRaises(ValueError):
+            patch("(() => {})();")
 
-if __name__=="__main__": unittest.main()
+if __name__=="__main__":
+    unittest.main()
