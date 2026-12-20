@@ -1,0 +1,27 @@
+name: Audit POI and address lazy loading design
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'docs/POI_ADDRESS_LAZY_LOAD_AUDIT.md'
+      - 'tests/poi-address-lazy-load-contract.test.js'
+      - '.github/workflows/audit-lazy-load.yml'
+  push:
+    branches:
+      - parallel/poi-lazy-load-audit-20261220
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Contract tests (no production source change)
+        run: node tests/poi-address-lazy-load-contract.test.js
