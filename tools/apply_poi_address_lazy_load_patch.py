@@ -18,13 +18,13 @@ def patch(source: str) -> str:
     const addressBlob=await NaviDataManager.getAsset(region,region+"-addresses");
     activeAddresses=addressBlob?JSON.parse(await decodePackageJSON(addressBlob)):[];'''
     new_eager='''    // Search payloads are loaded on first explicit destination lookup, not during map boot.
-    activePois=[];activeAddresses=[];activeSearchRecords=[];
+    activeSearchRecords=[];
     searchDataRegion=region;searchDataPromise=null;searchDataGeneration++;routeRequestId++;'''
     if source.count(old_eager)!=1: raise ValueError('unique eager POI/address load block not found')
     source=source.replace(old_eager,new_eager,1)
     add_func='''  async function ensureSearchData(region){
     if(searchDataRegion!==region){
-      activePois=[];activeAddresses=[];activeSearchRecords=[];
+      activeSearchRecords=[];
       searchDataRegion=region;searchDataPromise=null;searchDataGeneration++;
     }
     if(searchDataPromise)return searchDataPromise;
@@ -37,17 +37,19 @@ def patch(source: str) -> str:
       pois=JSON.parse(poiText);
       poiText=null;poiBlob=null;
       if(!Array.isArray(pois))throw new Error("施設検索データの形式が不正です");
-      let addressBlob=null,addressText=null,addresses=[];
+      let addressBlob=null,addressText=null;
       addressBlob=await NaviDataManager.getAsset(region,region+"-addresses");
       if(addressBlob){
         addressText=await decodePackageJSON(addressBlob);
-        addresses=JSON.parse(addressText);
+        let addresses=JSON.parse(addressText);
         addressText=null;addressBlob=null;
         if(!Array.isArray(addresses))throw new Error("住所検索データの形式が不正です");
+        // Append in-place so we retain one search array instead of POI + address + concat arrays.
+        for(let i=0;i<addresses.length;i++)pois.push(addresses[i]);
+        addresses=null;
       }
       if(searchDataRegion!==region||searchDataGeneration!==generation)return false;
-      activePois=pois;activeAddresses=addresses;
-      activeSearchRecords=pois.concat(addresses);
+      activeSearchRecords=pois;
       return true;
     })();
     searchDataPromise=task;
