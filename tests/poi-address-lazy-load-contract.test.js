@@ -46,9 +46,10 @@ function createLoader(loadAsset){
   assert.equal((await retry.get("chiba","addresses"))[0].id,"recovered");
   assert.equal(attempts,2,"retry re-fetches once");
 
-  const missing=createLoader(async()=>null);
-  await assert.rejects(missing.get("chiba","poi"),/missing/);
-  assert.equal(missing.values.size,0,"missing asset is not cached as successful");
+  const malformed=createLoader(async()=>JSON.stringify({not:"an array"}));
+  await assert.rejects(malformed.get("chiba","poi"),/invalid:/);
+  assert.equal(malformed.values.size,0,"malformed payload is not cached as successful");
+  assert.equal(malformed.pending.size,0,"malformed payload clears in-flight state");
 
-  console.log("PASS: single-flight, reuse, order, retry and missing-asset contracts");
+  console.log("PASS: single-flight, reuse, order, retry and malformed-payload contracts");
 })().catch(error=>{console.error(error);process.exitCode=1;});
