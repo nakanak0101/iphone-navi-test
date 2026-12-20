@@ -10,22 +10,14 @@ from pathlib import Path
 
 
 REPLACEMENTS = (
-    (
-        "const restrictions=Number(raw.metadata?.restrictionRelationsFound||0);",
-        "const restrictions=Number(graph.metadata?.restrictionRelationsFound||0);",
-    ),
-    (
-        "const compiled=Number(raw.metadata?.turnRestrictionsCompiled||raw.turnRestrictions?.length||0);",
-        "const compiled=Number(graph.metadata?.turnRestrictionsCompiled||graph.turnRestrictions?.length||0);",
-    ),
-    (
-        "const unsupported=Number(raw.metadata?.turnRestrictionsUnsupported||0);",
-        "const unsupported=Number(graph.metadata?.turnRestrictionsUnsupported||0);",
-    ),
-    (
-        "const outside=Number(raw.metadata?.turnRestrictionsOutsideGraph||0);",
-        "const outside=Number(graph.metadata?.turnRestrictionsOutsideGraph||0);",
-    ),
+    ("const restrictions=Number(raw.metadata?.restrictionRelationsFound||0);",
+     "const restrictions=Number(graph.metadata?.restrictionRelationsFound||0);"),
+    ("const compiled=Number(raw.metadata?.turnRestrictionsCompiled||raw.turnRestrictions?.length||0);",
+     "const compiled=Number(graph.metadata?.turnRestrictionsCompiled||graph.turnRestrictions?.length||0);"),
+    ("const unsupported=Number(raw.metadata?.turnRestrictionsUnsupported||0);",
+     "const unsupported=Number(graph.metadata?.turnRestrictionsUnsupported||0);"),
+    ("const outside=Number(raw.metadata?.turnRestrictionsOutsideGraph||0);",
+     "const outside=Number(graph.metadata?.turnRestrictionsOutsideGraph||0);"),
 )
 
 
@@ -48,9 +40,14 @@ def write_atomic(path: Path, content: str) -> None:
 def patch(app_dir: Path) -> None:
     target = app_dir / "js/app.js"
     source = target.read_text(encoding="utf-8")
-    updated = source
-    changed = 0
+    start = source.find("  async function loadOfflineRegion(")
+    end = source.find("  async function loadOfflineMapOnly(", start + 1)
+    if start < 0 or end < 0:
+        raise SystemExit("Could not locate loadOfflineRegion block")
 
+    block = source[start:end]
+    updated = block
+    changed = 0
     for old, new in REPLACEMENTS:
         old_count = updated.count(old)
         new_count = updated.count(new)
@@ -61,13 +58,13 @@ def patch(app_dir: Path) -> None:
             continue
         else:
             raise SystemExit(
-                "Unexpected graph metadata read shape: "
+                "Unexpected loadOfflineRegion metadata shape: "
                 + old.split("=", 1)[0]
                 + f" (old={old_count}, new={new_count})"
             )
 
     if changed:
-        write_atomic(target, updated)
+        write_atomic(target, source[:start] + updated + source[end:])
     print("Graph metadata reads use converted graph" if changed else "Graph metadata patch already applied")
 
 
