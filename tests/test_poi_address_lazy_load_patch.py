@@ -45,7 +45,7 @@ class LazyLoadPatchTests(unittest.TestCase):
         self.assertNotIn("activePois",patched)
         self.assertNotIn("activeAddresses",patched)
         self.assertIn("await ensureSearchData(routeRegion)",patched)
-        self.assertIn("async function routeTo(destination)",patched)
+        self.assertIn("async function routeTo(destination)",patched)\n        self.assertIn("try{\\n    let result=null;",patched)\n        self.assertIn("目的地検索またはルート計算に失敗しました:",patched)
         self.assertIn('async function startDemo()',patched)
         self.assertIn('await routeTo("千葉駅")',patched)
         self.assertEqual(patch(patched),patched)
