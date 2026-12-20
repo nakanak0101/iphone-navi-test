@@ -221,6 +221,15 @@ jobs:
           node "$GITHUB_WORKSPACE/tests/navigation-overlay-runtime.test.js"
           node --check "$APP_DIR/js/app.js"
 
+      - name: Release raw routing JSON safely and retain graph metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_graph_metadata_release_patch.py --app-dir "$APP_DIR"
+          python tools/apply_graph_metadata_release_patch.py --app-dir "$APP_DIR"
+          python tests/test_graph_metadata_release_patch.py tools/apply_graph_metadata_release_patch.py "$APP_DIR"
+          node --check "$APP_DIR/js/app.js"
+
       - name: Confirm iPhone device measurement procedure is present and explicitly unmeasured
         shell: bash
         run: |
