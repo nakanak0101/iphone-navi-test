@@ -28,7 +28,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: iphone-webkit-simulation-\${{ github.event.pull_request.number || github.ref }}
+  group: iphone-webkit-simulation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -36,9 +36,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      NAVI_PACKAGE_DIR: \${{ runner.temp }}/iphone-navi-run165
-      NAVI_REPORT_DIR: \${{ runner.temp }}/iphone-webkit-report
-      NAVI_SOURCE_RUN_ID: \${{ inputs.source_run_id || '50584649410' }}
+      NAVI_PACKAGE_DIR: ${{ runner.temp }}/iphone-navi-run165
+      NAVI_REPORT_DIR: ${{ runner.temp }}/iphone-webkit-report
+      NAVI_SOURCE_RUN_ID: ${{ inputs.source_run_id || '50584649410' }}
     steps:
       - name: Checkout simulation harness
         uses: actions/checkout@v4
@@ -49,9 +49,9 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: iphone-navi-chiba-offline-package
-          path: \${{ runner.temp }}/iphone-navi-run165
-          run-id: \${{ inputs.source_run_id || '50584649410' }}
-          github-token: \${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/iphone-navi-run165
+          run-id: ${{ inputs.source_run_id || '50584649410' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -74,6 +74,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: iphone-webkit-simulation-report
-          path: \${{ runner.temp }}/iphone-webkit-report/
+          path: ${{ runner.temp }}/iphone-webkit-report/
           if-no-files-found: warn
           retention-days: 14
