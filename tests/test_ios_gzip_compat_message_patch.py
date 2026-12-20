@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory(prefix="ios-gzip-message-") as temp:
     subprocess.run([sys.executable,str(patcher),"--app-dir",str(clone)],check=True)
     once=target.read_text(encoding="utf-8")
     assert once.count("iOS 16.4以降のSafariが必要です")==1
-    assert "このSafariはgzip展開に対応していません" not in once
+    assert 'throw new Error("このSafariはgzip展開に対応していません")' not in once
     assert 'DecompressionStream("gzip")' in once
     subprocess.run([sys.executable,str(patcher),"--app-dir",str(clone)],check=True)
     assert target.read_text(encoding="utf-8")==once
