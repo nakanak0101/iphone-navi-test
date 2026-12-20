@@ -5,7 +5,7 @@ import argparse
 def patch(source: str) -> str:
     marker='  async function ensureSearchData(region){'
     if marker in source:
-        required=('searchDataPromise','activeSearchRecords','searchDataGeneration','if(searchDataRegion!==region||searchDataGeneration!==generation)return false;','async function routeTo(destination)','async function startDemo()','for(let i=0;i<addresses.length;i++)pois.push(addresses[i]);','activeSearchRecords=pois;','if(poiBlob){')
+        required=('searchDataPromise','activeSearchRecords','searchDataGeneration','if(searchDataRegion!==region||searchDataGeneration!==generation)return false;','async function routeTo(destination)','async function startDemo()','for(let i=0;i<addresses.length;i++)pois.push(addresses[i]);','activeSearchRecords=pois;','if(poiBlob){','try{\\n    let result=null;','目的地検索またはルート計算に失敗しました:')
         missing=[x for x in required if x not in source]
         if 'activePois' in source or 'activeAddresses' in source:
             missing.append('legacy POI/address arrays still retained')
@@ -64,7 +64,7 @@ def patch(source: str) -> str:
     anchor='  function status(t){$("statusLine").textContent=t}\n'
     if source.count(anchor)!=1: raise ValueError('status function anchor not unique')
     source=source.replace(anchor,add_func+anchor,1)
-    source=source.replace('  function routeTo(destination){','  async function routeTo(destination){',1)
+    source=source.replace('  function routeTo(destination){\\n    let result=null;','  async function routeTo(destination){\\n    try{\\n    let result=null;',1)
     old_route='''      const hits=NaviOSMGraph.searchName(activePois.concat(activeAddresses),destination,1);'''
     new_route='''      const requestId=++routeRequestId, routeGraph=graph, routeRegion=graph.region;
       status("目的地検索データを読み込み中…");
