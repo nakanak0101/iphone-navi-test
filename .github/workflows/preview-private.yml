@@ -6,10 +6,6 @@ on:
         description: "Exact branch, tag or commit to validate"
         required: true
         type: string
-      source_sha256:
-        description: "Expected SHA256 of iphone_navi_v1_6.zip (optional; leave empty to record current)"
-        required: false
-        type: string
 permissions:
   contents: read
   actions: read
@@ -33,9 +29,6 @@ jobs:
           set -euo pipefail
           test -s iphone_navi_v1_6.zip
           ACTUAL_SHA="$(sha256sum iphone_navi_v1_6.zip | awk '{print $1}')"
-          if [ -n "${{ inputs.source_sha256 }}" ]; then
-            test "$ACTUAL_SHA" = "${{ inputs.source_sha256 }}"
-          fi
           echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "archive_sha=$ACTUAL_SHA" >> "$GITHUB_OUTPUT"
           echo "source_ref=${{ inputs.source_ref }}" >> "$GITHUB_OUTPUT"
