@@ -38,6 +38,7 @@ jobs:
           unzip -q iphone_navi_v1_6.zip -d "$ROOT"
           test -f "$APP/js/app.js"
           echo "APP_DIR=$APP" >> "$GITHUB_ENV"
+      # Run the same patch twice to assert idempotency before the regression test.
       - name: Apply compatibility message patch and test
         shell: bash
         run: |
