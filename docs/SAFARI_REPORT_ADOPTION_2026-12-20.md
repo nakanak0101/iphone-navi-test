@@ -119,3 +119,27 @@ A package-wide scan of JavaScript files found the `record.tags` fallback only in
 Implementation is isolated in Draft PR #48. Its dedicated GitHub Actions workflow completed one full run successfully on the pinned V1.6.1 source archive, including the existing address-search regression and new POI serializer/search fixtures. A second push-triggered validation run is in progress. The actual full Run #158 PBF rebuild with this patch has not yet been performed, so the sizes above are an exact-data transformation experiment, not yet a newly emitted full-package artifact.
 
 This experiment is POI slimming only. It does not yet implement POI/address lazy loading. No address schema, routing graph, schemaVersion 3, CSR/NAVICSR1, road eligibility or deployment behavior changed.
+
+
+## 10. Run #158 highway-class accounting and the claimed ~15% reduction
+
+The Run #158 build report contains per-highway compiled directed-edge counts. Total: 4,173,293 edges.
+
+| Highway class | Directed edges | Share |
+|---|---:|---:|
+| `track` | 637,501 | 15.276% |
+| `service` | 719,637 | 17.244% |
+| `raceway` | 3,056 | 0.073% |
+| `services` | 1,744 | 0.042% |
+| `rest_area` | 710 | 0.017% |
+| `corridor` | 438 | 0.010% |
+| `platform` | 296 | 0.007% |
+| `bus_stop` | 166 | 0.004% |
+| `elevator` | 80 | 0.002% |
+| `planned` | 52 | 0.001% |
+
+The 15% headline is numerically very close to removing every `track` edge (15.276%). It is not evidence that all `track` ways are non-vehicle roads. Run #158's own effective-access audit records many `track` ways as allowed under the current helper; the tracktype cross-tab also includes grade1 and other grades. A blanket track exclusion could remove legitimate vehicle access and rural POI connectivity.
+
+By contrast, the listed smaller non-road/facility-like classes above together account for only 6,553 edges (0.157%). Thus the claimed ~15% reduction is not achieved by merely removing the tiny obvious facility classes; it likely depends on a substantive decision about `track` or other major classes.
+
+Decision: **do not apply a 15% allowlist/filter based on the external percentage**. First define the vehicle policy, then compare the exact candidate on all canonical 90 directed IC/JCT OD and 181 rural POI fixtures. The canonical fixtures were not available in the current Run #158 package, so no route-quality Before/After result is claimed. Preserve `track`, `service`, `services`, and `rest_area` in the current graph until that evidence is available.
