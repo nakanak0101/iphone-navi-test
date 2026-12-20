@@ -1,0 +1,79 @@
+name: iPhone-like WebKit simulation (Run #165)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "GitHub Actions run ID containing iphone-navi-chiba-offline-package"
+        required: true
+        default: "50584649410"
+        type: string
+  push:
+    branches:
+      - parallel/iphone-webkit-simulation-20261220
+    paths:
+      - ".github/workflows/iphone-webkit-simulation.yml"
+      - "tests/iphone-safari-sim/**"
+      - "docs/IPHONE_WEBKIT_SIMULATION.md"
+  pull_request:
+    branches:
+      - integrate/v1.6.2-source-20261205
+    paths:
+      - ".github/workflows/iphone-webkit-simulation.yml"
+      - "tests/iphone-safari-sim/**"
+      - "docs/IPHONE_WEBKIT_SIMULATION.md"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: iphone-webkit-simulation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  webkit-mobile-simulation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NAVI_PACKAGE_DIR: ${{ github.workspace }}/.tmp/iphone-navi-run165
+      NAVI_REPORT_DIR: ${{ github.workspace }}/.tmp/iphone-webkit-report
+      NAVI_SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id || '50584649410' }}
+    steps:
+      - name: Checkout simulation harness
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download the pinned Chiba package artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: iphone-navi-chiba-offline-package
+          path: ${{ github.workspace }}/.tmp/iphone-navi-run165
+          run-id: ${{ github.event.inputs.source_run_id || '50584649410' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Audit the real Chiba package without loading the large graph
+        run: node tests/iphone-safari-sim/verify-run165.mjs
+
+      - name: Install pinned Playwright and WebKit dependencies
+        run: |
+          npm install --no-save --no-package-lock playwright@1.66.1
+          npx playwright install --with-deps webkit
+
+      - name: Run iPhone viewport, touch, GPS and offline lifecycle simulation
+        run: node tests/iphone-safari-sim/run-webkit-mobile.mjs
+
+      - name: Upload simulation report and offline screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-webkit-simulation-report
+          path: ${{ github.workspace }}/.tmp/iphone-webkit-report/
+          if-no-files-found: warn
+          retention-days: 14
