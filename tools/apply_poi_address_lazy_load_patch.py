@@ -5,8 +5,10 @@ import argparse
 def patch(source: str) -> str:
     marker='  async function ensureSearchData(region){'
     if marker in source:
-        required=('searchDataPromise','activeSearchRecords','searchDataGeneration','if(searchDataRegion!==region||searchDataGeneration!==generation)return false;','async function routeTo(destination)','async function startDemo()')
+        required=('searchDataPromise','activeSearchRecords','searchDataGeneration','if(searchDataRegion!==region||searchDataGeneration!==generation)return false;','async function routeTo(destination)','async function startDemo()','for(let i=0;i<addresses.length;i++)pois.push(addresses[i]);','activeSearchRecords=pois;')
         missing=[x for x in required if x not in source]
+        if 'activePois' in source or 'activeAddresses' in source:
+            missing.append('legacy POI/address arrays still retained')
         if missing: raise ValueError('partial lazy-load patch: '+', '.join(missing))
         return source
     old_decl='  let graph=NaviGraph, activePois=[], activeAddresses=[], destinationSnaps=[];'
