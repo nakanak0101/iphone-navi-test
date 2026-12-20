@@ -36,7 +36,7 @@ Safety details:
 
 Expected impact: less startup parse work and less memory overlap before map boot. It does **not** reduce routing JSON parse/graph-conversion peak, and the first destination search now pays POI/address parse latency.
 
-Run #165 host-only comparison (Node v24, one run per mode, explicit GC checkpoints): POI JSON decoded text was 25,224,251 JS string code units and address text 2,567,531. Parsing both retained about 67.3MB heap after GC before combining. Baseline `pois.concat(addresses)` retained about 67.34MB at the final checkpoint; in-place append retained about 67.57MB (+~0.22MB in this run). Total elapsed time was 1.80s baseline vs 1.30s candidate in this single host run. This supports the startup deferral/repeated-search-allocation rationale, but does **not** demonstrate a lower retained heap; the candidate's combined array can retain slightly more capacity. These figures are Node host measurements, not iPhone Safari results.
+Run #165 host-only comparison (Node v24, three runs per mode, explicit GC checkpoints): POI JSON decoded text was 25,224,251 JS string code units and address text 2,567,531. Parsing both retained about 67.34MB heap after GC before combining. Baseline `pois.concat(addresses)` retained about 67.34MB at the final checkpoint; in-place append retained about 67.57MB (+~0.22MB). Median total elapsed time was 1.431s baseline vs 1.416s candidate (near parity; individual timings varied). This supports the startup deferral/repeated-search-allocation rationale, but does **not** demonstrate a lower retained heap; the candidate's combined array can retain slightly more capacity. These figures are Node host measurements, not iPhone Safari results.
 
 ## Candidate B — shorten per-file download object lifetime
 
@@ -62,13 +62,11 @@ PR #48 remains the separate candidate for reducing stored POI payload by promoti
 - Run patchers twice and require identical output.
 - Node syntax checks for app/data-manager.
 - Existing graph consume, storage preflight/persistence, Service Worker isolation, Japanese address search, package integrity tests.
-- Lazy-loader contract: simultaneous calls, cache reuse, ordered results, failed fetch retry, missing/corrupt payload.
+- Lazy-loader contract: simultaneous calls, cache reuse, ordered results, failed fetch retry, malformed-payload rejection; absence of POI is optional so address-only search remains possible.
 - Download path: identical size/hash checks, PMTiles header validation, single-file sequential loop, same manifest commit semantics, previous generation retained until new manifest commits.
 - CI Run #50618782195 passed the exact archived app call-site audit, patch idempotency, syntax checks, and existing runtime regressions.
 - A Node VM fault-injection test exercises success, second-file fetch failure, size mismatch, SHA-256 mismatch, asset IndexedDB write failure, and manifest commit failure. It verifies failed updates preserve the old manifest and clean the incomplete new generation. This is a transaction-contract simulation, not an iOS IndexedDB implementation test.
 - The patcher now permits absent POI while still loading addresses; the exact Run #165 app source is tested to ensure the five known routeTo references remain accounted for.
-- Full Chiba PBF rebuild and canonical 90 directed IC/JCT OD +181 rural POI checks are still required for data-shape or routing changes.
-- Real iPhone Safari validation remains mandatory. Report JS heap, process memory (if available), device termination and phase timing separately.
 - Full Chiba PBF rebuild and canonical 90 directed IC/JCT OD +181 rural POI checks are still required for data-shape or routing changes.
 - Real iPhone Safari validation remains mandatory. Report JS heap, process memory (if available), device termination and phase timing separately.
 
