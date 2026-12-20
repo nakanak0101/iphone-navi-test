@@ -26,7 +26,7 @@ Safety details:
 - one in-flight Promise is shared by concurrent searches;
 - successful parsed records are cached for the active region;
 - a failed read/parse clears the Promise so the next search can retry;
-- the combined search array is built once instead of calling \`concat\` on every search;
+- address records are appended in order to the POI array, retaining one combined search array instead of separately retaining POI, address, and concatenated arrays;
 - a generation/graph guard discards stale results after a region/map reload;
 - the route button remains async-safe; demo start awaits its default route;
 - route graph, one-way logic, turn restrictions, GPS snap and MapLibre rendering are unchanged.
