@@ -97,7 +97,7 @@ export function simulateHeapGrowth({
     return {
       accepted: false,
       reason,
-      pushesAccepted: i,
+      pushesAccepted: size,
       size,
       capacity,
       liveBytes: capacity * heapEntryBytes(),
