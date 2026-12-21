@@ -1,0 +1,42 @@
+name: Run #153 reconstructed rural POI manifest validation
+
+on:
+  push:
+    branches:
+      - parallel/run153-route-audit-20261218
+    paths:
+      - "tests/fixtures/run153-rural-poi-181.csv"
+      - "tests/test_run153_rural_poi_manifest.py"
+      - ".github/workflows/validate-run153-poi-manifest.yml"
+      - "docs/PARALLEL_ROUTE_QUALITY_REVIEW_2026-12-18.md"
+  pull_request:
+    branches:
+      - experiment/routing-load-step1-validated-20261215
+    paths:
+      - "tests/fixtures/run153-rural-poi-181.csv"
+      - "tests/test_run153_rural_poi_manifest.py"
+      - ".github/workflows/validate-run153-poi-manifest.yml"
+      - "docs/PARALLEL_ROUTE_QUALITY_REVIEW_2026-12-18.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: run153-rural-poi-manifest-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  manifest-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate reconstructed 181-record manifest
+        run: python tests/test_run153_rural_poi_manifest.py
