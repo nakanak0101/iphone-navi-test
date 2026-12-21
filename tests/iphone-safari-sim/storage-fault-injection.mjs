@@ -249,6 +249,74 @@ export async function runStorageFaultInjection() {
       "The isolated IndexedDB database did not create the expected assets store");
     smokeDb.close();
 
+    // Check Blob structured-clone persistence independently of NaviDataManager.
+    // Some Linux WebKit builds reject Blob/File payloads in IndexedDB; do not
+    // misreport that engine limitation as an app transaction regression.
+    stage = "probe-standalone-blob-indexeddb";
+    const blobProbeName = isolatedDbName + "-blob-capability";
+    let blobProbeDb = null;
+    let blobPersistence = { supported: false, errorName: null, errorMessage: null };
+    try {
+      blobProbeDb = await new Promise((resolve, reject) => {
+        const request = originalOpen.call(indexedDB, blobProbeName, 1);
+        request.onupgradeneeded = () => request.result.createObjectStore("probe");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Blob probe database open failed"));
+        request.onblocked = () => reject(new Error("Blob probe database open blocked"));
+      });
+      const probeBlob = new Blob([new Uint8Array([98, 108, 111, 98])], {
+        type: "application/octet-stream"
+      });
+      await new Promise((resolve, reject) => {
+        const tx = blobProbeDb.transaction("probe", "readwrite");
+        tx.objectStore("probe").put(probeBlob, "blob");
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error || new Error("Blob probe write failed"));
+        tx.onabort = () => reject(tx.error || new Error("Blob probe write aborted"));
+      });
+      const roundTrip = await new Promise((resolve, reject) => {
+        const tx = blobProbeDb.transaction("probe", "readonly");
+        const request = tx.objectStore("probe").get("blob");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Blob probe read failed"));
+        tx.onabort = () => reject(tx.error || new Error("Blob probe read aborted"));
+      });
+      assert(roundTrip instanceof Blob, "IndexedDB Blob round-trip returned a non-Blob value");
+      assert(await roundTrip.text() === "blob", "IndexedDB Blob round-trip content mismatch");
+      blobPersistence = { supported: true, errorName: null, errorMessage: null };
+    } catch (error) {
+      blobPersistence = {
+        supported: false,
+        errorName: error && error.name || "UnknownError",
+        errorMessage: error && error.message != null ? String(error.message) : String(error)
+      };
+    } finally {
+      try { blobProbeDb?.close(); } catch (_) {}
+      await new Promise(resolve => {
+        const request = originalOpen.call(indexedDB, blobProbeName);
+        request.onsuccess = () => {
+          request.result.close();
+          const deletion = indexedDB.deleteDatabase(blobProbeName);
+          deletion.onsuccess = deletion.onerror = deletion.onblocked = resolve;
+        };
+        request.onerror = request.onblocked = resolve;
+      });
+    }
+    if (!blobPersistence.supported) {
+      return {
+        result: "BLOCKED",
+        stage: "standalone-blob-indexeddb-capability",
+        errorName: blobPersistence.errorName,
+        errorMessage: blobPersistence.errorMessage,
+        scenarios: [],
+        limitations: [
+          "Standalone Blob structured-clone persistence failed in this Linux Playwright WebKit build.",
+          "App-level IndexedDB Blob transaction fault scenarios were not run; this is an environment capability blocker, not a pass.",
+          "Native iOS Safari must be measured separately."
+        ]
+      };
+    }
+
     stage = "install-storage-estimate-override";
     installStorageEstimate();
 
