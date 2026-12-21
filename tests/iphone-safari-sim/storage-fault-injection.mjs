@@ -75,14 +75,15 @@ export async function runStorageFaultInjection() {
             "Content-Type": "application/octet-stream"
           }});
         }
-        if (activePackage.version.startsWith("old-fi-")) {
-          return new Response(new Uint8Array([111, 108, 100, 33]), {
-            status: 200, headers: { "Content-Type": "application/octet-stream" }
-          });
-        }
-        const bytes = url.pathname.endsWith("/routing.bin")
-          ? new Uint8Array([1, 2, 3, 4])
-          : new Uint8Array([5, 6, 7, 8]);
+        const isPreviousGeneration = activePackage.version.startsWith("old-fi-");
+        const bytes = isPreviousGeneration
+          ? new Uint8Array([111, 108, 100, 33])
+          : url.pathname.endsWith("/routing.bin")
+            ? new Uint8Array([1, 2, 3, 4])
+            : new Uint8Array([5, 6, 7, 8]);
+        // Use the same minimal fetch-response shape for every fixture generation.
+        // A native Response.blob() creates a WebKit-backed Blob that this
+        // Linux WebKit IndexedDB test build cannot persist reliably.
         const blob = new Blob([bytes], { type: "application/octet-stream" });
         return {
           ok: true,
