@@ -80,6 +80,16 @@ class PlannedHighwayExclusionCandidateTests(unittest.TestCase):
         self.assertTrue(all(edge["speed"] == 15.0 for edge in service_edges))
         self.assertTrue(all(edge["speed"] == 25.0 for edge in residential_edges))
 
+    def test_candidate_keeps_track_services_and_rest_area_compiling(self):
+        # The narrow planned-only candidate must not silently remove other
+        # disputed classes while the real 90/181 route gate is still pending.
+        for highway in ("track", "services", "rest_area"):
+            with self.subTest(highway=highway):
+                _, edges = compile_way(self.patched, highway + "-1", highway)
+                self.assertEqual(len(edges), 4)
+                self.assertTrue(all(edge["highway"] == highway for edge in edges))
+                self.assertTrue(all(edge["speed"] == 25.0 for edge in edges))
+
     def test_candidate_changes_only_the_exclusion_membership(self):
         self.assertEqual(self.patched.SPEED, self.baseline.SPEED)
         self.assertEqual(self.patched.ALLOWED, self.baseline.ALLOWED)
