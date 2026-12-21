@@ -59,6 +59,25 @@ url_line=$(grep -nFx -- "$DATED_URL" "$TMP/download.args" | cut -d: -f1)
   exit 1
 }
 
+# An explicit dated source pin bypasses latest redirect resolution.
+RUN158_URL="https://download.geofabrik.de/asia/japan/kanto/kanto-261217.osm.pbf"
+CAPTURE_ARGS="$TMP/override.args" \
+CAPTURE_RESOLVE="$TMP/override-resolve.args" \
+REAL_CURL_PATH="$TMP/fake-curl" \
+GEOFABRIK_KANTO_PBF_URL="$RUN158_URL" \
+  bash "$WRAPPER" --fail --location --output "$TMP/kanto-run158.pbf" "$LATEST_URL" 2>"$TMP/override.log"
+for expected in --connect-timeout 30 --max-time 5400 --continue-at - "$RUN158_URL"; do
+  grep -Fx -- "$expected" "$TMP/override.args" >/dev/null || {
+    echo "Explicit source pin did not reach curl: $expected" >&2
+    exit 1
+  }
+done
+grep -Fq "Geofabrik Kanto download pinned to dated asset URL: $RUN158_URL" "$TMP/override.log"
+if [[ -e "$TMP/override-resolve.args" ]]; then
+  echo "Explicit source pin must bypass latest-redirect resolution" >&2
+  exit 1
+fi
+
 # A metadata-only request remains single-shot and must not receive resume.
 CAPTURE_ARGS="$TMP/head.args" REAL_CURL_PATH="$TMP/fake-curl" \
   bash "$WRAPPER" --head "$LATEST_URL"
