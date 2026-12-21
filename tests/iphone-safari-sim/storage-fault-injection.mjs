@@ -9,6 +9,9 @@ export async function runStorageFaultInjection() {
   const scenarioNames = [];
   const originalFetch = window.fetch;
   const originalPut = IDBObjectStore.prototype.put;
+  const dbPrototype = IDBDatabase.prototype;
+  const originalTransaction = dbPrototype.transaction;
+  const idbDiagnostics = [];
   const idbFactoryPrototype = Object.getPrototypeOf(indexedDB);
   const originalOpen = idbFactoryPrototype.open;
   const isolatedDbName = "iphone-navi-fault-injection-v1";
@@ -19,6 +22,8 @@ export async function runStorageFaultInjection() {
   let activePackage = null;
   let quota = { usage: 0, quota: 1024 * 1024 };
   let fileFetchCount = 0;
+  const fileFetchRequests = [];
+  const progressEvents = [];
   let interruptPoiOnce = false;
   let stage = "setup";
 
@@ -57,6 +62,7 @@ export async function runStorageFaultInjection() {
       }
       if (url.pathname.includes("/fault-fixtures/")) {
         fileFetchCount++;
+        fileFetchRequests.push({url:url.href,packageVersion:activePackage.version});
         if (url.pathname.endsWith("/poi.bin") && interruptPoiOnce) {
           interruptPoiOnce = false;
           const body = new ReadableStream({
@@ -139,7 +145,16 @@ export async function runStorageFaultInjection() {
     installFetch(makePackage(version));
     quota = { usage: 0, quota: 1024 * 1024 };
     stage = "seed-" + label + ":download";
-    const result = await manager.download("chiba");
+    progressEvents.length = 0;
+    let result;
+    try {
+      result = await manager.download("chiba", progress => progressEvents.push({...progress}));
+    } catch (error) {
+      const message = error && error.message != null ? String(error.message) : String(error);
+      throw new Error("Seed download failed: " + message + "; " + JSON.stringify({
+        fileFetchCount, fileFetchRequests, progressEvents, idbDiagnostics
+      }));
+    }
     assert(result && result.files === 2, "Could not install previous-generation fixture");
     stage = "seed-" + label + ":read-manifest";
     const manifest = await manager.installed("chiba");
@@ -180,6 +195,25 @@ export async function runStorageFaultInjection() {
         return originalOpen.call(this, name === "iphone-navi" ? isolatedDbName : name, version);
       }
     });
+    stage = "install-indexeddb-diagnostics";
+    dbPrototype.transaction = function(...args) {
+      const tx = originalTransaction.apply(this, args);
+      try {
+        tx.addEventListener("error", () => idbDiagnostics.push({
+          database: this.name, mode: tx.mode, event: "error",
+          errorName: tx.error?.name || null,
+          errorMessage: tx.error?.message || null,
+          errorCode: tx.error?.code ?? null
+        }));
+        tx.addEventListener("abort", () => idbDiagnostics.push({
+          database: this.name, mode: tx.mode, event: "abort",
+          errorName: tx.error?.name || null,
+          errorMessage: tx.error?.message || null,
+          errorCode: tx.error?.code ?? null
+        }));
+      } catch (_) {}
+      return tx;
+    };
     stage = "indexeddb-smoke-manager-open";
     await manager.installed("chiba");
     stage = "indexeddb-smoke-open";
@@ -301,10 +335,15 @@ export async function runStorageFaultInjection() {
       errorCode: error && error.code != null ? error.code : null,
       errorProperties: error ? Object.getOwnPropertyNames(error).reduce((out, key) => { try { out[key] = String(error[key]); } catch (_) {} return out; }, {}) : null,
       errorStack: error && error.stack || null,
+      diagnostics: {
+        fileFetchCount, fileFetchRequests, progressEvents,
+        idbDiagnostics: idbDiagnostics.slice(-20)
+      },
       scenarios: scenarioNames
     };
   } finally {
     IDBObjectStore.prototype.put = originalPut;
+    dbPrototype.transaction = originalTransaction;
     window.fetch = originalFetch;
     try {
       if (storageManager) {
