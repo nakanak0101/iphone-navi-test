@@ -14,6 +14,7 @@ export async function runStorageFaultInjection() {
   let quota = { usage: 0, quota: 1024 * 1024 };
   let fileFetchCount = 0;
   let interruptPoiOnce = false;
+  let stage = "setup";
 
   function installStorageEstimate() {
     Object.defineProperty(navigator, "storage", {
@@ -155,6 +156,7 @@ export async function runStorageFaultInjection() {
     installStorageEstimate();
 
     // 1. A known insufficient quota must stop before any regional file transfer.
+    stage = "quota-preflight";
     const previousQuota = await seedPreviousManifest("quota");
     const quotaVersion = "fi-quota";
     installFetch(makePackage(quotaVersion));
@@ -169,6 +171,7 @@ export async function runStorageFaultInjection() {
     scenarioNames.push("known-quota-insufficient:PASS");
 
     // 2. A quota-like write failure on the second file must roll back the partial generation.
+    stage = "asset-write-failure";
     const previousAsset = await seedPreviousManifest("asset-write");
     const assetVersion = "fi-asset-write";
     installFetch(makePackage(assetVersion));
@@ -192,6 +195,7 @@ export async function runStorageFaultInjection() {
     scenarioNames.push("asset-write-quota-failure:PASS");
 
     // 3. A failed atomic manifest commit must leave the prior manifest and assets intact.
+    stage = "manifest-commit-failure";
     const previousManifest = await seedPreviousManifest("manifest-commit");
     const manifestVersion = "fi-manifest-commit";
     installFetch(makePackage(manifestVersion));
@@ -223,6 +227,7 @@ export async function runStorageFaultInjection() {
     await assertNoNewFixtureAssets(retryVersion, "interrupted download");
 
     // Retry starts at the first file; this is a clean restart, not byte-range resume.
+    stage = "retry-after-interruption";
     const retryResult = await manager.download("chiba");
     assert(retryResult && retryResult.files === 2, "Retry did not install both package files");
     const installed = await manager.installed("chiba");
@@ -237,9 +242,11 @@ export async function runStorageFaultInjection() {
       "Previous generation asset was not removed after successful commit");
     scenarioNames.push("stream-interruption-cleanup-and-retry:PASS");
 
+    stage = "success-cleanup";
     await manager.remove("chiba");
     return {
       result: "PASS",
+      stage: "complete",
       scenarios: scenarioNames,
       fileFetches: fileFetchCount,
       storage: "real Playwright WebKit IndexedDB with injected put failures",
@@ -249,14 +256,25 @@ export async function runStorageFaultInjection() {
         "Interrupted download retries from the beginning; byte-range resume is not implemented or claimed."
       ]
     };
+  } catch (error) {
+    return {
+      result: "FAIL",
+      stage,
+      errorName: error && error.name || "UnknownError",
+      errorMessage: error && error.message || String(error),
+      errorStack: error && error.stack || null,
+      scenarios: scenarioNames
+    };
   } finally {
     IDBObjectStore.prototype.put = originalPut;
     window.fetch = originalFetch;
-    if (storageDescriptor) {
-      Object.defineProperty(navigator, "storage", storageDescriptor);
-    } else {
-      delete navigator.storage;
-    }
+    try {
+      if (storageDescriptor) {
+        Object.defineProperty(navigator, "storage", storageDescriptor);
+      } else {
+        delete navigator.storage;
+      }
+    } catch (_) {}
     await clearFixtureState().catch(() => {});
   }
 }
