@@ -289,3 +289,14 @@ Eight topology-linked candidate Ways are absent from the emitted edge set:
 The build report separately counts 1,282 retained `motorway_link` Ways and 69,667 retained `service` Ways with zero compiled edges region-wide. Therefore, the eight absent facility-adjacent Ways are consistent with the builder's broader zero-edge disposition and are not automatically an audit defect. The current aggregate `sourcePbfDispositionCounts` records access/oneway/geometry rejections by class, but does not map the specific eight IDs to a unique rejection reason. More per-Way collector disposition tracing is required before assigning one.
 
 No production route policy, highway eligibility, speed, access or facility polygon was changed by this crosswalk. Keep `SchemaVersion 3 JSON.gz` authoritative and `CSR/NAVICSR1` experimental/default-off. Do not blanket-exclude `rest_area/services` or closed facility ways based only on these data.
+
+
+### Reproducibility tooling
+
+The Run #169 PA/SA topology-to-edge crosswalk is now implemented as a separate diagnostic CLI in PR #44: `tools/audit_facility_way_edge_presence.go`. It reads the exact build report, requires a fresh `kanto-261217.osm.pbf` / 2026-12-17 source snapshot, validates the facility sample-limit accounting, and streams the routing gzip `edges` array once. It reports matched and absent facility↔road pairs separately, per-road-class directed edge counts, access/oneway metadata and any sample truncation.
+
+Its 13 fixture tests cover source freshness and date, scope, report count consistency, facility sample cap/truncation, duplicate pairs within one facility, a road Way shared by different facilities, present/absent edges, edge-count reconciliation, missing edge arrays and corrupt gzip. Both GitHub Actions validations passed:
+- Push Run #11: `50800467519`.
+- Pull-request Run #12: `50800477674`.
+
+The CLI tests use synthetic fixtures and do not rebuild the PBF. The 41/49 and 741-edge numbers above remain the separate fresh Run #169 measurement. The tool does not infer route selection or legal/physical access.
