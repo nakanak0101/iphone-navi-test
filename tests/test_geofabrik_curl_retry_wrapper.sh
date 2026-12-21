@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Isolate the default latest-resolution regression from any workflow-level source pin.
+unset GEOFABRIK_KANTO_PBF_URL || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WRAPPER="$ROOT/tools/ci/curl-retry-wrapper.sh"
@@ -58,6 +60,43 @@ url_line=$(grep -nFx -- "$DATED_URL" "$TMP/download.args" | cut -d: -f1)
   echo "Transfer options must appear before the pinned URL" >&2
   exit 1
 }
+
+# An explicit dated source pin bypasses latest redirect resolution.
+RUN158_URL="https://download.geofabrik.de/asia/japan/kanto/kanto-261217.osm.pbf"
+CAPTURE_ARGS="$TMP/override.args" \
+CAPTURE_RESOLVE="$TMP/override-resolve.args" \
+REAL_CURL_PATH="$TMP/fake-curl" \
+GEOFABRIK_KANTO_PBF_URL="$RUN158_URL" \
+  bash "$WRAPPER" --fail --location --output "$TMP/kanto-run158.pbf" "$LATEST_URL" 2>"$TMP/override.log"
+for expected in --connect-timeout 30 --max-time 5400 --continue-at - "$RUN158_URL"; do
+  grep -Fx -- "$expected" "$TMP/override.args" >/dev/null || {
+    echo "Explicit source pin did not reach curl: $expected" >&2
+    exit 1
+  }
+done
+grep -Fq "Geofabrik Kanto download pinned to dated asset URL: $RUN158_URL" "$TMP/override.log"
+if [[ -e "$TMP/override-resolve.args" ]]; then
+  echo "Explicit source pin must bypass latest-redirect resolution" >&2
+  exit 1
+fi
+
+# The explicit PBF source pin must also pin its checksum file.
+RUN158_MD5_URL="${RUN158_URL}.md5"
+CAPTURE_ARGS="$TMP/md5-override.args" \
+REAL_CURL_PATH="$TMP/fake-curl" \
+GEOFABRIK_KANTO_PBF_URL="$RUN158_URL" \
+  bash "$WRAPPER" --fail --location --retry 3 --retry-all-errors "$LATEST_URL.md5" 2>"$TMP/md5-override.log"
+for expected in --retry 3 --retry-all-errors "$RUN158_MD5_URL"; do
+  grep -Fx -- "$expected" "$TMP/md5-override.args" >/dev/null || {
+    echo "Explicit PBF pin did not select its matching checksum URL: $expected" >&2
+    exit 1
+  }
+done
+if grep -Fx -- "$LATEST_URL.md5" "$TMP/md5-override.args" >/dev/null; then
+  echo "Pinned PBF download must not verify against the latest checksum" >&2
+  exit 1
+fi
+grep -Fq "Geofabrik Kanto checksum pinned to dated asset URL: $RUN158_MD5_URL" "$TMP/md5-override.log"
 
 # A metadata-only request remains single-shot and must not receive resume.
 CAPTURE_ARGS="$TMP/head.args" REAL_CURL_PATH="$TMP/fake-curl" \

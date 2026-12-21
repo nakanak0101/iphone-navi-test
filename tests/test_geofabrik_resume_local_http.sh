@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# The local HTTP fixture must exercise redirect/resume logic, not a public-source override.
+unset GEOFABRIK_KANTO_PBF_URL || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WRAPPER="$ROOT/tools/ci/curl-retry-wrapper.sh"
