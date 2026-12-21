@@ -11,10 +11,15 @@ if [[ ! -x "$real_curl" ]]; then
 fi
 
 is_geofabrik_pbf=0
+is_geofabrik_md5=0
 is_head_request=0
 source_url=""
+source_md5_url=""
 for arg in "$@"; do
   case "$arg" in
+    *kanto-latest.osm.pbf.md5|*kanto-*.osm.pbf.md5)
+      is_geofabrik_md5=1
+      ;;
     *kanto-latest.osm.pbf|*kanto-*.osm.pbf)
       is_geofabrik_pbf=1
       ;;
@@ -23,11 +28,44 @@ for arg in "$@"; do
       ;;
   esac
   case "$arg" in
+    http://*kanto-*.osm.pbf.md5|https://*kanto-*.osm.pbf.md5)
+      source_md5_url="$arg"
+      ;;
     http://*kanto-*.osm.pbf|https://*kanto-*.osm.pbf)
       source_url="$arg"
       ;;
   esac
 done
+
+# Keep the checksum paired with an explicitly pinned PBF. The build script
+# still asks for kanto-latest.osm.pbf.md5, so rewrite that URL to the same
+# dated asset before invoking curl.
+if [[ "$is_geofabrik_md5" -eq 1 ]]; then
+  pinned_url="${GEOFABRIK_KANTO_PBF_URL:-}"
+  if [[ "$source_md5_url" == *kanto-latest.osm.pbf.md5 && -n "$pinned_url" ]]; then
+    if [[ ! "$pinned_url" =~ ^https://download\.geofabrik\.de/asia/japan/kanto/kanto-[0-9]{6}\.osm\.pbf$ ]]; then
+      echo "Geofabrik wrapper: GEOFABRIK_KANTO_PBF_URL must be a dated public Kanto PBF URL" >&2
+      exit 22
+    fi
+    resolved_md5_url="${pinned_url}.md5"
+    rewritten=()
+    replaced=0
+    for arg in "$@"; do
+      if [[ "$arg" == "$source_md5_url" ]]; then
+        rewritten+=("$resolved_md5_url")
+        replaced=1
+      else
+        rewritten+=("$arg")
+      fi
+    done
+    if [[ "$replaced" -ne 1 ]]; then
+      echo "Geofabrik wrapper: could not replace latest checksum URL with the dated PBF checksum URL" >&2
+      exit 22
+    fi
+    echo "Geofabrik Kanto checksum pinned to dated asset URL: $resolved_md5_url" >&2
+    exec "$real_curl" "${rewritten[@]}"
+  fi
+fi
 
 if [[ "$is_geofabrik_pbf" -eq 1 ]]; then
   transfer_options=(--connect-timeout 30 --max-time 5400)
