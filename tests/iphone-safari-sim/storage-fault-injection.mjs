@@ -214,6 +214,26 @@ export async function runStorageFaultInjection() {
       } catch (_) {}
       return tx;
     };
+    stage = "install-indexeddb-request-diagnostics";
+    IDBObjectStore.prototype.put = function(value, key) {
+      const request = originalPut.call(this, value, key);
+      try {
+        request.addEventListener("error", event => {
+          const target = event.target || request;
+          idbDiagnostics.push({
+            database: this.transaction?.db?.name || null,
+            store: this.name,
+            operation: "put",
+            key: typeof key === "string" ? key : String(key),
+            errorName: target.error?.name || null,
+            errorMessage: target.error?.message || null,
+            errorCode: target.error?.code ?? null,
+            errorResult: target.error == null ? String(target.error) : null
+          });
+        });
+      } catch (_) {}
+      return request;
+    };
     stage = "indexeddb-smoke-manager-open";
     await manager.installed("chiba");
     stage = "indexeddb-smoke-open";
