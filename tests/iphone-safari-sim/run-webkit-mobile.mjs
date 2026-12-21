@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
 import { webkit } from "playwright";
+import { runStorageFaultInjection } from "./storage-fault-injection.mjs";
 
 const packageDir = path.resolve(process.env.NAVI_PACKAGE_DIR || "");
 const reportDir = path.resolve(process.env.NAVI_REPORT_DIR || "test-results/iphone-safari-sim");
@@ -241,6 +242,10 @@ async function main() {
     await page.screenshot({ path: path.join(reportDir, "iphone-13-webkit-offline.png"), fullPage: true });
     await context.setOffline(false);
 
+    // Exercise the packaged data-manager.js against real WebKit IndexedDB with isolated faults.
+    const storageFaultInjection = await page.evaluate(runStorageFaultInjection);
+    assert(storageFaultInjection.result === "PASS", "Storage fault-injection suite did not pass");
+
     // Exercise portrait -> landscape -> portrait in one cached context.
     await page.setViewportSize({ width: 844, height: 390 });
     const landscape = await page.evaluate(() => ({
@@ -349,6 +354,7 @@ async function main() {
       storage,
       lifecycle,
       quotaProbe,
+      storageFaultInjection,
       performanceMemory: heap,
       pageErrors,
       consoleErrors,
