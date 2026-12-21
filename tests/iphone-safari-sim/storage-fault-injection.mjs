@@ -83,9 +83,15 @@ export async function runStorageFaultInjection() {
         const bytes = url.pathname.endsWith("/routing.bin")
           ? new Uint8Array([1, 2, 3, 4])
           : new Uint8Array([5, 6, 7, 8]);
-        return new Response(bytes, { status: 200, headers: {
-          "Content-Type": "application/octet-stream"
-        }});
+        const blob = new Blob([bytes], { type: "application/octet-stream" });
+        return {
+          ok: true,
+          status: 200,
+          body: null,
+          headers: { get: name => name.toLowerCase() === "content-type"
+            ? "application/octet-stream" : null },
+          blob: async () => blob
+        };
       }
       return originalFetch(input, options);
     };
