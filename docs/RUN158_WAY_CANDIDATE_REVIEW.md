@@ -240,3 +240,52 @@ The original Run #158 PBF itself is not included in the offline package artifact
 The Run #158 emitted graph crosswalk remains useful for targeted inspection: rest_area way 444687410 generated 102 directed edge records, and services way 170351725 generated 78. This confirms their sequential geometry was compiled into routing edges, but it does not give their exact connection to motorway_link or service-road ways. No entry point, legal access, or physical passability conclusion is made here.
 
 Next evidence required for the exact facility audit is the original dated PBF or a source-side artifact that includes the full node-reference sequences for all selected facility outlines and nearby retained road ways. With that input, rerun the PR #34 audit on Run #158 and then correlate each shared-node link with directed emitted edges and route sequences. Until then, do not filter closed service-area outlines or change any access policy.
+
+
+## 12. Fresh Run #169 PA/SA topology-to-edge crosswalk (2026-12-21)
+
+A fresh full source build was completed by PR #34 / Run #169 using the same pinned `kanto-261217.osm.pbf` (2026-12-17). The embedded `regionalFacilityAdjacencyAudit` was independently read from the exact Run #169 `build-report.json` and matched against the emitted `chiba-routing.json.gz` with a streaming Go decoder. The decoder scanned all 4,173,293 directed edge records without materializing the complete routing JSON object.
+
+Source identity and graph counts:
+- `freshSourceBuild=true`; source PBF `kanto-261217.osm.pbf` dated 2026-12-17.
+- 1,945,027 graph nodes, 4,173,293 directed routing edges, 90,734 POIs.
+- Facility feature ways: 96 (39 `rest_area`, 57 `services`).
+- 25 facility outlines share retained-road OSM node IDs, representing 49 facility↔road Way pairs.
+
+Crosswalk result:
+| Evidence | Count |
+|---|---:|
+| Facility↔road topology pairs | 49 |
+| Shared-road Ways found in emitted routing edges | 41 |
+| Shared-road Ways absent from emitted routing edges | 8 |
+| Distinct facilities with at least one matched edge Way | 21 |
+| Directed edges attributed to the 41 matched Ways | 741 |
+| Routing edge records scanned | 4,173,293 |
+
+Matched road-way classes:
+| Road class | Ways matched | Directed edges |
+|---|---:|---:|
+| service | 21 | 214 |
+| motorway_link | 13 | 117 |
+| track | 3 | 90 |
+| residential | 2 | 4 |
+| trunk | 1 | 52 |
+| tertiary | 1 | 264 |
+
+This adds a second evidence layer beyond shared-node topology: the road Way ID appears in the emitted edge set. It still does not show that the normal PWA router selected the edge, that the geometry is physically drivable, or that access is legal for every user/purpose.
+
+Representative matched examples:
+- 酒々井PA (下り), facility Way `444687410`: access-ramp Ways `43765344` and `444687408` emit 16 and 33 directed `motorway_link` edges respectively, each carrying `motorcar=designated` in the source audit. Two adjacent residential Ways `999882362` and `999882363` also emit two edges each, but the shared node is at a residential road endpoint and does not prove public access into the PA.
+- 大栄PA (下り)/(上り), facility Ways `351309183` / `351309184`, each have two shared `motorway_link` Ways, all present in routing output.
+- 道の駅とみうら 枇杷倶楽部, facility Way `234949774`, has three matched parking-aisle/service Ways (`320607991`, `320607997`, `320608000`) emitting 3, 8, and 10 edges, plus `track` Way `124672635` emitting 22 edges.
+- 京葉市川PA (下り), facility Way `585183154`, has five matching road Ways: one `motorway_link` (5 edges) and four `service` Ways (2, 3, 11, and 9 edges).
+
+Eight topology-linked candidate Ways are absent from the emitted edge set:
+- 加平PA (下り), facility `250488075`: `250488078` (`motorway_link`), `250488079` (`service/parking_aisle`), `250488080` (`motorway_link`).
+- 千代田PA (下り), facility `443282810`: `62162289` and `423592908` (both `motorway_link`).
+- 千代田PA (上り), facility `443282841`: `61404154` and `423592915` (both `motorway_link`).
+- 駒形PA (上り), facility `507858409`: `154971211` (`service` with `motorcar=designated`).
+
+The build report separately counts 1,282 retained `motorway_link` Ways and 69,667 retained `service` Ways with zero compiled edges region-wide. Therefore, the eight absent facility-adjacent Ways are consistent with the builder's broader zero-edge disposition and are not automatically an audit defect. The current aggregate `sourcePbfDispositionCounts` records access/oneway/geometry rejections by class, but does not map the specific eight IDs to a unique rejection reason. More per-Way collector disposition tracing is required before assigning one.
+
+No production route policy, highway eligibility, speed, access or facility polygon was changed by this crosswalk. Keep `SchemaVersion 3 JSON.gz` authoritative and `CSR/NAVICSR1` experimental/default-off. Do not blanket-exclude `rest_area/services` or closed facility ways based only on these data.
