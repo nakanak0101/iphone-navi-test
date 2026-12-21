@@ -80,6 +80,24 @@ if [[ -e "$TMP/override-resolve.args" ]]; then
   exit 1
 fi
 
+# The explicit PBF source pin must also pin its checksum file.
+RUN158_MD5_URL="${RUN158_URL}.md5"
+CAPTURE_ARGS="$TMP/md5-override.args" \
+REAL_CURL_PATH="$TMP/fake-curl" \
+GEOFABRIK_KANTO_PBF_URL="$RUN158_URL" \
+  bash "$WRAPPER" --fail --location --retry 3 --retry-all-errors "$LATEST_URL.md5" 2>"$TMP/md5-override.log"
+for expected in --retry 3 --retry-all-errors "$RUN158_MD5_URL"; do
+  grep -Fx -- "$expected" "$TMP/md5-override.args" >/dev/null || {
+    echo "Explicit PBF pin did not select its matching checksum URL: $expected" >&2
+    exit 1
+  }
+done
+if grep -Fx -- "$LATEST_URL.md5" "$TMP/md5-override.args" >/dev/null; then
+  echo "Pinned PBF download must not verify against the latest checksum" >&2
+  exit 1
+fi
+grep -Fq "Geofabrik Kanto checksum pinned to dated asset URL: $RUN158_MD5_URL" "$TMP/md5-override.log"
+
 # A metadata-only request remains single-shot and must not receive resume.
 CAPTURE_ARGS="$TMP/head.args" REAL_CURL_PATH="$TMP/fake-curl" \
   bash "$WRAPPER" --head "$LATEST_URL"
