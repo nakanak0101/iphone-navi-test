@@ -1,0 +1,79 @@
+name: iPhone-like lifecycle follow-up (Run #165)
+
+on:
+  push:
+    branches:
+      - parallel/iphone-graph-load-stress-20261221
+    paths:
+      - "tests/iphone-safari-sim/**"
+      - ".github/workflows/iphone-webkit-followup.yml"
+      - "docs/WEBKIT_LIFECYCLE_AND_CSR_FOLLOWUP_AUDIT.md"
+  pull_request:
+    branches:
+      - integrate/v1.6.2-source-20261205
+    paths:
+      - "tests/iphone-safari-sim/**"
+      - ".github/workflows/iphone-webkit-followup.yml"
+      - "docs/WEBKIT_LIFECYCLE_AND_CSR_FOLLOWUP_AUDIT.md"
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Run containing iphone-navi-chiba-offline-package"
+        required: true
+        default: "50584649410"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: iphone-webkit-followup-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  webkit-followup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NAVI_PACKAGE_DIR: ${{ github.workspace }}/.tmp/iphone-navi-run165
+      NAVI_REPORT_DIR: ${{ github.workspace }}/.tmp/iphone-webkit-followup-report
+      NAVI_SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id || '50584649410' }}
+    steps:
+      - name: Checkout isolated harness
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download source package artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: iphone-navi-chiba-offline-package
+          path: ${{ github.workspace }}/.tmp/iphone-navi-run165
+          run-id: ${{ github.event.inputs.source_run_id || '50584649410' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Audit package integrity
+        run: node tests/iphone-safari-sim/verify-run165.mjs
+
+      - name: Install Playwright WebKit
+        run: |
+          npm install --no-save --no-package-lock playwright@1.66.1
+          npx playwright install --with-deps webkit
+
+      - name: Run mobile WebKit and lifecycle probes
+        run: node tests/iphone-safari-sim/run-webkit-mobile.mjs
+
+      - name: Upload follow-up report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-webkit-followup-report
+          path: ${{ github.workspace }}/.tmp/iphone-webkit-followup-report/
+          if-no-files-found: warn
+          retention-days: 14
