@@ -8,9 +8,9 @@ Status: Draft-only parallel work based on the current V1.6.2 integration branch.
 
 - Source branch: `integrate/v1.6.2-source-20261205`
 - Baseline archive: `iphone_navi_v1_6.zip`
-- Archive SHA-1 (Git blob): `0b89fbfec0f8d3409186d85b3033c88afa263edd`
+- Archive Git blob SHA: `0b89fbfec0f8d3409186d85b3033c88afa263edd`
 - Existing deterministic patch chain includes Japanese search, graph consume/memory, storage preflight, storage persistence, and Service Worker network-only region-data handling.
-- Existing working tree explicitly treats the baseline archive plus patchers as the source of truth; the separate app-tree ZIP is not substituted.
+- The baseline archive plus patchers remain the source of truth; the separate app-tree ZIP is not substituted.
 
 ## Confirmed WebKit simulation evidence (PR #57, Run #33)
 
@@ -35,7 +35,7 @@ These results are browser smoke-test evidence only, not proof of iOS Safari proc
 3. Runtime compatibility: keep schemaVersion 3 JSON.gz and existing IndexedDB store/key/manifest contracts unchanged.
 4. Graph conversion: retain consume path as opt-in; it runs after JSON.parse and therefore cannot be claimed to reduce JSON parse peak.
 
-PR #53 contains candidate patchers and Node fault-injection tests; it must remain separately reviewed before transplanting any change. This PR records the cross-cutting acceptance gates so the web runtime work does not mistake a patcher fixture for browser/device validation.
+PR #53 contains candidate patchers and Node fault-injection tests; it remains a separately reviewed candidate and is not transplanted by this documentation PR.
 
 ## Required next checks
 
