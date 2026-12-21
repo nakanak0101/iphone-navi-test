@@ -119,3 +119,45 @@ The separate `reasons` / `dimensions` summaries are overlapping tag/member views
 ### Decision boundary
 
 No highway class or access policy is changed by Run #158. The previous 181-rural-POI and 90-directed-IC OD gates remain required for any future candidate policy change. In particular, the measured `track` / `service` counts do not justify a global filter, and shared nodes around `rest_area`/facility outlines do not prove a legal physical entrance. Any next audit must tie candidate OSM way IDs to actual selected route edges, direction, snap candidates, and route before/after deltas.
+
+
+## Reconstructed Run #153 rural POI case manifest (2026-12-21)
+
+A stable destination manifest has now been reconstructed from the exact Run #153 package artifacts. The original historical 181-row input file/script was not present in the inspected diagnostics or docs, so this is explicitly a **deterministic reconstruction**, not a claim that the original source manifest itself was recovered.
+
+### Provenance
+
+- Source workflow: Run #153, ID `50295381526`, successful fresh source build.
+- Source PBF: `kanto-261217.osm.pbf`, dated 2026-12-17; `freshSourceBuild=true`.
+- Graph: 1,945,027 nodes; 4,173,293 directed edges; 90,734 POIs.
+- Exact Run #153 `chiba-poi.json.gz` SHA-256: `aa4ee60523785ab294e405d2f82019545a60137a703cc8690c5c8bc1436b2ed4`.
+- Exact Run #153 `chiba-routing.json.gz` SHA-256: `d483862bf1821a5f24ba9515e92dc60610ea6d4b0040e80ac2bf9758228bd0a8`.
+- Offline package artifact ID: `17228668763`; diagnostics artifact ID: `17228913390`.
+
+### Deterministic selection rule and recovered rows
+
+The POI file contains 212 candidates in the three documented classes:
+- `camp_site`: 55
+- `viewpoint`: 79
+- `farm`: 78
+
+Each candidate was joined to its nearest graph node by scanning the exact Run #153 routing graph nodes and calculating geodesic distance. Selecting candidates with nearest-node distance **≤80m** yields exactly **181** rows:
+- `camp_site`: 47
+- `viewpoint`: 57
+- `farm`: 77
+
+The reconstructed fixture is `tests/fixtures/run153-rural-poi-181.csv`. It stores stable POI IDs, names, categories, coordinates, nearest Run #153 graph node IDs and snap distances. The representative examples agree with the historic notes:
+- 坂月川: 9.914m (historic note: 9.9m).
+- キャンピングヒルズ鴨川: 21.919m and 15.063m (historic note: 15–22m).
+- 守谷SAやさい村: 19.557m.
+- 佐原PA展望台: 29.230m.
+
+A dedicated test verifies exactly 181 unique IDs, the 47/57/77 category split, every snap distance ≤80m, and the five representative values. GitHub Actions validates this fixture independently of any PBF rebuild.
+
+### Important remaining gap: historical origin anchor
+
+The historic notes say the 181-record sample was measured from **千葉駅**, but the exact origin coordinate / POI element / graph node used by the original run has not been recovered. The Run #138 golden fixture contains a Chiba Station reference coordinate (140.112, 35.613) and a 7.7m Run #138 snap, but that is a different PBF/graph snapshot and has not been proven to be the exact Run #153 rural-test origin. Do not silently reuse its node index or claim exact historical origin parity. Re-snap any chosen origin coordinate to the Run #153 graph and label it as a reconstructed origin until the original is found.
+
+### Important remaining gap: 90 directed IC/JCT cases
+
+The 90 directed non-self OD results are still documented only as an aggregate across ten motorway-junction anchors. The original exact ten anchor IDs/coordinates and the 90 per-pair case rows have not been located in the Run #153 package, diagnostics, or the reviewed route-quality document. The Run #138 golden OD fixture is a separate collection of representative candidate pairs and uses a different source snapshot; it is not a substitute for the 90-case IC/JCT matrix. Do not copy Run #138 node indices into Run #153 or invent the missing three anchors. Any candidate route suite must mark the 181 destinations as reconstructed and the 90-OD set as pending exact anchor recovery.
