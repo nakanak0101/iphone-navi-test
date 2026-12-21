@@ -129,14 +129,19 @@ export async function runStorageFaultInjection() {
 
   async function installPreviousGeneration(label) {
     stage = "seed-old-generation-" + label;
+    stage = "seed-" + label + ":remove-existing";
     await manager.remove("chiba").catch(() => {});
     const version = "old-fi-" + label;
+    stage = "seed-" + label + ":install-fetch";
     installFetch(makePackage(version));
     quota = { usage: 0, quota: 1024 * 1024 };
+    stage = "seed-" + label + ":download";
     const result = await manager.download("chiba");
     assert(result && result.files === 2, "Could not install previous-generation fixture");
+    stage = "seed-" + label + ":read-manifest";
     const manifest = await manager.installed("chiba");
     assert(manifest && manifest.version === version, "Previous fixture manifest did not commit");
+    stage = "seed-" + label + ":read-asset";
     const asset = await manager.getAsset("chiba", "routing");
     assert(asset && await asset.text() === "old!",
       "Previous fixture routing asset is not readable");
@@ -271,6 +276,7 @@ export async function runStorageFaultInjection() {
       errorName: error && error.name || "UnknownError",
       errorMessage: error && error.message != null ? String(error.message) : String(error),
       errorCode: error && error.code != null ? error.code : null,
+      errorProperties: error ? Object.getOwnPropertyNames(error).reduce((out, key) => { try { out[key] = String(error[key]); } catch (_) {} return out; }, {}) : null,
       errorStack: error && error.stack || null,
       scenarios: scenarioNames
     };
