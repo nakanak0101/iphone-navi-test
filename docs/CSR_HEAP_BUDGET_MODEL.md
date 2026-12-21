@@ -43,6 +43,27 @@ Example: a resize from capacity 1,024 to 2,048 has 12,288 bytes live before grow
 
 This is a model only. It does not prove the actual JS runtime's allocation timing, garbage collection, ArrayBuffer reclamation or WebKit process memory. The actual CSR implementation remains unchanged.
 
+## Isolated typed-heap guard prototype
+
+The branch now also includes `experiments/csr-heap-budgeted-prototype.mjs` and a deterministic Node test. This is a separate prototype; `experiments/csr-graph.js`, `app.js`, and the PWA package are not modified.
+
+The prototype tests two independent caps:
+- `maxHeapEntries`: maximum allocated heap capacity, checked before doubling.
+- `maxHeapBytes`: maximum typed-array heap bytes, including the old+new buffer overlap during a resize.
+
+It checks the initial allocation before constructing arrays and checks the resize peak before asking the allocator for replacement arrays. It only swaps the heap's array references after both replacements are allocated and copied. A refusal or injected typed-array allocation failure therefore leaves the old heap arrays and queued entries intact.
+
+The tests cover:
+- identical min-priority ordering to the current CSR `TypedMinHeap` invariant test;
+- no-growth and 1,024 -> 2,048 growth boundaries;
+- refusal one byte below the 36,864-byte transient peak, before replacement allocation;
+- independent capacity-entry cap;
+- refusal before initial allocation;
+- simulated `Uint32Array`/`Float64Array` allocation failure while preserving the old heap;
+- a fail-closed route-result adapter that returns null path/edge path/distance/cost fields and never emits a partial route.
+
+The adapter is a contract test, not a catch block integrated into `findPathTypedDijkstra`. The production CSR route engine still has no heap-byte cap; no production behavior is changed. A usable production cap remains deferred until real iPhone Safari memory measurements exist.
+
 ## Design implication
 
 A future real implementation must bound both:
