@@ -9,7 +9,10 @@ export async function runStorageFaultInjection() {
   const scenarioNames = [];
   const originalFetch = window.fetch;
   const originalPut = IDBObjectStore.prototype.put;
-  const storageManager = navigator.storage || null;
+  const idbFactoryPrototype = Object.getPrototypeOf(indexedDB);
+  const originalOpen = idbFactoryPrototype.open;
+  const isolatedDbName = "iphone-navi-fault-injection-v1";
+  let storageManager = navigator.storage || null;
   const originalEstimate = storageManager?.estimate;
   const estimateOwnDescriptor = storageManager
     ? Object.getOwnPropertyDescriptor(storageManager, "estimate") : null;
@@ -166,6 +169,23 @@ export async function runStorageFaultInjection() {
   }
 
   try {
+    stage = "isolate-indexeddb-database";
+    if (!idbFactoryPrototype || typeof originalOpen !== "function") {
+      throw new Error("IndexedDB factory open method is unavailable");
+    }
+    Object.defineProperty(idbFactoryPrototype, "open", {
+      configurable: true,
+      writable: true,
+      value: function(name, version) {
+        return originalOpen.call(this, name === "iphone-navi" ? isolatedDbName : name, version);
+      }
+    });
+    stage = "indexeddb-smoke-open";
+    const smokeDb = await openDb();
+    assert(smokeDb.objectStoreNames.contains("assets"),
+      "The isolated IndexedDB database did not create the expected assets store");
+    smokeDb.close();
+
     stage = "install-storage-estimate-override";
     installStorageEstimate();
 
@@ -263,6 +283,7 @@ export async function runStorageFaultInjection() {
       scenarios: scenarioNames,
       fileFetches: fileFetchCount,
       storage: "real Playwright WebKit IndexedDB with injected put failures",
+      isolatedDatabase: isolatedDbName,
       limitations: [
         "Runs on Linux Playwright WebKit, not native iOS Safari.",
         "QuotaExceededError is injected at IDBObjectStore.put; it is not a physical device quota exhaustion.",
@@ -293,5 +314,12 @@ export async function runStorageFaultInjection() {
       }
     } catch (_) {}
     await clearFixtureState().catch(() => {});
+    try {
+      Object.defineProperty(idbFactoryPrototype, "open", {
+        configurable: true,
+        writable: true,
+        value: originalOpen
+      });
+    } catch (_) {}
   }
 }
