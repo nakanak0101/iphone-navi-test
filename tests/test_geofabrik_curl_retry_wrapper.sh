@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Isolate the default latest-resolution regression from any workflow-level source pin.
+unset GEOFABRIK_KANTO_PBF_URL || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WRAPPER="$ROOT/tools/ci/curl-retry-wrapper.sh"
