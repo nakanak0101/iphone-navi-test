@@ -1,0 +1,48 @@
+name: CSR heap budget model checks
+
+on:
+  push:
+    branches:
+      - parallel/csr-heap-budget-model-20261221
+    paths:
+      - "tests/csr-heap-budget-model.mjs"
+      - "tests/csr-heap-budget-runtime-prototype.test.mjs"
+      - "experiments/csr-heap-budgeted-prototype.mjs"
+      - ".github/workflows/csr-heap-budget-model.yml"
+      - "docs/CSR_HEAP_BUDGET_MODEL.md"
+  pull_request:
+    branches:
+      - integrate/v1.6.2-source-20261205
+    paths:
+      - "tests/csr-heap-budget-model.mjs"
+      - "tests/csr-heap-budget-runtime-prototype.test.mjs"
+      - "experiments/csr-heap-budgeted-prototype.mjs"
+      - ".github/workflows/csr-heap-budget-model.yml"
+      - "docs/CSR_HEAP_BUDGET_MODEL.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: csr-heap-budget-model-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  heap-budget-model:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout isolated model
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Run arithmetic and fail-closed boundary checks
+        run: node tests/csr-heap-budget-model.mjs
+
+      - name: Run isolated typed-heap guard prototype
+        run: node tests/csr-heap-budget-runtime-prototype.test.mjs
