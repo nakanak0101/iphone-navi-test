@@ -180,6 +180,8 @@ export async function runStorageFaultInjection() {
         return originalOpen.call(this, name === "iphone-navi" ? isolatedDbName : name, version);
       }
     });
+    stage = "indexeddb-smoke-manager-open";
+    await manager.installed("chiba");
     stage = "indexeddb-smoke-open";
     const smokeDb = await openDb();
     assert(smokeDb.objectStoreNames.contains("assets"),
