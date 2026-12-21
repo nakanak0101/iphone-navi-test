@@ -236,7 +236,7 @@ class FacilityWayEdgeCrosswalkTests(unittest.TestCase):
 
     def test_count_sample_mismatch_fails_closed(self):
         build = report()
-        build["highwayClassAccounting"]["regionalFacilityAdjacencyAudit"]["facilities"][0]["sharedRoadWayCount"] = 99
+        build["highwayClassAccounting"]["regionalFacilityAdjacencyAudit"]["facilities"][0]["sharedNodeRoadWayCount"] = 99
         completed, result = self.invoke(build, routing())
         self.assertNotEqual(completed.returncode, 0)
         self.assertIsNone(result)
@@ -245,7 +245,7 @@ class FacilityWayEdgeCrosswalkTests(unittest.TestCase):
         build = report()
         facility = build["highwayClassAccounting"]["regionalFacilityAdjacencyAudit"]["facilities"][0]
         facility["sampledRoadWays"].append(dict(facility["sampledRoadWays"][0]))
-        facility["sharedRoadWayWayCount"] = 3
+        facility["sharedNodeRoadWayCount"] = 3
         completed, result = self.invoke(build, routing())
         self.assertNotEqual(completed.returncode, 0)
         self.assertIsNone(result)
