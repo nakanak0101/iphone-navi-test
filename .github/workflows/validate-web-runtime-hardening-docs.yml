@@ -1,0 +1,39 @@
+name: Validate iPhone web runtime hardening gates
+
+on:
+  push:
+    branches:
+      - parallel/iphone-web-runtime-hardening-20261221
+    paths:
+      - 'docs/IPHONE_WEB_RUNTIME_HARDENING.md'
+      - '.github/workflows/validate-web-runtime-hardening-docs.yml'
+  pull_request:
+    branches:
+      - integrate/v1.6.2-source-20261205
+    paths:
+      - 'docs/IPHONE_WEB_RUNTIME_HARDENING.md'
+      - '.github/workflows/validate-web-runtime-hardening-docs.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  documentation-gates:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate guardrails and blocked evidence are explicit
+        shell: bash
+        run: |
+          set -euo pipefail
+          DOC=docs/IPHONE_WEB_RUNTIME_HARDENING.md
+          test -s "$DOC"
+          grep -q '937,708,008' "$DOC"
+          grep -q 'BLOCKED' "$DOC"
+          grep -q 'schemaVersion 3' "$DOC"
+          grep -q 'CSR/NAVICSR1' "$DOC"
+          grep -q 'No Pages or Firebase deployment' "$DOC"
+          grep -q 'Native iOS Safari' "$DOC"
+          echo 'PASS: web runtime gates and non-production boundaries are documented'
