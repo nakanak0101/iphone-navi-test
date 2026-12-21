@@ -37,3 +37,9 @@ jobs:
         run: |
           set -euo pipefail
           python -m unittest discover -s tests -p 'test_candidate_way_edge_crosswalk.py' -v
+
+      - name: Run PA/SA facility topology-to-edge crosswalk fixture tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s tests -p 'test_facility_way_edge_crosswalk.py' -v
