@@ -10,6 +10,15 @@ The branch adds two follow-up probes to the existing Run #165 WebKit app-shell s
 1. It emits a synthetic Page Visibility hidden -> visible transition and dispatches pageshow/focus events, then records the resulting event sequence. This tests the app's response to lifecycle event delivery; it does NOT reproduce iOS process suspension, BFCache restoration or jetsam.
 2. It creates and deletes a private temporary IndexedDB database and performs one small write. It never opens or modifies the app's production IndexedDB database/stores. This is a basic IndexedDB transaction liveness probe, not a quota-exhaustion test. A true quota-full fault must be injected at the app's own storage abstraction in a separate transaction-contract test.
 
+3. Run #32 added a standalone Blob structured-clone probe in a second isolated IndexedDB database before starting app-level storage fault injection. The run established:
+   - A small string write in the independent quota/liveness probe succeeds.
+   - The standalone Blob write fails in Playwright WebKit 27.2 on Linux (Blob probe write failed).
+   - Earlier app-path attempts failed at assets.put with WebKit's UnknownError: Error preparing Blob/File data to be stored in object store.
+   - The runner therefore records storageFaultInjection.result=BLOCKED, with zero scenarios executed. This is explicitly not a pass and does not certify download rollback, manifest preservation or cleanup.
+   - The rest of the WebKit test continues and Run #32 completes successfully: app shell, Service Worker control, offline reload, viewport/overflow checks and synthetic visibility/pageshow/focus delivery are recorded in the report.
+
+Run #32 evidence: Actions run 50749177843, commit 834b1cd57d0896fc7d3bc1b04ca6332a824171ff, report artifact 17415242632. The report identifies the engine as Playwright WebKit (Linux), not iOS Safari. Its context says hasTouch=true but reports navigator.maxTouchPoints=0; do not describe this as verified native touch input. Native iOS Safari storage and touch behavior remain unmeasured.
+
 The original Run #5 established a passing baseline for Run #165 app-shell initialization, touch automation, synthetic geolocation, Service Worker control and offline shell reload. The follow-up must be treated as an extension and re-run before acceptance.
 
 ## B. Exact Run #165 CSR binary audit
