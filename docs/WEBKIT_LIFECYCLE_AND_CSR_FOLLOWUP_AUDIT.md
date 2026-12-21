@@ -72,3 +72,23 @@ Before runtime consideration, implement a separately tested maxHeapEntries/maxHe
 - No JSON.gz schema or routing behavior changes.
 - No changes to MapLibre/PMTiles.
 - No merge, deployment, Pages, Firebase, or production switch.
+
+
+## E. Latest CI verification (2026-12-21)
+
+The updated branch head `e915d41a0c2bfac26646e07a90ad5ab3029f819a` completed the extended WebKit workflow successfully:
+- Run #32: `50749177843` — PASS.
+- Run #33: `50749794127` — PASS; report Artifact `17415462922`.
+- Run #34: `50749801166` — PASS; report Artifact `17415218169`.
+
+The Run #33 report records:
+- Engine: Playwright WebKit 27.2 on Linux; iPhone 13 logical viewport emulation at 390×844 and 844×390, DPR 3.
+- No horizontal overflow in portrait or landscape; Service Worker controlled, with 1,065 cached requests.
+- Synthetic geolocation displayed an 8 m accuracy; offline reload retained the demo route and 7.6 km remaining.
+- Synthetic hidden→visible lifecycle event delivery was recorded. This is not actual iOS process suspension or restoration.
+- An isolated, small IndexedDB string-write probe succeeded. `storage.persist()` was unavailable in this environment.
+- The separate Blob→IndexedDB structured-clone capability probe returned `BLOCKED` (`Blob probe write failed`). No app-level Blob storage fault scenarios ran; download rollback, manifest preservation and incomplete-generation cleanup remain unverified.
+- Page errors: 0; console errors: 0; failed requests: 0.
+- `performance.memory` was not available. The 77,317,862-byte routing gzip was integrity-checked and streamed on the host to count 937,708,008 expanded bytes; the 937 MB JSON was not parsed or loaded into WebKit.
+
+These are Linux Playwright WebKit results, not native iOS Safari. The report shows `hasTouch=true` but `navigator.maxTouchPoints=0`, so native touch input is not verified. iOS memory limits, jetsam, background process suspension, permission UI, real GPS and thermal/power effects remain unmeasured.
