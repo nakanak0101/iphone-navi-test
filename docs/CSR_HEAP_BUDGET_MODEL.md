@@ -77,3 +77,47 @@ The budget check must occur before allocating the next arrays. If an operation w
 - No change to JSON.gz schema or graph.
 - No change to MapLibre/PMTiles.
 - No default routing switch, merge, Pages, Firebase or production deployment.
+## Chiba route parity corpus: prerequisite gate
+
+The existing Run #149 / Run #153 route-quality review records these aggregate baselines from a fresh Chiba build sourced from `kanto-261217.osm.pbf` (2026-12-17):
+
+- 10 motorway-junction anchors; all 90 directed non-self origin/destination pairs were reachable in the graph-only baseline.
+- A separate rural POI sample contained 181 destinations; 174/181 were reachable in the graph-only baseline.
+- Removing all `track` edges reduced rural POI reachability to 160/181 (14 previously reachable POIs lost).
+- Removing `services` + `rest_area` edges reduced rural POI reachability to 173/181 (one previously reachable POI lost).
+- Among the 174 graph-reachable POIs, 114 shortest paths and 25 fastest paths used at least one `track` edge.
+
+These are recorded aggregate values, not a recovered OD/POI case manifest. The exact 10 anchor IDs/coordinates, directed OD rows, 181 POI identifiers/coordinates, and per-case route baselines are not present in the inspected Run #153/Run #149 diagnostic artifacts or the route-audit source branch. Do not fabricate replacement rows or treat a same-sized synthetic sample as the historical suite.
+
+### Graph provenance mismatch
+
+Run #153 baseline graph: 1,945,027 nodes, 4,173,293 directed edges, 90,734 POIs.
+
+Run #165 CSR graph: 1,945,188 nodes, 4,173,606 directed edges, 90,764 POIs.
+
+The node and edge counts differ. Therefore, any recovered Run #153 cases must be rebound/re-snapped to the Run #165 graph; old node indices or CSR edge offsets must never be copied into Run #165. The original geographic anchor/destination coordinates or stable OSM element references are needed for that rebinding. If the historical manifest is recovered only as graph node IDs, the route comparison is not reproducible on Run #165 until the original coordinates or source IDs are recovered.
+
+### Required comparison layers
+
+Keep the results separate; these are different routing contracts:
+
+1. **Graph-only CSR baseline:** directed Dijkstra against the Run #165 CSR arrays, with explicit graph SHA/provenance. This checks graph reachability/cost only.
+2. **Turn-aware CSR experiment:** edge-state search applying the supported via-node no/only turn restrictions. This is not full turn-restriction semantics; via-way and conditional turn restrictions remain out of scope unless explicitly implemented and validated.
+3. **Production PWA router:** production snapping/nearest-segment selection, virtual endpoint overlay, route geometry/instructions, and production turn semantics. A CSR node-to-node route does not establish parity with this layer.
+
+### Per-case evidence required
+
+Each comparison row must carry:
+- case ID and class (IC/JCT OD or rural POI);
+- stable origin/destination identifiers and coordinates;
+- source graph artifact ID, graph SHA-256, node/edge counts and PBF date;
+- snapped graph node/edge for the exact graph version, generated at test time;
+- algorithm/layer, routing mode, direction and applicable restriction profile;
+- reachable/unreachable result, route cost, path distance/time where defined, visited-state count;
+- route edge/way IDs, and a changed-path reason when JSON and CSR differ.
+
+The suite must fail closed unless it receives exactly 90 directed IC/JCT rows and 181 POI destination rows, verifies uniqueness and required fields, and confirms that graph provenance matches the intended package. Report JSON.gz authoritative results first, CSR as experimental comparison, and do not change the default router.
+
+### Current status
+
+Comparison is **prepared at the methodology level only**. Exact historical case rows have not yet been recovered, and no claim of 90/90 or 174/181 parity against Run #165 CSR has been made. This section changes documentation only; it does not change CSR or app runtime behavior.
