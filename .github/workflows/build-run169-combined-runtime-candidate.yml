@@ -24,6 +24,7 @@ on:
       - "tests/test_candidate_sw_cache_patch.py"
       - "tests/gps-diagnostics-contract.test.js"
       - "tests/safe-mode-buildings.test.js"
+      - "tests/region-install-status-contract.test.js"
       - "docs/SAFE_MODE_GPS_DIAGNOSTICS_CONTRACT.md"
       - "docs/ARTIFACT_PROVENANCE_FREEZE_CONTRACT.md"
       - ".github/workflows/build-run169-combined-runtime-candidate.yml"
@@ -88,6 +89,7 @@ jobs:
           python tests/test_candidate_sw_cache_patch.py -v
           node tests/gps-diagnostics-contract.test.js
           node tests/safe-mode-buildings.test.js "$SOURCE_DIR/js/app.js"
+          node tests/region-install-status-contract.test.js "$SOURCE_DIR/js/app.js"
           python tests/test_candidate_build_info.py -v
           python tests/test_verify_build_info.py -v
       - name: Prove baseline regional load and UI regressions are present
@@ -135,6 +137,7 @@ jobs:
           (cd "$CANDIDATE_DIR" && node "$GITHUB_WORKSPACE/tests/ui-strings.test.js")
           node tests/safe-mode-gps-marker.test.js "$CANDIDATE_DIR/js/app.js"
           node tests/safe-mode-buildings.test.js "$CANDIDATE_DIR/js/app.js"
+          node tests/region-install-status-contract.test.js "$CANDIDATE_DIR/js/app.js"
           node --check "$CANDIDATE_DIR/js/app.js"
           node --check "$CANDIDATE_DIR/js/maplibre-adapter.js"
           node --check "$CANDIDATE_DIR/sw.js"
