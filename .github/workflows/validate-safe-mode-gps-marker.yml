@@ -72,7 +72,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m unittest tests/test_safe_mode_gps_marker_patch.py -v
+          python tests/test_safe_mode_gps_marker_patch.py -v
 
       - name: Apply candidate twice to exact Run #169 package
         shell: bash
