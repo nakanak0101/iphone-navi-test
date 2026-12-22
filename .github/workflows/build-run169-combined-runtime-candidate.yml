@@ -15,11 +15,13 @@ on:
       - "tools/apply_region_metadata_release_patch.py"
       - "tools/apply_safe_mode_gps_marker_patch.py"
       - "tools/apply_safe_mode_ui_strings_patch.py"
+      - "tools/apply_candidate_sw_cache_patch.py"
       - "tools/regenerate_candidate_build_info.py"
       - "tools/verify_build_info.py"
       - "tests/region-load-metadata.test.js"
       - "tests/ui-strings.test.js"
       - "tests/safe-mode-gps-marker.test.js"
+      - "tests/test_candidate_sw_cache_patch.py"
       - ".github/workflows/build-run169-combined-runtime-candidate.yml"
   pull_request:
     branches:
@@ -28,11 +30,13 @@ on:
       - "tools/apply_region_metadata_release_patch.py"
       - "tools/apply_safe_mode_gps_marker_patch.py"
       - "tools/apply_safe_mode_ui_strings_patch.py"
+      - "tools/apply_candidate_sw_cache_patch.py"
       - "tools/regenerate_candidate_build_info.py"
       - "tools/verify_build_info.py"
       - "tests/region-load-metadata.test.js"
       - "tests/ui-strings.test.js"
       - "tests/safe-mode-gps-marker.test.js"
+      - "tests/test_candidate_sw_cache_patch.py"
       - ".github/workflows/build-run169-combined-runtime-candidate.yml"
 
 permissions:
@@ -77,6 +81,7 @@ jobs:
           python tests/test_region_metadata_release_patch.py -v
           python tests/test_safe_mode_gps_marker_patch.py -v
           python tests/test_safe_mode_ui_strings_patch.py -v
+          python tests/test_candidate_sw_cache_patch.py -v
           python tests/test_candidate_build_info.py -v
           python tests/test_verify_build_info.py -v
       - name: Prove baseline regional load and UI regressions are present
@@ -112,6 +117,10 @@ jobs:
           cp "$CANDIDATE_DIR/js/app.js" "$RUNNER_TEMP/after-ui-fix.js"
           python tools/apply_safe_mode_ui_strings_patch.py --app-dir "$CANDIDATE_DIR"
           cmp "$RUNNER_TEMP/after-ui-fix.js" "$CANDIDATE_DIR/js/app.js"
+          python tools/apply_candidate_sw_cache_patch.py --app-dir "$CANDIDATE_DIR"
+          cp "$CANDIDATE_DIR/sw.js" "$RUNNER_TEMP/after-sw-cache-fix.js"
+          python tools/apply_candidate_sw_cache_patch.py --app-dir "$CANDIDATE_DIR"
+          cmp "$RUNNER_TEMP/after-sw-cache-fix.js" "$CANDIDATE_DIR/sw.js"
       - name: Run regional load, Safe Mode GPS, UI and syntax regressions
         shell: bash
         run: |
@@ -121,6 +130,8 @@ jobs:
           node tests/safe-mode-gps-marker.test.js "$CANDIDATE_DIR/js/app.js"
           node --check "$CANDIDATE_DIR/js/app.js"
           node --check "$CANDIDATE_DIR/js/maplibre-adapter.js"
+          node --check "$CANDIDATE_DIR/sw.js"
+          grep -Fq 'const CACHE = "iphone-navi-shell-v165-offline";' "$CANDIDATE_DIR/sw.js"
       - name: Regenerate build-info only after all patches and verify package
         shell: bash
         run: |
@@ -128,7 +139,7 @@ jobs:
           python tools/regenerate_candidate_build_info.py --package-dir "$CANDIDATE_DIR" --source-run-id "$SOURCE_RUN_ID" --patch-commit "$GITHUB_SHA"
           cat > "$CANDIDATE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt" <<'EOF'
           TEST CANDIDATE ONLY — NOT A RELEASE.
-          Derived from the exact Run #169 offline package using isolated raw-metadata, Safe Mode GPS renderer and UI-string candidate patchers.
+          Derived from the exact Run #169 offline package using raw-metadata, Safe Mode GPS renderer, UI-string and service-worker cache candidate patchers.
           Runtime JS hashes and sizes in data/build-info.json were regenerated after all patches.
           The original sourceCommit identifies the parent source build.
           Real iPhone Safari rendering, GPS marker movement, a-Shell background continuity and post-fix iOS memory are not yet verified.
@@ -143,6 +154,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/combined-candidate-report"
           cp "$CANDIDATE_DIR/js/app.js" "$RUNNER_TEMP/combined-candidate-report/app.js"
           cp "$CANDIDATE_DIR/data/build-info.json" "$RUNNER_TEMP/combined-candidate-report/build-info.json"
+          cp "$CANDIDATE_DIR/sw.js" "$RUNNER_TEMP/combined-candidate-report/sw.js"
           cd "$CANDIDATE_DIR"
           zip -qr "$RUNNER_TEMP/run169-combined-runtime-candidate.zip" .
           unzip -tq "$RUNNER_TEMP/run169-combined-runtime-candidate.zip"
