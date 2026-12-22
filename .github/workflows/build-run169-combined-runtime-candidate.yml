@@ -95,6 +95,7 @@ jobs:
           cat "$RUNNER_TEMP/buildings-before.log"
           test "$buildings_code" -ne 0
           grep -Fq "buildings3d setting must be declared" "$RUNNER_TEMP/buildings-before.log"
+          EXPECT_SAFE_MODE_BUILDING_FLAG=building3d node tests/safe-mode-buildings.test.js "$SOURCE_DIR/js/app.js"
           python tests/test_candidate_build_info.py -v
           python tests/test_verify_build_info.py -v
       - name: Prove baseline regional load and UI regressions are present
@@ -141,7 +142,7 @@ jobs:
           (cd "$CANDIDATE_DIR" && node "$GITHUB_WORKSPACE/tests/region-load-metadata.test.js")
           (cd "$CANDIDATE_DIR" && node "$GITHUB_WORKSPACE/tests/ui-strings.test.js")
           node tests/safe-mode-gps-marker.test.js "$CANDIDATE_DIR/js/app.js"
-          node tests/safe-mode-buildings.test.js "$CANDIDATE_DIR/js/app.js"
+          EXPECT_SAFE_MODE_BUILDING_FLAG=buildings3d node tests/safe-mode-buildings.test.js "$CANDIDATE_DIR/js/app.js"
           node tests/region-install-status-contract.test.js "$CANDIDATE_DIR/js/app.js"
           node --check "$CANDIDATE_DIR/js/app.js"
           node --check "$CANDIDATE_DIR/js/maplibre-adapter.js"
