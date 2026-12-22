@@ -1,0 +1,115 @@
+name: Validate Safe Mode GPS marker patch against Run #169
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Workflow run containing iphone-navi-chiba-offline-package"
+        required: true
+        default: "50750915307"
+        type: string
+  push:
+    branches:
+      - fix/safe-mode-gps-marker-renderer-20261222
+    paths:
+      - "tools/apply_safe_mode_gps_marker_patch.py"
+      - "tests/test_safe_mode_gps_marker_patch.py"
+      - "tests/safe-mode-gps-marker.test.js"
+      - "docs/SAFE_MODE_GPS_MARKER_FIX_CANDIDATE.md"
+      - ".github/workflows/validate-safe-mode-gps-marker.yml"
+  pull_request:
+    branches:
+      - integrate/v1.6.2-source-20261205
+    paths:
+      - "tools/apply_safe_mode_gps_marker_patch.py"
+      - "tests/test_safe_mode_gps_marker_patch.py"
+      - "tests/safe-mode-gps-marker.test.js"
+      - "docs/SAFE_MODE_GPS_MARKER_FIX_CANDIDATE.md"
+      - ".github/workflows/validate-safe-mode-gps-marker.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: safe-mode-gps-marker-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-safe-mode-gps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NAVI_PACKAGE_DIR: ${{ github.workspace }}/.tmp/run169-package
+      NAVI_SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id || '50750915307' }}
+    steps:
+      - name: Checkout candidate patch and tests
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download exact Run #169 Chiba offline package
+        uses: actions/download-artifact@v4
+        with:
+          name: iphone-navi-chiba-offline-package
+          path: ${{ github.workspace }}/.tmp/run169-package
+          run-id: ${{ github.event.inputs.source_run_id || '50750915307' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify package inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "$NAVI_PACKAGE_DIR/index.html"
+          test -s "$NAVI_PACKAGE_DIR/js/app.js"
+          test -s "$NAVI_PACKAGE_DIR/js/maplibre-adapter.js"
+          test -s "$NAVI_PACKAGE_DIR/js/gps.js"
+          echo "Run ID: $NAVI_SOURCE_RUN_ID"
+          echo "Package app.js SHA256:"
+          sha256sum "$NAVI_PACKAGE_DIR/js/app.js"
+
+      - name: Test patcher idempotency and fail-closed behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest tests/test_safe_mode_gps_marker_patch.py -v
+
+      - name: Apply candidate twice to exact Run #169 package
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_safe_mode_gps_marker_patch.py --app-dir "$NAVI_PACKAGE_DIR"
+          sha256sum "$NAVI_PACKAGE_DIR/js/app.js"
+          cp "$NAVI_PACKAGE_DIR/js/app.js" "$RUNNER_TEMP/app.js.after-first-apply"
+          python tools/apply_safe_mode_gps_marker_patch.py --app-dir "$NAVI_PACKAGE_DIR"
+          cmp "$RUNNER_TEMP/app.js.after-first-apply" "$NAVI_PACKAGE_DIR/js/app.js"
+
+      - name: Run production handleGpsPosition Safe Mode renderer test
+        run: node tests/safe-mode-gps-marker.test.js "$NAVI_PACKAGE_DIR/js/app.js"
+
+      - name: Check patched JavaScript syntax and MapLibre GPS source contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check "$NAVI_PACKAGE_DIR/js/app.js"
+          node --check "$NAVI_PACKAGE_DIR/js/maplibre-adapter.js"
+          grep -Fq 'coordinates: [lon, lat]' "$NAVI_PACKAGE_DIR/js/maplibre-adapter.js"
+          grep -Fq 'NaviMapLibre.setGps(p.lon, p.lat, p.heading, p.speed);' "$NAVI_PACKAGE_DIR/js/app.js"
+
+      - name: Upload patched app.js diff for review (not a deployable package)
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/safe-mode-gps-report"
+          if [ -f "$NAVI_PACKAGE_DIR/js/app.js" ]; then
+            cp "$NAVI_PACKAGE_DIR/js/app.js" "$RUNNER_TEMP/safe-mode-gps-report/app.js"
+          fi
+
+      - name: Save validation source artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: safe-mode-gps-marker-candidate-report
+          path: ${{ runner.temp }}/safe-mode-gps-report/
+          if-no-files-found: warn
+          retention-days: 14
