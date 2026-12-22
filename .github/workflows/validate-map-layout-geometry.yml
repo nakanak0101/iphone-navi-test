@@ -1,0 +1,43 @@
+name: Validate iPhone map layout geometry study
+
+on:
+  push:
+    branches:
+      - parallel/iphone-map-layout-variants-20261222
+    paths:
+      - "docs/IPHONE_MAP_LAYOUT_VARIANTS.md"
+      - "tests/map-layout-geometry.test.mjs"
+      - ".github/workflows/validate-map-layout-geometry.yml"
+  pull_request:
+    branches:
+      - integrate/v1.6.2-source-20261205
+    paths:
+      - "docs/IPHONE_MAP_LAYOUT_VARIANTS.md"
+      - "tests/map-layout-geometry.test.mjs"
+      - ".github/workflows/validate-map-layout-geometry.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  geometry-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Validate responsive layout geometry contracts
+        run: node tests/map-layout-geometry.test.mjs
+      - name: Verify no production source changed
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only origin/integrate/v1.6.2-source-20261205...HEAD
+          if git diff --name-only origin/integrate/v1.6.2-source-20261205...HEAD | grep -E '^(iphone_navi_v1_6\.zip|js/|css/|index\.html$)'; then
+            echo "Unexpected production runtime modification" >&2
+            exit 1
+          fi
