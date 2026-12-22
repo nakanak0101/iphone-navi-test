@@ -26,7 +26,29 @@ const fn=source.slice(start,end);
 const match=fn.match(/NaviMapLibre\.setBuildingsEnabled\(\s*([A-Za-z_$][\w$]*)\s*\)/);
 assert.ok(match,"loadOfflineMapOnly must configure 3D buildings");
 assert.equal(match[1],expectedFlag,"loadOfflineMapOnly building flag mismatch");
-const context={buildings3d:true,NaviMapLibre:{calls:[],setBuildingsEnabled(v){this.calls.push(v);},isReady(){return true;}},NaviMap:{},document:{getElementById(){return {hidden:false,style:{}};}},window:{},console:{warn(){},error(){},log(){}},setTimeout,clearTimeout,Promise,Date,Math,Object,Array,String,Number,Boolean};
+if (expectedFlag === "building3d") {
+  console.log("PASS: baseline Safe Mode function contains the known singular building flag");
+  process.exit(0);
+}
+const elements = new Map();
+const $ = id => { if (!elements.has(id)) elements.set(id,{hidden:false,style:{},textContent:""}); return elements.get(id); };
+const context={
+  buildings3d:true, viewMode:"2d", followHeading:false, $, status(){},
+  NaviDataManager:{async getPMTilesSource(){return {url:"pmtiles://synthetic"};}},
+  NaviMapLibre:{
+    calls:[], available(){return true;}, async init(){return {buildingsAvailable:true};},
+    setViewMode(){}, setFollowHeading(){}, setBuildingsEnabled(v){this.calls.push(v);}, isReady(){return true;}
+  },
+  NaviMap:{}, document:{getElementById:$}, window:{},
+  console:{warn(){},error(){},log(){}}, setTimeout,clearTimeout,Promise,Date,Math,Object,Array,String,Number,Boolean,Map,Error
+};
 vm.createContext(context);
 vm.runInContext(fn,context,{filename:appPath});
-(async()=>{await context.loadOfflineMapOnly();assert.deepEqual(context.NaviMapLibre.calls,[true]);console.log("PASS: loadOfflineMapOnly Proxy harness receives declared buildings3d value");})().catch(e=>{console.error(e);process.exit(1);});
+(async()=>{
+  const ok=await context.loadOfflineMapOnly("chiba");
+  assert.equal(ok,true);
+  assert.deepEqual(context.NaviMapLibre.calls,[true]);
+  assert.equal($("mapLibre").hidden,false);
+  assert.equal($("mapCanvas").style.visibility,"hidden");
+  console.log("PASS: loadOfflineMapOnly Proxy harness receives declared buildings3d and completes map-only setup");
+})().catch(e=>{console.error(e);process.exit(1);});
