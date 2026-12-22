@@ -18,6 +18,7 @@ function createHarness({ mapLibreReady, graphRegion = null }) {
   const context = {
     gpsFilter: { push(raw) { return { accepted: true, position: { ...raw } }; } },
     graph: { region: graphRegion },
+    NaviOSMGraph: { nearestSegments() { return []; } },
     stageDiagnostics: { measure(_name, fn) { return fn(); } },
     NaviMapLibre: {
       isReady() { return mapLibreReady; },
