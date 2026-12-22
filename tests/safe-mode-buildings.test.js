@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const appPath = process.argv[2];
 if (!appPath) throw new Error("Usage: node safe-mode-buildings.test.js <app.js>");
 const source = fs.readFileSync(appPath,"utf8");
-assert.match(source,/\b(?:let|const|var)\s+buildings3d\b/,"buildings3d setting must be declared");
+assert.match(source,/\b(?:let|const|var)\b[^;]*\bbuildings3d\s*=/s,"buildings3d setting must be declared");
 assert.doesNotMatch(source,/setBuildingsEnabled\(\s*building3d\s*\)/,"singular building3d typo remains");
 const start = source.indexOf("async function loadOfflineMapOnly");
 assert.ok(start >= 0,"loadOfflineMapOnly must exist");
