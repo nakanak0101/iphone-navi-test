@@ -16,6 +16,10 @@ on:
       - "tests/test_safe_mode_gps_marker_patch.py"
       - "tests/safe-mode-gps-marker.test.js"
       - "docs/SAFE_MODE_GPS_MARKER_FIX_CANDIDATE.md"
+      - "tools/regenerate_candidate_build_info.py"
+      - "tools/verify_build_info.py"
+      - "tests/test_candidate_build_info.py"
+      - "tests/test_verify_build_info.py"
       - ".github/workflows/validate-safe-mode-gps-marker.yml"
   pull_request:
     branches:
@@ -68,11 +72,13 @@ jobs:
           echo "Package app.js SHA256:"
           sha256sum "$NAVI_PACKAGE_DIR/js/app.js"
 
-      - name: Test patcher idempotency and fail-closed behavior
+      - name: Test patcher and candidate provenance utilities
         shell: bash
         run: |
           set -euo pipefail
           python tests/test_safe_mode_gps_marker_patch.py -v
+          python tests/test_candidate_build_info.py -v
+          python tests/test_verify_build_info.py -v
 
       - name: Apply candidate twice to exact Run #169 package
         shell: bash
@@ -96,12 +102,29 @@ jobs:
           grep -Fq 'coordinates: [lon, lat]' "$NAVI_PACKAGE_DIR/js/maplibre-adapter.js"
           grep -Fq 'NaviMapLibre.setGps(p.lon, p.lat, p.heading, p.speed);' "$NAVI_PACKAGE_DIR/js/app.js"
 
-      - name: Package the patched Run #169 copy for physical iPhone validation
+      - name: Rebuild candidate build-info only after all runtime patches
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/regenerate_candidate_build_info.py --package-dir "$NAVI_PACKAGE_DIR" --source-run-id "$NAVI_SOURCE_RUN_ID" --patch-commit "$GITHUB_SHA"
+          cat > "$NAVI_PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt" <<'EOF'
+          TEST CANDIDATE ONLY — NOT A RELEASE.
+          Derived from the Run #169 offline package by a GitHub Actions patch workflow.
+          Runtime JavaScript hashes and sizes in data/build-info.json were regenerated after applying the candidate patch.
+          The original sourceCommit in build-info.json identifies the parent package source build.
+          This package still requires the separate raw metadata release fix and physical iPhone validation before full regional-load acceptance.
+          No Pages/Firebase deployment was performed.
+          EOF
+          chmod 0644 "$NAVI_PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          python tools/verify_build_info.py "$NAVI_PACKAGE_DIR"
+
+      - name: Package the patched and provenance-verified copy for physical iPhone validation
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/safe-mode-gps-report"
           cp "$NAVI_PACKAGE_DIR/js/app.js" "$RUNNER_TEMP/safe-mode-gps-report/app.js"
+          cp "$NAVI_PACKAGE_DIR/data/build-info.json" "$RUNNER_TEMP/safe-mode-gps-report/build-info.json"
           cd "$NAVI_PACKAGE_DIR"
           zip -qr "$RUNNER_TEMP/run169-safe-mode-gps-candidate.zip" .
           unzip -tq "$RUNNER_TEMP/run169-safe-mode-gps-candidate.zip"
