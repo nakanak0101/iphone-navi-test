@@ -8,7 +8,7 @@ if (!appPath) throw new Error("Usage: node safe-mode-buildings.test.js <app.js>"
 const source = fs.readFileSync(appPath,"utf8");
 assert.match(source,/\b(?:let|const|var)\b[^;]*\bbuildings3d\s*=/s,"buildings3d setting must be declared");
 assert.doesNotMatch(source,/setBuildingsEnabled\(\s*building3d\s*\)/,"singular building3d typo remains");
-assert.doesNotMatch(source,/\\bbuilding3d\\b(?!s)/,"standalone building3d identifier remains");
+assert.doesNotMatch(source,/(?<![A-Za-z0-9_$])building3d(?![A-Za-z0-9_$])/,"standalone building3d identifier remains");
 const start = source.indexOf("async function loadOfflineMapOnly");
 assert.ok(start >= 0,"loadOfflineMapOnly must exist");
 const brace = source.indexOf("{",start);
