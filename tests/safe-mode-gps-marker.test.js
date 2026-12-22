@@ -12,12 +12,12 @@ assert(start >= 0 && end > start, "production handleGpsPosition block must exist
 const functionSource = source.slice(start, end).trim();
 assert(!/setBuildingsEnabled\(building3d\)/.test(source), "Safe Mode building flag typo remains");
 
-function createHarness({ mapLibreReady }) {
+function createHarness({ mapLibreReady, graphRegion = null }) {
   const calls = { mapLibre: [], canvas: [] };
   const elements = { speed: { textContent: "" }, statusLine: { textContent: "" } };
   const context = {
     gpsFilter: { push(raw) { return { accepted: true, position: { ...raw } }; } },
-    graph: { region: null },
+    graph: { region: graphRegion },
     stageDiagnostics: { measure(_name, fn) { return fn(); } },
     NaviMapLibre: {
       isReady() { return mapLibreReady; },
@@ -62,4 +62,14 @@ const gps = { lon: 140.1, lat: 35.6, accuracy: 9, speed: 0, heading: null, times
   assert.equal(h.calls.canvas[0].lat, 35.6);
 }
 
-console.log("PASS: Safe Mode sends live GPS to visible MapLibre; canvas fallback preserved; building flag typo absent");
+
+ // Normal regional routing path remains routed through the existing MapLibre branch.
+{
+  const h = createHarness({ mapLibreReady: true, graphRegion: "chiba" });
+  h.invoke(gps);
+  assert.equal(h.calls.mapLibre.length, 1, "normal region mode must continue sending GPS to MapLibre");
+  assert.deepEqual(h.calls.mapLibre[0], [140.1, 35.6, null, 0]);
+  assert.equal(h.calls.canvas.length, 0, "normal region mode must not fall back to the hidden canvas");
+}
+
+console.log("PASS: Safe Mode and normal region GPS both target the visible MapLibre renderer; canvas fallback preserved; building flag typo absent");
