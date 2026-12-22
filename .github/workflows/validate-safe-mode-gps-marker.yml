@@ -96,14 +96,25 @@ jobs:
           grep -Fq 'coordinates: [lon, lat]' "$NAVI_PACKAGE_DIR/js/maplibre-adapter.js"
           grep -Fq 'NaviMapLibre.setGps(p.lon, p.lat, p.heading, p.speed);' "$NAVI_PACKAGE_DIR/js/app.js"
 
-      - name: Upload patched app.js diff for review (not a deployable package)
-        if: always()
+      - name: Package the patched Run #169 copy for physical iPhone validation
         shell: bash
         run: |
+          set -euo pipefail
           mkdir -p "$RUNNER_TEMP/safe-mode-gps-report"
-          if [ -f "$NAVI_PACKAGE_DIR/js/app.js" ]; then
-            cp "$NAVI_PACKAGE_DIR/js/app.js" "$RUNNER_TEMP/safe-mode-gps-report/app.js"
-          fi
+          cp "$NAVI_PACKAGE_DIR/js/app.js" "$RUNNER_TEMP/safe-mode-gps-report/app.js"
+          cd "$NAVI_PACKAGE_DIR"
+          zip -qr "$RUNNER_TEMP/run169-safe-mode-gps-candidate.zip" .
+          unzip -tq "$RUNNER_TEMP/run169-safe-mode-gps-candidate.zip"
+          sha256sum "$RUNNER_TEMP/run169-safe-mode-gps-candidate.zip" | tee "$RUNNER_TEMP/safe-mode-gps-report/package.sha256"
+          du -h "$RUNNER_TEMP/run169-safe-mode-gps-candidate.zip"
+
+      - name: Upload patched package for physical iPhone validation (not a deployment)
+        uses: actions/upload-artifact@v4
+        with:
+          name: run169-safe-mode-gps-candidate-package
+          path: ${{ runner.temp }}/run169-safe-mode-gps-candidate.zip
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Save validation source artifact
         if: always()
