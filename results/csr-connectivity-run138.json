@@ -1,0 +1,22 @@
+{
+  "nodes": 1944978,
+  "directedEdges": 4173284,
+  "stronglyConnectedComponents": 5403,
+  "largestComponentNodes": 1922802,
+  "largestComponentPercent": 98.86,
+  "nodesOutsideLargest": 22176,
+  "outsideLargestPercent": 1.14,
+  "singletonComponents": 4127,
+  "otherComponentsWith100PlusNodes": 22,
+  "note": "user-supplied Run #138 result; includes boundary-clipped dead ends and genuinely isolated private roads",
+  "anchors": {
+    "checked": 20,
+    "outsideLargest": []
+  },
+  "bitset": {
+    "file": "chiba-main-scc-run138.bits",
+    "bytes": 243123,
+    "bitOrder": "little (bit i of byte i>>3)",
+    "sha256": "a52dd60048cd1cedc48e1138a8b64a379611c226ab0b91e02b73de90cbe2a56b"
+  }
+}
