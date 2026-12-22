@@ -49,7 +49,7 @@ jobs:
     timeout-minutes: 25
     env:
       SOURCE_DIR: ${{ github.workspace }}/.tmp/run169-source
-      CANDIDATE_DIR: ${{ runner.temp }}/run169-combined-candidate
+      CANDIDATE_DIR: ${{ github.workspace }}/.tmp/run169-combined-candidate
       SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id || '50750915307' }}
     steps:
       - uses: actions/checkout@v4
