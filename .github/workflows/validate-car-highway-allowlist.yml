@@ -1,0 +1,45 @@
+name: Validate passenger-car highway allow-list candidate
+
+on:
+  push:
+    branches:
+      - experiment/car-highway-allowlist-20261222
+    paths:
+      - "tools/car_highway_rules.py"
+      - "tools/apply_highway_allowlist_patch.py"
+      - "tests/test_car_highway_rules.py"
+      - ".github/workflows/validate-car-highway-allowlist.yml"
+  pull_request:
+    branches:
+      - integrate/v1.6.2-source-20261205
+    paths:
+      - "tools/car_highway_rules.py"
+      - "tools/apply_highway_allowlist_patch.py"
+      - "tests/test_car_highway_rules.py"
+      - ".github/workflows/validate-car-highway-allowlist.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  allowlist-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Extract pristine pinned V1.6.1 source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s iphone_navi_v1_6.zip
+          unzip -tq iphone_navi_v1_6.zip
+          mkdir -p "$RUNNER_TEMP/navi-source"
+          unzip -q iphone_navi_v1_6.zip -d "$RUNNER_TEMP/navi-source"
+          test -f "$RUNNER_TEMP/navi-source/iphone_navi_v1_6/tools/routing_rules.py"
+          echo "APP_DIR=$RUNNER_TEMP/navi-source/iphone_navi_v1_6" >> "$GITHUB_ENV"
+      - name: Run allow-list, patcher and existing routing-rule regressions
+        run: python tests/test_car_highway_rules.py "$APP_DIR"
+      - name: Python syntax check
+        run: python -m py_compile tools/car_highway_rules.py tools/apply_highway_allowlist_patch.py tests/test_car_highway_rules.py
