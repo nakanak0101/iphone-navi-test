@@ -1,0 +1,171 @@
+name: Build and validate combined Run #169 runtime test candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Workflow run containing the Chiba offline package"
+        required: true
+        default: "50750915307"
+        type: string
+  push:
+    branches:
+      - test/run169-combined-runtime-candidate-20261222
+    paths:
+      - "tools/apply_region_metadata_release_patch.py"
+      - "tools/apply_safe_mode_gps_marker_patch.py"
+      - "tools/apply_safe_mode_ui_strings_patch.py"
+      - "tools/regenerate_candidate_build_info.py"
+      - "tools/verify_build_info.py"
+      - "tests/region-load-metadata.test.js"
+      - "tests/ui-strings.test.js"
+      - "tests/safe-mode-gps-marker.test.js"
+      - ".github/workflows/build-run169-combined-runtime-candidate.yml"
+  pull_request:
+    branches:
+      - integrate/v1.6.2-source-20261205
+    paths:
+      - "tools/apply_region_metadata_release_patch.py"
+      - "tools/apply_safe_mode_gps_marker_patch.py"
+      - "tools/apply_safe_mode_ui_strings_patch.py"
+      - "tools/regenerate_candidate_build_info.py"
+      - "tools/verify_build_info.py"
+      - "tests/region-load-metadata.test.js"
+      - "tests/ui-strings.test.js"
+      - "tests/safe-mode-gps-marker.test.js"
+      - ".github/workflows/build-run169-combined-runtime-candidate.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: run169-combined-candidate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  combined-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      SOURCE_DIR: ${{ github.workspace }}/.tmp/run169-source
+      CANDIDATE_DIR: ${{ runner.temp }}/run169-combined-candidate
+      SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id || '50750915307' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download exact Run #169 offline package
+        uses: actions/download-artifact@v4
+        with:
+          name: iphone-navi-chiba-offline-package
+          path: ${{ github.workspace }}/.tmp/run169-source
+          run-id: ${{ github.event.inputs.source_run_id || '50750915307' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify baseline package and run source patcher tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "$SOURCE_DIR/index.html"
+          test -s "$SOURCE_DIR/js/app.js"
+          python tests/test_region_metadata_release_patch.py -v
+          python tests/test_safe_mode_gps_marker_patch.py -v
+          python tests/test_safe_mode_ui_strings_patch.py -v
+          python tests/test_candidate_build_info.py -v
+          python tests/test_verify_build_info.py -v
+      - name: Prove baseline regional load and UI regressions are present
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +e
+          (cd "$SOURCE_DIR" && node "$GITHUB_WORKSPACE/tests/region-load-metadata.test.js") > "$RUNNER_TEMP/region-before.log" 2>&1
+          region_code=$?
+          (cd "$SOURCE_DIR" && node "$GITHUB_WORKSPACE/tests/ui-strings.test.js") > "$RUNNER_TEMP/ui-before.log" 2>&1
+          ui_code=$?
+          set -e
+          cat "$RUNNER_TEMP/region-before.log"
+          cat "$RUNNER_TEMP/ui-before.log"
+          test "$region_code" -ne 0
+          grep -Fq "reading 'metadata'" "$RUNNER_TEMP/region-before.log"
+          test "$ui_code" -ne 0
+          grep -Eq 'corrupted|replacement|double exclamation|number' "$RUNNER_TEMP/ui-before.log"
+      - name: Create isolated candidate copy and apply each fix twice
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp -a "$SOURCE_DIR" "$CANDIDATE_DIR"
+          python tools/apply_region_metadata_release_patch.py --app-dir "$CANDIDATE_DIR"
+          cp "$CANDIDATE_DIR/js/app.js" "$RUNNER_TEMP/after-region-fix.js"
+          python tools/apply_region_metadata_release_patch.py --app-dir "$CANDIDATE_DIR"
+          cmp "$RUNNER_TEMP/after-region-fix.js" "$CANDIDATE_DIR/js/app.js"
+          python tools/apply_safe_mode_gps_marker_patch.py --app-dir "$CANDIDATE_DIR"
+          cp "$CANDIDATE_DIR/js/app.js" "$RUNNER_TEMP/after-gps-fix.js"
+          python tools/apply_safe_mode_gps_marker_patch.py --app-dir "$CANDIDATE_DIR"
+          cmp "$RUNNER_TEMP/after-gps-fix.js" "$CANDIDATE_DIR/js/app.js"
+          python tools/apply_safe_mode_ui_strings_patch.py --app-dir "$CANDIDATE_DIR"
+          cp "$CANDIDATE_DIR/js/app.js" "$RUNNER_TEMP/after-ui-fix.js"
+          python tools/apply_safe_mode_ui_strings_patch.py --app-dir "$CANDIDATE_DIR"
+          cmp "$RUNNER_TEMP/after-ui-fix.js" "$CANDIDATE_DIR/js/app.js"
+      - name: Run regional load, Safe Mode GPS, UI and syntax regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd "$CANDIDATE_DIR" && node "$GITHUB_WORKSPACE/tests/region-load-metadata.test.js")
+          (cd "$CANDIDATE_DIR" && node "$GITHUB_WORKSPACE/tests/ui-strings.test.js")
+          node tests/safe-mode-gps-marker.test.js "$CANDIDATE_DIR/js/app.js"
+          node --check "$CANDIDATE_DIR/js/app.js"
+          node --check "$CANDIDATE_DIR/js/maplibre-adapter.js"
+      - name: Regenerate build-info only after all patches and verify package
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/regenerate_candidate_build_info.py --package-dir "$CANDIDATE_DIR" --source-run-id "$SOURCE_RUN_ID" --patch-commit "$GITHUB_SHA"
+          cat > "$CANDIDATE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt" <<'EOF'
+          TEST CANDIDATE ONLY — NOT A RELEASE.
+          Derived from the exact Run #169 offline package using isolated raw-metadata, Safe Mode GPS renderer and UI-string candidate patchers.
+          Runtime JS hashes and sizes in data/build-info.json were regenerated after all patches.
+          The original sourceCommit identifies the parent source build.
+          Real iPhone Safari rendering, GPS marker movement, a-Shell background continuity and post-fix iOS memory are not yet verified.
+          No GitHub Pages or Firebase deployment was performed.
+          EOF
+          chmod 0644 "$CANDIDATE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          python tools/verify_build_info.py "$CANDIDATE_DIR"
+      - name: Build test ZIP and upload physical-device candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/combined-candidate-report"
+          cp "$CANDIDATE_DIR/js/app.js" "$RUNNER_TEMP/combined-candidate-report/app.js"
+          cp "$CANDIDATE_DIR/data/build-info.json" "$RUNNER_TEMP/combined-candidate-report/build-info.json"
+          cd "$CANDIDATE_DIR"
+          zip -qr "$RUNNER_TEMP/run169-combined-runtime-candidate.zip" .
+          unzip -tq "$RUNNER_TEMP/run169-combined-runtime-candidate.zip"
+          sha256sum "$RUNNER_TEMP/run169-combined-runtime-candidate.zip" | tee "$RUNNER_TEMP/combined-candidate-report/package.sha256"
+          du -h "$RUNNER_TEMP/run169-combined-runtime-candidate.zip"
+      - name: Upload verified combined candidate ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: run169-combined-runtime-candidate-package
+          path: ${{ runner.temp }}/run169-combined-runtime-candidate.zip
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload patch verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: run169-combined-runtime-candidate-report
+          path: |
+            ${{ runner.temp }}/region-before.log
+            ${{ runner.temp }}/ui-before.log
+            ${{ runner.temp }}/after-region-fix.js
+            ${{ runner.temp }}/after-gps-fix.js
+            ${{ runner.temp }}/after-ui-fix.js
+            ${{ runner.temp }}/combined-candidate-report/
+          if-no-files-found: warn
+          retention-days: 14
