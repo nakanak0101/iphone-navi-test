@@ -1,0 +1,78 @@
+name: Validate Run #169 POI tag slimming
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Workflow run containing the Chiba offline package"
+        required: true
+        default: "50750915307"
+        type: string
+  push:
+    branches:
+      - experiment/run169-poi-tag-slimming-20261222
+    paths:
+      - "tools/slim_poi.py"
+      - "tests/slim_poi_search_equivalence.js"
+      - "tests/measure_poi_heap.js"
+      - ".github/workflows/validate-run169-poi-slimming.yml"
+  pull_request:
+    branches:
+      - integrate/v1.6.2-source-20261205
+    paths:
+      - "tools/slim_poi.py"
+      - "tests/slim_poi_search_equivalence.js"
+      - "tests/measure_poi_heap.js"
+      - ".github/workflows/validate-run169-poi-slimming.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: run169-poi-slimming-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  poi-slim:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NAVI_PACKAGE_DIR: ${{ github.workspace }}/.tmp/run169
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download exact Run #169 package
+        uses: actions/download-artifact@v4
+        with:
+          name: iphone-navi-chiba-offline-package
+          path: ${{ github.workspace }}/.tmp/run169
+          run-id: ${{ github.event.inputs.source_run_id || '50750915307' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create a separate slimmed POI candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/slim_poi.py "$NAVI_PACKAGE_DIR/data/regions/chiba/chiba-poi.json.gz" "$RUNNER_TEMP/chiba-poi-slim.json.gz" "$RUNNER_TEMP/poi-slim-report.json"
+          node tests/slim_poi_search_equivalence.js "$NAVI_PACKAGE_DIR/js/osm-graph.js" "$NAVI_PACKAGE_DIR/data/regions/chiba/chiba-poi.json.gz" "$RUNNER_TEMP/chiba-poi-slim.json.gz" "$NAVI_PACKAGE_DIR/data/regions/chiba/chiba-addresses.json.gz" 30
+          node --expose-gc tests/measure_poi_heap.js "$NAVI_PACKAGE_DIR/data/regions/chiba/chiba-poi.json.gz" > "$RUNNER_TEMP/heap-before.json"
+          node --expose-gc tests/measure_poi_heap.js "$RUNNER_TEMP/chiba-poi-slim.json.gz" > "$RUNNER_TEMP/heap-after.json"
+      - name: Upload before/after data and memory measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: run169-poi-slimming-measurements
+          path: |
+            ${{ runner.temp }}/poi-slim-report.json
+            ${{ runner.temp }}/heap-before.json
+            ${{ runner.temp }}/heap-after.json
+            ${{ runner.temp }}/chiba-poi-slim.json.gz
+          if-no-files-found: error
+          retention-days: 14
