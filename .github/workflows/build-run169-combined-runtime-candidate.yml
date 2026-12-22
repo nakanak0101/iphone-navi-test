@@ -22,6 +22,9 @@ on:
       - "tests/ui-strings.test.js"
       - "tests/safe-mode-gps-marker.test.js"
       - "tests/test_candidate_sw_cache_patch.py"
+      - "tests/gps-diagnostics-contract.test.js"
+      - "docs/SAFE_MODE_GPS_DIAGNOSTICS_CONTRACT.md"
+      - "docs/ARTIFACT_PROVENANCE_FREEZE_CONTRACT.md"
       - ".github/workflows/build-run169-combined-runtime-candidate.yml"
   pull_request:
     branches:
@@ -82,6 +85,7 @@ jobs:
           python tests/test_safe_mode_gps_marker_patch.py -v
           python tests/test_safe_mode_ui_strings_patch.py -v
           python tests/test_candidate_sw_cache_patch.py -v
+          node tests/gps-diagnostics-contract.test.js
           python tests/test_candidate_build_info.py -v
           python tests/test_verify_build_info.py -v
       - name: Prove baseline regional load and UI regressions are present
@@ -155,6 +159,8 @@ jobs:
           cp "$CANDIDATE_DIR/js/app.js" "$RUNNER_TEMP/combined-candidate-report/app.js"
           cp "$CANDIDATE_DIR/data/build-info.json" "$RUNNER_TEMP/combined-candidate-report/build-info.json"
           cp "$CANDIDATE_DIR/sw.js" "$RUNNER_TEMP/combined-candidate-report/sw.js"
+          cp "$GITHUB_WORKSPACE/docs/SAFE_MODE_GPS_DIAGNOSTICS_CONTRACT.md" "$RUNNER_TEMP/combined-candidate-report/"
+          cp "$GITHUB_WORKSPACE/docs/ARTIFACT_PROVENANCE_FREEZE_CONTRACT.md" "$RUNNER_TEMP/combined-candidate-report/"
           cd "$CANDIDATE_DIR"
           zip -qr "$RUNNER_TEMP/run169-combined-runtime-candidate.zip" .
           unzip -tq "$RUNNER_TEMP/run169-combined-runtime-candidate.zip"
