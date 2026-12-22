@@ -36,8 +36,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git diff --name-only origin/integrate/v1.6.2-source-20261205...HEAD
-          if git diff --name-only origin/integrate/v1.6.2-source-20261205...HEAD | grep -E '^(iphone_navi_v1_6\.zip|js/|css/|index\.html$)'; then
+          git fetch --no-tags --depth=1 origin integrate/v1.6.2-source-20261205
+          git diff --name-only FETCH_HEAD...HEAD
+          if git diff --name-only FETCH_HEAD...HEAD | grep -E '^(iphone_navi_v1_6\.zip|js/|css/|index\.html$)'; then
             echo "Unexpected production runtime modification" >&2
             exit 1
           fi
