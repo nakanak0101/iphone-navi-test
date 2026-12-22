@@ -88,8 +88,13 @@ jobs:
           python tests/test_safe_mode_ui_strings_patch.py -v
           python tests/test_candidate_sw_cache_patch.py -v
           node tests/gps-diagnostics-contract.test.js
-          node tests/safe-mode-buildings.test.js "$SOURCE_DIR/js/app.js"
-          node tests/region-install-status-contract.test.js "$SOURCE_DIR/js/app.js"
+          set +e
+          node tests/safe-mode-buildings.test.js "$SOURCE_DIR/js/app.js" > "$RUNNER_TEMP/buildings-before.log" 2>&1
+          buildings_code=$?
+          set -e
+          cat "$RUNNER_TEMP/buildings-before.log"
+          test "$buildings_code" -ne 0
+          grep -Fq "buildings3d setting must be declared" "$RUNNER_TEMP/buildings-before.log"
           python tests/test_candidate_build_info.py -v
           python tests/test_verify_build_info.py -v
       - name: Prove baseline regional load and UI regressions are present
@@ -187,6 +192,7 @@ jobs:
           path: |
             ${{ runner.temp }}/region-before.log
             ${{ runner.temp }}/ui-before.log
+            ${{ runner.temp }}/buildings-before.log
             ${{ runner.temp }}/after-region-fix.js
             ${{ runner.temp }}/after-gps-fix.js
             ${{ runner.temp }}/after-ui-fix.js
