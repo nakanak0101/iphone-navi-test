@@ -1,0 +1,89 @@
+name: Validate Run #169 Safe Mode UI strings
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Workflow run containing the Chiba offline package"
+        required: true
+        default: "50750915307"
+        type: string
+  push:
+    branches:
+      - fix/safe-mode-ui-strings-20261222
+    paths:
+      - "tools/apply_safe_mode_ui_strings_patch.py"
+      - "tests/test_safe_mode_ui_strings_patch.py"
+      - "tests/ui-strings.test.js"
+      - "docs/SAFE_MODE_UI_STRINGS_FIX.md"
+      - ".github/workflows/validate-safe-mode-ui-strings.yml"
+  pull_request:
+    branches:
+      - integrate/v1.6.2-source-20261205
+    paths:
+      - "tools/apply_safe_mode_ui_strings_patch.py"
+      - "tests/test_safe_mode_ui_strings_patch.py"
+      - "tests/ui-strings.test.js"
+      - "docs/SAFE_MODE_UI_STRINGS_FIX.md"
+      - ".github/workflows/validate-safe-mode-ui-strings.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: safe-mode-ui-strings-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      NAVI_PACKAGE_DIR: ${{ github.workspace }}/.tmp/run169
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download exact Run #169 package
+        uses: actions/download-artifact@v4
+        with:
+          name: iphone-navi-chiba-offline-package
+          path: ${{ github.workspace }}/.tmp/run169
+          run-id: ${{ github.event.inputs.source_run_id || '50750915307' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Prove UI test detects the original defect
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +e
+          (cd "$NAVI_PACKAGE_DIR" && node "$GITHUB_WORKSPACE/tests/ui-strings.test.js") > "$RUNNER_TEMP/ui-before.log" 2>&1
+          code=$?
+          set -e
+          cat "$RUNNER_TEMP/ui-before.log"
+          test "$code" -ne 0
+          grep -Eq 'corrupted|replacement|double exclamation|number' "$RUNNER_TEMP/ui-before.log"
+      - name: Test patcher idempotency and fail-closed behavior
+        run: python tests/test_safe_mode_ui_strings_patch.py -v
+      - name: Apply string patch twice to a working copy and test
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp -a "$NAVI_PACKAGE_DIR" "$RUNNER_TEMP/run169-ui-fixed"
+          APP="$RUNNER_TEMP/run169-ui-fixed"
+          python tools/apply_safe_mode_ui_strings_patch.py --app-dir "$APP"
+          cp "$APP/js/app.js" "$RUNNER_TEMP/app.after-first"
+          python tools/apply_safe_mode_ui_strings_patch.py --app-dir "$APP"
+          cmp "$RUNNER_TEMP/app.after-first" "$APP/js/app.js"
+          (cd "$APP" && node "$GITHUB_WORKSPACE/tests/ui-strings.test.js")
+          node --check "$APP/js/app.js"
+      - name: Upload before/after evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: run169-safe-mode-ui-strings-evidence
+          path: |
+            ${{ runner.temp }}/ui-before.log
+            ${{ runner.temp }}/app.after-first
+          if-no-files-found: warn
+          retention-days: 14
