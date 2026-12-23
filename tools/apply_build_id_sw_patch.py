@@ -204,7 +204,7 @@ def patch_css(source: str) -> str:
     return source.rstrip() + "\n\n" + ".sw-update-banner{position:fixed;top:8px;left:8px;right:8px;z-index:20;display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid #6e9db8;border-radius:10px;background:#102a3a;color:#fff;box-shadow:0 3px 14px #0007;font-size:12px}.sw-update-banner[hidden]{display:none}.sw-update-banner button{flex:0 0 auto;padding:8px 12px;font-size:12px}"
 
 def write_atomic(path: Path, data: str) -> None:
-    mode = stat.S_IMODE(path.stat().st_mode)
+    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644
     fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
