@@ -8,23 +8,27 @@ OLD = "NaviMapLibre.setBuildingsEnabled(building3d);"
 NEW = "NaviMapLibre.setBuildingsEnabled(buildings3d);"
 
 def patch_source(source: str) -> str:
-    old_count = source.count(OLD)
-    new_count = source.count(NEW)
+    start = source.find("async function loadOfflineMapOnly")
+    end = source.find("async function decodePackageJSON", start)
+    if start < 0 or end <= start:
+        raise ValueError("Could not isolate loadOfflineMapOnly; refusing to write")
+    safe_mode = source[start:end]
+    old_count = safe_mode.count(OLD)
+    new_count = safe_mode.count(NEW)
     if old_count == 1 and new_count == 0:
-        updated = source.replace(OLD, NEW, 1)
+        fixed_function = safe_mode.replace(OLD, NEW, 1)
+        updated = source[:start] + fixed_function + source[end:]
     elif old_count == 0 and new_count == 1:
         updated = source
     else:
         raise ValueError(
-            "Expected exactly one known Safe Mode building flag call; "
+            "Expected exactly one known Safe Mode building flag call inside loadOfflineMapOnly; "
             f"found building3d={old_count}, buildings3d={new_count}"
         )
-    start = updated.find("async function loadOfflineMapOnly")
-    end = updated.find("async function decodePackageJSON", start)
-    if start < 0 or end <= start:
-        raise ValueError("Could not isolate loadOfflineMapOnly; refusing to write")
-    safe_mode = updated[start:end]
-    if safe_mode.count(NEW) != 1 or OLD in safe_mode:
+    updated_start = updated.find("async function loadOfflineMapOnly")
+    updated_end = updated.find("async function decodePackageJSON", updated_start)
+    safe_mode_after = updated[updated_start:updated_end]
+    if safe_mode_after.count(NEW) != 1 or OLD in safe_mode_after:
         raise ValueError("Safe Mode building flag verification failed")
     return updated
 
