@@ -199,9 +199,11 @@ PROBE_BLOCK = r'''
 '''
 
 def replace_once(source: str, old: str, new: str, label: str) -> str:
+    if new in source:
+        return source
     count = source.count(old)
-    if count == 0 and new in source: return source
-    if count != 1: raise ValueError(f"{label}: expected one exact source anchor, found {count}")
+    if count != 1:
+        raise ValueError(f"{label}: expected one exact source anchor, found {count}")
     return source.replace(old, new, 1)
 
 def patch_diagnostics(source: str) -> str:
