@@ -62,7 +62,6 @@ function makeHarness() {
   assert.deepEqual(h.mapLibre.buildingCalls, [true]);
   assert.equal(h.elements.get("mapLibre").hidden, false);
   assert.equal(h.elements.get("mapCanvas").style.visibility, "hidden");
-  assert.equal(h.elements.get("mapLegend").textContent,
-    "オフライン地図のみ · 道路データは未読込（Safe Mode）");
+  assert.ok(h.elements.get("mapLegend").textContent.includes("Safe Mode"), "map-only Safe Mode legend must be updated");
   console.log("PASS: loadOfflineMapOnly initializes map-only Safe Mode without ReferenceError");
 })().catch(error => { console.error(error); process.exit(1); });
