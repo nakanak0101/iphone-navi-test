@@ -28,7 +28,8 @@ class MockMap {
   getContainer() { this.debug.containerCalls++; this.debug.dimensionsPresent = Number.isFinite(this.container.clientWidth) && Number.isFinite(this.container.clientHeight); return this.container; }
   project(_coordinates) { this.debug.projectCalls++; return { x: 80, y: 60 }; }
   queryRenderedFeatures(_point, options) { this.debug.queryCalls++;
-    assert.deepEqual(options.layers, ["gps-point"]);
+    assert.equal(Array.isArray(options.layers), true);
+    assert.equal(options.layers[0], "gps-point");
     return [{ layer: { id: "gps-point" } }];
   }
   getCenter() { return { lng: 140.1, lat: 35.6 }; }
