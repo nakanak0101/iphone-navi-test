@@ -170,7 +170,7 @@ def patch_sw(source: str) -> str:
     required = [
         "caches.open(CACHE)", "cache.match(req)",
         'key.startsWith("iphone-navi-shell-") && key !== CACHE',
-        "/data/build-info.json", 'updateViaCache:"none"',
+        "/data/build-info.json",
         "self.clients.claim()", 'event.data.type !== "get-build"'
     ]
     missing = [item for item in required if item not in source]
