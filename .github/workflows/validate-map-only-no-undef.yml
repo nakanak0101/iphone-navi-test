@@ -1,0 +1,85 @@
+name: Validate Safe Mode map-only and no-undef against Run #169
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Actions run containing iphone-navi-chiba-offline-package"
+        required: true
+        default: "50750915307"
+        type: string
+  push:
+    branches:
+      - fix/safe-mode-map-only-no-undef-20261223
+    paths:
+      - "eslint.config.mjs"
+      - "tests/map-only-safe-mode.test.js"
+      - "tests/test_no_undef_mutation.py"
+      - "docs/SAFE_MODE_NO_UNDEF.md"
+      - ".github/workflows/validate-map-only-no-undef.yml"
+  pull_request:
+    branches:
+      - integrate/v1.6.2-source-20261205
+    paths:
+      - "eslint.config.mjs"
+      - "tests/map-only-safe-mode.test.js"
+      - "tests/test_no_undef_mutation.py"
+      - "docs/SAFE_MODE_NO_UNDEF.md"
+      - ".github/workflows/validate-map-only-no-undef.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: safe-mode-no-undef-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-map-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NAVI_PACKAGE_DIR: ${{ github.workspace }}/.tmp/run169-package
+      NAVI_SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id || '50750915307' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Download exact Run #169 package
+        uses: actions/download-artifact@v4
+        with:
+          name: iphone-navi-chiba-offline-package
+          path: ${{ github.workspace }}/.tmp/run169-package
+          run-id: ${{ github.event.inputs.source_run_id || '50750915307' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify candidate files
+        run: |
+          set -euo pipefail
+          test -s "$NAVI_PACKAGE_DIR/index.html"
+          test -s "$NAVI_PACKAGE_DIR/js/app.js"
+          test -s "$NAVI_PACKAGE_DIR/js/maplibre-adapter.js"
+          test -s "$NAVI_PACKAGE_DIR/sw.js"
+          sha256sum "$NAVI_PACKAGE_DIR/js/app.js"
+      - name: Install pinned ESLint
+        run: npm install --no-save --no-package-lock eslint@9.39.1
+      - name: Run no-undef on every runtime script
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/eslint --config eslint.config.mjs "$NAVI_PACKAGE_DIR"/js/*.js "$NAVI_PACKAGE_DIR"/sw.js
+      - name: Prove the lint gate catches the historical typo
+        run: |
+          set -euo pipefail
+          python tests/test_no_undef_mutation.py --app-js "$NAVI_PACKAGE_DIR/js/app.js" --eslint "$GITHUB_WORKSPACE/node_modules/.bin/eslint" --config "$GITHUB_WORKSPACE/eslint.config.mjs"
+      - name: Execute the production map-only Safe Mode path
+        run: node tests/map-only-safe-mode.test.js "$NAVI_PACKAGE_DIR/js/app.js"
+      - name: Check runtime JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in "$NAVI_PACKAGE_DIR"/js/*.js "$NAVI_PACKAGE_DIR"/sw.js; do
+            node --check "$file"
+          done
