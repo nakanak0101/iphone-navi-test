@@ -9,9 +9,8 @@ const source = fs.readFileSync(swPath, "utf8");
 const idMatch = source.match(/const BUILD_ID = "([0-9a-f]{12})";/);
 assert.ok(idMatch, "generated 12-character BUILD_ID must be embedded in sw.js");
 const buildId = idMatch[1];
-const cacheMatch = source.match(/const CACHE = "([^"]+)"/);
-assert.ok(cacheMatch, "cache name must be static and inspectable after generation");
-assert.equal(cacheMatch[1], "iphone-navi-shell-" + buildId);
+assert.match(source, /const CACHE = "iphone-navi-shell-" \\+ \\(BUILD_ID/);
+const expectedCache = "iphone-navi-shell-" + buildId;
 
 const handlers = {};
 const deleted = [];
@@ -27,7 +26,7 @@ const currentCache = {
 const caches = {
   async keys() { return ["iphone-navi-shell-v164-offline", "iphone-navi-shell-oldbuild", "unrelated-cache"]; },
   async delete(key) { deleted.push(key); return true; },
-  async open(key) { assert.equal(key, cacheMatch[1]); return currentCache; },
+  async open(key) { assert.equal(key, expectedCache); return currentCache; },
   async match() { globalMatchCalls++; throw new Error("global caches.match must never be used"); }
 };
 const self = {
@@ -79,6 +78,6 @@ vm.runInNewContext(source, context, { filename: swPath });
   handlers.message({ data: { type: "get-build" }, ports: [{ postMessage(value) { reply = value; } }] });
   assert.equal(reply.type, "build-info");
   assert.equal(reply.buildId, buildId);
-  assert.equal(reply.cache, cacheMatch[1]);
+  assert.equal(reply.cache, expectedCache);
   console.log("PASS: current-cache fetch, old shell cleanup, no-store build-info and get-build message");
 })().catch(error => { console.error(error); process.exit(1); });
