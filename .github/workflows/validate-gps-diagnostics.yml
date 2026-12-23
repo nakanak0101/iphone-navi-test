@@ -1,0 +1,144 @@
+name: Validate privacy-safe GPS diagnostics on Run #169 combined candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Run containing run169-combined-runtime-candidate-package"
+        required: true
+        default: "50970333316"
+        type: string
+  push:
+    branches: [fix/gps-diagnostics-panel-20261223]
+    paths:
+      - "tools/apply_gps_diagnostics_patch.py"
+      - "tests/gps-diagnostics-probe.test.js"
+      - "tests/maplibre-gps-diagnostics.test.js"
+      - "tests/app-gps-probe-branch.test.js"
+      - "docs/GPS_DIAGNOSTICS.md"
+      - ".github/workflows/validate-gps-diagnostics.yml"
+  pull_request:
+    branches: [fix/build-info-final-zip-verifier-20261223]
+    paths:
+      - "tools/apply_gps_diagnostics_patch.py"
+      - "tests/gps-diagnostics-probe.test.js"
+      - "tests/maplibre-gps-diagnostics.test.js"
+      - "tests/app-gps-probe-branch.test.js"
+      - "docs/GPS_DIAGNOSTICS.md"
+      - ".github/workflows/validate-gps-diagnostics.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: gps-diagnostics-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-gps-diagnostics:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SOURCE_PACKAGE_DIR: ${{ github.workspace }}/.tmp/source-package
+      NAVI_PACKAGE_DIR: ${{ github.workspace }}/.tmp/run169-package
+      SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id || '50970333316' }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Download the verified Run #169 combined runtime candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: run169-combined-runtime-candidate-package
+          path: ${{ github.workspace }}/.tmp/source-package
+          run-id: ${{ github.event.inputs.source_run_id || '50970333316' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract exact combined package and verify input
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$NAVI_PACKAGE_DIR"
+          test -s "$SOURCE_PACKAGE_DIR/run169-combined-runtime-candidate.zip"
+          unzip -tq "$SOURCE_PACKAGE_DIR/run169-combined-runtime-candidate.zip"
+          unzip -q "$SOURCE_PACKAGE_DIR/run169-combined-runtime-candidate.zip" -d "$NAVI_PACKAGE_DIR"
+          test -s "$NAVI_PACKAGE_DIR/js/app.js"
+          test -s "$NAVI_PACKAGE_DIR/js/stage-diagnostics.js"
+          test -s "$NAVI_PACKAGE_DIR/js/maplibre-adapter.js"
+          grep -Fq 'NaviMapLibre.setGps(p.lon, p.lat, p.heading, p.speed);' "$NAVI_PACKAGE_DIR/js/app.js"
+          grep -Fq 'const rawMeta=raw.metadata||{}' "$NAVI_PACKAGE_DIR/js/app.js"
+      - name: Apply GPS diagnostics overlay twice and require byte-identical second pass
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_gps_diagnostics_patch.py --app-dir "$NAVI_PACKAGE_DIR"
+          for rel in js/stage-diagnostics.js js/maplibre-adapter.js js/app.js index.html; do
+            mkdir -p "$RUNNER_TEMP/first/$(dirname "$rel")"
+            cp "$NAVI_PACKAGE_DIR/$rel" "$RUNNER_TEMP/first/$rel"
+          done
+          python tools/apply_gps_diagnostics_patch.py --app-dir "$NAVI_PACKAGE_DIR"
+          for rel in js/stage-diagnostics.js js/maplibre-adapter.js js/app.js index.html; do
+            cmp "$RUNNER_TEMP/first/$rel" "$NAVI_PACKAGE_DIR/$rel"
+          done
+      - name: Run privacy whitelist and Safe Mode branch tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/gps-diagnostics-probe.test.js "$NAVI_PACKAGE_DIR/js/stage-diagnostics.js"
+          node tests/maplibre-gps-diagnostics.test.js "$NAVI_PACKAGE_DIR/js/maplibre-adapter.js"
+          node tests/app-gps-probe-branch.test.js "$NAVI_PACKAGE_DIR/js/app.js"
+      - name: Apply BUILD_ID Service Worker overlay after all runtime changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_build_id_sw_patch.py --app-dir "$NAVI_PACKAGE_DIR"
+          python tools/generate_runtime_build_id.py --app-dir "$NAVI_PACKAGE_DIR"
+          node --check "$NAVI_PACKAGE_DIR/sw.js"
+      - name: Check every runtime JavaScript file syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in "$NAVI_PACKAGE_DIR"/js/*.js "$NAVI_PACKAGE_DIR"/vendor/*.js "$NAVI_PACKAGE_DIR"/sw.js; do
+            node --check "$file"
+          done
+      - name: Regenerate build-info after all runtime patches
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'TEST CANDIDATE ONLY — NOT A RELEASE. GPS diagnostics overlay; no Pages/Firebase deploy.' > "$NAVI_PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          chmod 0644 "$NAVI_PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          python tools/regenerate_candidate_build_info.py \
+            --app-dir "$NAVI_PACKAGE_DIR" \
+            --github-sha "$GITHUB_SHA" \
+            --pr-head-sha "$PR_HEAD_SHA" \
+            --base-sha "$BASE_SHA" \
+            --event "$GITHUB_EVENT_NAME" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
+      - name: Verify candidate tree
+        run: python tools/verify_final_package.py "$NAVI_PACKAGE_DIR"
+      - name: Package, extract and verify the final candidate ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$NAVI_PACKAGE_DIR"
+          zip -qr "$RUNNER_TEMP/run169-gps-diagnostics-candidate.zip" .
+          unzip -tq "$RUNNER_TEMP/run169-gps-diagnostics-candidate.zip"
+          mkdir -p "$RUNNER_TEMP/final-extracted"
+          unzip -q "$RUNNER_TEMP/run169-gps-diagnostics-candidate.zip" -d "$RUNNER_TEMP/final-extracted"
+          python "$GITHUB_WORKSPACE/tools/verify_final_package.py" "$RUNNER_TEMP/final-extracted"
+          sha256sum "$RUNNER_TEMP/run169-gps-diagnostics-candidate.zip" | tee "$RUNNER_TEMP/gps-diagnostics-package.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: run169-gps-diagnostics-candidate-package
+          path: ${{ runner.temp }}/run169-gps-diagnostics-candidate.zip
+          if-no-files-found: error
+          retention-days: 14
