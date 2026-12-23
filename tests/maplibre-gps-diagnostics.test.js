@@ -10,6 +10,7 @@ class MockMap {
     this.layers = new Map();
     this.handlers = {};
     this.container = { clientWidth: 240, clientHeight: 160 };
+    this.debug = { projectCalls: 0, containerCalls: 0, queryCalls: 0, dimensionsPresent: false };
   }
   addControl() {}
   once(name, fn) {
@@ -24,9 +25,9 @@ class MockMap {
   addLayer(layer) { this.layers.set(layer.id, layer); }
   hasImage() { return false; }
   addImage() {}
-  getContainer() { return this.container; }
-  project() { return { x: 80, y: 60 }; }
-  queryRenderedFeatures(_point, options) {
+  getContainer() { this.debug.containerCalls++; this.debug.dimensionsPresent = Number.isFinite(this.container.clientWidth) && Number.isFinite(this.container.clientHeight); return this.container; }
+  project(_coordinates) { this.debug.projectCalls++; return { x: 80, y: 60 }; }
+  queryRenderedFeatures(_point, options) { this.debug.queryCalls++;
     assert.deepEqual(options.layers, ["gps-point"]);
     return [{ layer: { id: "gps-point" } }];
   }
@@ -40,8 +41,11 @@ class MockMap {
   }
   remove() {}
 }
+let lastMap = null;
+const OriginalMockMap = MockMap;
+class TrackedMockMap extends OriginalMockMap { constructor() { super(); lastMap = this; } }
 const maplibregl = {
-  Map: MockMap,
+  Map: TrackedMockMap,
   NavigationControl: class {},
   addProtocol() {},
   LngLatBounds: class {}
@@ -87,7 +91,7 @@ vm.runInNewContext(source, context, { filename: "maplibre-adapter.js" });
   window.NaviMapLibre.setGps(140.1, 35.6, null, 0);
   await new Promise(resolve => setTimeout(resolve, 5));
   const after = window.NaviMapLibre.getGpsDiagnostics();
-  console.log("GPS_DIAG_TEST", JSON.stringify(after));
+  console.log("GPS_DIAG_TEST", JSON.stringify({ after, calls: lastMap.debug }));
   assert.equal(after.ready, true);
   assert.equal(after.gpsSource, true);
   assert.equal(after.gpsLayer, true);
