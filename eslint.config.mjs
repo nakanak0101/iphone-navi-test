@@ -12,9 +12,11 @@ const browserGlobals = readonly(`window document navigator location localStorage
   DecompressionStream TextDecoder TextEncoder crypto indexedDB performance console setTimeout clearTimeout
   setInterval clearInterval requestAnimationFrame cancelAnimationFrame queueMicrotask alert confirm prompt
   MutationObserver Event CustomEvent Element HTMLElement HTMLDialogElement Image ImageData URLSearchParams
-  BroadcastChannel Worker MessageChannel ResizeObserver IntersectionObserver`);
+  BroadcastChannel Worker MessageChannel ResizeObserver IntersectionObserver devicePixelRatio SpeechSynthesisUtterance`);
 
-const naviGlobals = readonly(`NaviMap NaviMapLibre NaviOSMGraph NaviRouter NaviNavigation NaviGPS NaviStorage
+const libraryGlobals = readonly(`pmtiles maplibregl basemaps`);
+
+const naviGlobals = readonly(`NaviMap NaviMapLibre NaviOSMGraph NaviGraph NaviRouter NaviNavigation NaviGPS NaviStorage
   NaviDataManager NaviVoice NaviCamera NaviDiagnostics NAVI_BUILD_ID`);
 
 export default [{
@@ -22,7 +24,7 @@ export default [{
   languageOptions: {
     ecmaVersion: "latest",
     sourceType: "script",
-    globals: { ...ecmaGlobals, ...browserGlobals, ...naviGlobals }
+    globals: { ...ecmaGlobals, ...browserGlobals, ...libraryGlobals, ...naviGlobals }
   },
   rules: { "no-undef": "error" }
 }];
