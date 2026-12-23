@@ -9,7 +9,7 @@ const source = fs.readFileSync(swPath, "utf8");
 const idMatch = source.match(/const BUILD_ID = "([0-9a-f]{12})";/);
 assert.ok(idMatch, "generated 12-character BUILD_ID must be embedded in sw.js");
 const buildId = idMatch[1];
-assert.match(source, /const CACHE = "iphone-navi-shell-" \\+ \\(BUILD_ID/);
+assert.ok(source.includes('const CACHE = "iphone-navi-shell-" + (BUILD_ID'), "cache name must derive from BUILD_ID");
 const expectedCache = "iphone-navi-shell-" + buildId;
 
 const handlers = {};
