@@ -18,7 +18,7 @@ const naviGlobals = readonly(`NaviMap NaviMapLibre NaviOSMGraph NaviRouter NaviN
   NaviDataManager NaviVoice NaviCamera NaviDiagnostics NAVI_BUILD_ID`);
 
 export default [{
-  files: ["js/**/*.js", "sw.js"],
+  files: ["**/*.js"],
   languageOptions: {
     ecmaVersion: "latest",
     sourceType: "script",
