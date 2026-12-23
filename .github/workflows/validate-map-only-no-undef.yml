@@ -78,7 +78,7 @@ jobs:
           map_code=$?
           set -e
           test "$map_code" -ne 0
-          grep -Fq "loadOfflineMapOnly must use the declared buildings3d setting" "$RUNNER_TEMP/map-only-before.log"
+          grep -Fq "Safe Mode must use the declared buildings3d setting" "$RUNNER_TEMP/map-only-before.log"
       - name: Test and apply the isolated map-only typo patch twice
         shell: bash
         run: |
