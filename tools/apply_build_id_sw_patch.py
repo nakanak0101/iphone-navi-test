@@ -183,12 +183,15 @@ def patch_sw(source: str) -> str:
 def patch_index(source: str) -> str:
     old_script = '<script src="js/graph.js"></script>'
     new_script = '<script src="js/build-id.js"></script>\n<script src="js/graph.js"></script>'
-    source = replace_once(source, old_script, new_script, "build-id script tag")
+    if new_script not in source:
+        source = replace_once(source, old_script, new_script, "build-id script tag")
     banner = """  <div id="swUpdateBanner" class="sw-update-banner" role="status" hidden>
     <span id="swUpdateMessage">新しい版があります。</span>
     <button id="swReloadBtn" type="button">再読み込み</button>
   </div>"""
-    source = replace_once(source, "</dialog>\n</div>", "</dialog>\n" + banner + "\n</div>", "update banner markup")
+    new_fragment = "</dialog>\n" + banner + "\n</div>"
+    if new_fragment not in source:
+        source = replace_once(source, "</dialog>\n</div>", new_fragment, "update banner markup")
     return source
 
 def patch_app(source: str) -> str:
