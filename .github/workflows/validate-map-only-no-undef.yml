@@ -17,8 +17,6 @@ on:
       - "tests/test_no_undef_mutation.py"
       - "tools/apply_map_only_safe_mode_patch.py"
       - "tests/test_map_only_safe_mode_patch.py"
-      - "tools/apply_map_only_safe_mode_patch.py"
-      - "tests/test_map_only_safe_mode_patch.py"
       - "docs/SAFE_MODE_NO_UNDEF.md"
       - ".github/workflows/validate-map-only-no-undef.yml"
   pull_request:
@@ -28,6 +26,8 @@ on:
       - "eslint.config.mjs"
       - "tests/map-only-safe-mode.test.js"
       - "tests/test_no_undef_mutation.py"
+      - "tools/apply_map_only_safe_mode_patch.py"
+      - "tests/test_map_only_safe_mode_patch.py"
       - "docs/SAFE_MODE_NO_UNDEF.md"
       - ".github/workflows/validate-map-only-no-undef.yml"
 
