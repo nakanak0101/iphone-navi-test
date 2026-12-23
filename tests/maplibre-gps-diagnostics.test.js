@@ -87,6 +87,7 @@ vm.runInNewContext(source, context, { filename: "maplibre-adapter.js" });
   window.NaviMapLibre.setGps(140.1, 35.6, null, 0);
   await new Promise(resolve => setTimeout(resolve, 5));
   const after = window.NaviMapLibre.getGpsDiagnostics();
+  console.log("GPS_DIAG_TEST", JSON.stringify(after));
   assert.equal(after.ready, true);
   assert.equal(after.gpsSource, true);
   assert.equal(after.gpsLayer, true);
