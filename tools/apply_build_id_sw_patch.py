@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse, os, stat, tempfile
 from pathlib import Path
 
-OLD_CACHE = 'const CACHE = "iphone-navi-shell-v165-offline";'
+OLD_CACHE = 'const CACHE = "iphone-navi-shell-v164-offline";'
 NEW_CACHE = 'const BUILD_ID = "__BUILD_ID__";\nconst CACHE = "iphone-navi-shell-" + (BUILD_ID === "__BUILD_ID__" ? "dev" : BUILD_ID);'
 OLD_SHELL = 'const SHELL = [\n  "./js/stage-diagnostics.js",'
 NEW_SHELL = 'const SHELL = [\n  "./js/build-id.js",\n  "./js/stage-diagnostics.js",'
