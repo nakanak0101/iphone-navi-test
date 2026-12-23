@@ -10,7 +10,10 @@ function extractFunction(name, nextName) {
   assert.ok(start >= 0 && end > start, "could not extract " + name);
   return source.slice(start, end).trim();
 }
-const recorder = extractFunction("recordGpsDiagnostic(raw, filtered)", "recordGpsDiagnosticError");
+const helperStart = source.indexOf("  function setGpsProbe(key, value)");
+const helperEnd = source.indexOf("  function recordGpsDiagnosticError(error)", helperStart + 1);
+assert.ok(helperStart >= 0 && helperEnd > helperStart, "GPS probe helper block must exist");
+const recorder = source.slice(helperStart, helperEnd).trim();
 const handler = extractFunction("handleGpsPosition(raw)", "startDemo");
 
 function createHarness(accepted) {
