@@ -15,7 +15,7 @@ def load(path, name):
 patch = load(ROOT / "tools/apply_build_id_sw_patch.py", "build_id_sw_patch")
 builder = load(ROOT / "tools/generate_runtime_build_id.py", "runtime_build_id")
 
-SW_BASE = """const CACHE = "iphone-navi-shell-v165-offline";
+SW_BASE = """const CACHE = "iphone-navi-shell-v164-offline";
 const SHELL = [
   "./js/stage-diagnostics.js",
   "./", "./index.html", "./manifest.webmanifest", "./css/navi.css",
@@ -27,7 +27,8 @@ const REQUIRED_RUNTIME = ["./vendor/maplibre-gl.js", "./vendor/pmtiles.js"];
 
 INDEX_BASE = """<body>
 <script src="js/graph.js"></script>
-<dialog></dialog>
+<dialog>
+</dialog>
 </div>
 </body></html>
 """
