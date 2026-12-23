@@ -15,6 +15,10 @@ on:
       - "eslint.config.mjs"
       - "tests/map-only-safe-mode.test.js"
       - "tests/test_no_undef_mutation.py"
+      - "tools/apply_map_only_safe_mode_patch.py"
+      - "tests/test_map_only_safe_mode_patch.py"
+      - "tools/apply_map_only_safe_mode_patch.py"
+      - "tests/test_map_only_safe_mode_patch.py"
       - "docs/SAFE_MODE_NO_UNDEF.md"
       - ".github/workflows/validate-map-only-no-undef.yml"
   pull_request:
@@ -64,9 +68,30 @@ jobs:
           test -s "$NAVI_PACKAGE_DIR/js/maplibre-adapter.js"
           test -s "$NAVI_PACKAGE_DIR/sw.js"
           sha256sum "$NAVI_PACKAGE_DIR/js/app.js"
+      - name: Prove Run #169 has the historical Safe Mode typo
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fq 'NaviMapLibre.setBuildingsEnabled(building3d);' "$NAVI_PACKAGE_DIR/js/app.js"
+          set +e
+          node tests/map-only-safe-mode.test.js "$NAVI_PACKAGE_DIR/js/app.js" > "$RUNNER_TEMP/map-only-before.log" 2>&1
+          map_code=$?
+          set -e
+          test "$map_code" -ne 0
+          grep -Fq "loadOfflineMapOnly must use the declared buildings3d setting" "$RUNNER_TEMP/map-only-before.log"
+      - name: Test and apply the isolated map-only typo patch twice
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_map_only_safe_mode_patch.py -v
+          python tools/apply_map_only_safe_mode_patch.py --app-dir "$NAVI_PACKAGE_DIR"
+          cp "$NAVI_PACKAGE_DIR/js/app.js" "$RUNNER_TEMP/app.after-first-map-only-patch"
+          python tools/apply_map_only_safe_mode_patch.py --app-dir "$NAVI_PACKAGE_DIR"
+          cmp "$RUNNER_TEMP/app.after-first-map-only-patch" "$NAVI_PACKAGE_DIR/js/app.js"
+          ! grep -Fq 'NaviMapLibre.setBuildingsEnabled(building3d);' "$NAVI_PACKAGE_DIR/js/app.js"
       - name: Install pinned ESLint
         run: npm install --no-save --no-package-lock eslint@9.39.1
-      - name: Run no-undef on every runtime script
+      - name: Run no-undef on every runtime script after the fix
         run: |
           set -euo pipefail
           ./node_modules/.bin/eslint --config eslint.config.mjs "$NAVI_PACKAGE_DIR"/js/*.js "$NAVI_PACKAGE_DIR"/sw.js
