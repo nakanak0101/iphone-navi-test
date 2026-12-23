@@ -209,29 +209,31 @@ def patch_diagnostics(source: str) -> str:
         source = replace_once(source, "  const stats = Object.create(null);",
                               "  const stats = Object.create(null);\n" + PROBE_BLOCK,
                               "insert diagnostic probes")
-    source = replace_once(source,
-      '      const heap = document.getElementById("diagnosticsHeap");',
-      '      renderProbeOutput();\n      const heap = document.getElementById("diagnosticsHeap");',
-      "render GPS diagnostics")
-    source = replace_once(source,
-      '  if (panel) panel.addEventListener("toggle", () => { if (panel.open) refresh(); });',
-      '''  if (panel) panel.addEventListener("toggle", () => {
+    render_anchor = '      const heap = document.getElementById("diagnosticsHeap");'
+    render_insert = '      renderProbeOutput();\n' + render_anchor
+    if render_insert not in source:
+        source = replace_once(source, render_anchor, render_insert, "render GPS diagnostics")
+    old_listener = '  if (panel) panel.addEventListener("toggle", () => { if (panel.open) refresh(); });'
+    new_listener = '''  if (panel) panel.addEventListener("toggle", () => {
     if (panel.open) { refresh(); refreshGpsDiagnostics(); refreshBuildProbes(); }
   });
   if (window.addEventListener) window.addEventListener("navi:gps-diagnostics", refreshGpsDiagnostics);
-  if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("controllerchange", refreshBuildProbes);
+  if (navigator.serviceWorker && typeof navigator.serviceWorker.addEventListener === "function")
+    navigator.serviceWorker.addEventListener("controllerchange", refreshBuildProbes);
   const copyGpsButton = document.getElementById("copyGpsDiagnostics");
   if (copyGpsButton) copyGpsButton.addEventListener("click", async () => {
     const copied = await copyProbes();
     copyGpsButton.textContent = copied ? "診断をコピーしました" : "コピーできません（HTTPS/権限を確認）";
   });
   refreshGpsDiagnostics();
-  refreshBuildProbes();''',
-      "diagnostics event and copy button")
-    source = replace_once(source,
-      '  window.NaviDiagnostics = Object.freeze({ measure, measureAsync, snapshot, refresh });',
-      '  window.NaviDiagnostics = Object.freeze({ measure, measureAsync, snapshot, refresh, setProbe, probeSnapshot, refreshGpsDiagnostics, refreshBuildProbes, copyProbes });',
-      "export probe API")
+  refreshBuildProbes();'''
+    if old_listener in source:
+        source = source.replace(old_listener, new_listener, 1)
+    elif "window.addEventListener(\"navi:gps-diagnostics\"" not in source:
+        raise ValueError("diagnostics event listener anchor missing")
+    old_export = '  window.NaviDiagnostics = Object.freeze({ measure, measureAsync, snapshot, refresh });'
+    new_export = '  window.NaviDiagnostics = Object.freeze({ measure, measureAsync, snapshot, refresh, setProbe, probeSnapshot, refreshGpsDiagnostics, refreshBuildProbes, copyProbes });'
+    source = replace_once(source, old_export, new_export, "export probe API")
     if "function setProbe(group, key, value)" not in source or "function copyProbes()" not in source:
         raise ValueError("diagnostic probe API incomplete")
     return source
@@ -426,38 +428,32 @@ def patch_app(source: str) -> str:
           '  const $=id=>document.getElementById(id);',
           APP_HELPERS + '\n  const $=id=>document.getElementById(id);',
           "insert app-side safe GPS probe counters")
-    source = replace_once(source,
-      '    const filtered=gpsFilter.push(raw);',
-      '    const filtered=gpsFilter.push(raw);\n    recordGpsDiagnostic(raw, filtered);',
-      "count GPS callbacks and filter outcomes")
-    source = replace_once(source,
-      '    }else NaviMap.setPosition(p);\n    $("speed").textContent=p.speed==null?"--":Math.round(p.speed*3.6);',
-      '    }else if(NaviMapLibre.isReady()) NaviMapLibre.setGps(p.lon,p.lat,p.heading,p.speed);\n    else NaviMap.setPosition(p);\n    if (typeof stageDiagnostics.refreshGpsDiagnostics === "function") stageDiagnostics.refreshGpsDiagnostics();\n    $("speed").textContent=p.speed==null?"--":Math.round(p.speed*3.6);',
-      "refresh MapLibre marker probes after GPS dispatch")
-    source = replace_once(source,
-      '    watching=NaviGPS.start(handleGpsPosition,e=>status("GPSエラー: "+e.message));',
-      '    watching=NaviGPS.start(handleGpsPosition,e=>{recordGpsDiagnosticError(e);status("GPSエラー: "+e.message);});\n    refreshGpsPermissionDiagnostic();',
-      "capture enum GPS error and permission")
-    source = replace_once(source,
-      '  function setGraphBootPhase(phase) {',
-      '  function setGraphBootPhase(phase) {',
-      "boot phase instrumentation anchor")
-    source = replace_once(source,
-      '    graphBootAttempt.phase = phase;',
-      '    graphBootAttempt.phase = phase;\n    refreshBootProbe(graphBootSafeMode ? "safe" : "normal");',
-      "publish boot phase")
-    source = replace_once(source,
-      '    graphBootSafeMode = true;\n    recordGraphBootFailure(graphBootAttempt);',
-      '    graphBootSafeMode = true;\n    recordGraphBootFailure(graphBootAttempt);\n    refreshBootProbe("safe");',
-      "publish safe boot state")
-    source = replace_once(source,
-      '    retryGraphBootButton.disabled = true;',
-      '    retryGraphBootButton.disabled = true;\n    refreshBootProbe("retry");',
-      "publish retry boot state")
-    source = replace_once(source,
-      '  if (priorGraphBootAttempt) {',
-      '  refreshBootProbe(priorGraphBootAttempt ? "safe" : "normal");\n  if (priorGraphBootAttempt) {',
-      "publish initial boot state")
+    if "recordGpsDiagnostic(raw, filtered);" not in source:
+        source = replace_once(source,
+          '    const filtered=gpsFilter.push(raw);',
+          '    const filtered=gpsFilter.push(raw);\n    recordGpsDiagnostic(raw, filtered);',
+          "count GPS callbacks and filter outcomes")
+    speed_line = '    $("speed").textContent=p.speed==null?"--":Math.round(p.speed*3.6);'
+    speed_insert = '    if (typeof stageDiagnostics.refreshGpsDiagnostics === "function") stageDiagnostics.refreshGpsDiagnostics();\n' + speed_line
+    if speed_insert not in source:
+        source = replace_once(source, speed_line, speed_insert,
+                              "refresh MapLibre marker probes after GPS dispatch")
+    old_gps_error = '    watching=NaviGPS.start(handleGpsPosition,e=>status("GPSエラー: "+e.message));'
+    new_gps_error = '    watching=NaviGPS.start(handleGpsPosition,e=>{recordGpsDiagnosticError(e);status("GPSエラー: "+e.message);});\n    refreshGpsPermissionDiagnostic();'
+    source = replace_once(source, old_gps_error, new_gps_error,
+                          "capture enum GPS error and permission")
+    old_phase = '    graphBootAttempt.phase = phase;'
+    new_phase = '    graphBootAttempt.phase = phase;\n    refreshBootProbe(graphBootSafeMode ? "safe" : "normal");'
+    source = replace_once(source, old_phase, new_phase, "publish boot phase")
+    old_safe = '    graphBootSafeMode = true;\n    recordGraphBootFailure(graphBootAttempt);'
+    new_safe = '    graphBootSafeMode = true;\n    recordGraphBootFailure(graphBootAttempt);\n    refreshBootProbe("safe");'
+    source = replace_once(source, old_safe, new_safe, "publish safe boot state")
+    old_retry = '    retryGraphBootButton.disabled = true;'
+    new_retry = '    retryGraphBootButton.disabled = true;\n    refreshBootProbe("retry");'
+    source = replace_once(source, old_retry, new_retry, "publish retry boot state")
+    old_initial = '  if (priorGraphBootAttempt) {'
+    new_initial = '  refreshBootProbe(priorGraphBootAttempt ? "safe" : "normal");\n  if (priorGraphBootAttempt) {'
+    source = replace_once(source, old_initial, new_initial, "publish initial boot state")
     if "recordGpsDiagnostic(raw, filtered)" not in source or "refreshBootProbe(" not in source:
         raise ValueError("app diagnostic probe hooks incomplete")
     return source
