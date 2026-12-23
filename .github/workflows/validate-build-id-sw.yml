@@ -77,10 +77,12 @@ jobs:
           cp "$NAVI_PACKAGE_DIR/sw.js" "$RUNNER_TEMP/sw.after-first"
           cp "$NAVI_PACKAGE_DIR/index.html" "$RUNNER_TEMP/index.after-first"
           cp "$NAVI_PACKAGE_DIR/js/app.js" "$RUNNER_TEMP/app.after-first"
+          cp "$NAVI_PACKAGE_DIR/css/navi.css" "$RUNNER_TEMP/css.after-first"
           python tools/apply_build_id_sw_patch.py --app-dir "$NAVI_PACKAGE_DIR"
           cmp "$RUNNER_TEMP/sw.after-first" "$NAVI_PACKAGE_DIR/sw.js"
           cmp "$RUNNER_TEMP/index.after-first" "$NAVI_PACKAGE_DIR/index.html"
           cmp "$RUNNER_TEMP/app.after-first" "$NAVI_PACKAGE_DIR/js/app.js"
+          cmp "$RUNNER_TEMP/css.after-first" "$NAVI_PACKAGE_DIR/css/navi.css"
       - name: Generate BUILD_ID after patching
         run: python tools/generate_runtime_build_id.py --app-dir "$NAVI_PACKAGE_DIR"
       - name: Test Service Worker behavior and syntax
