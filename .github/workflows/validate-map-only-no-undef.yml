@@ -90,7 +90,7 @@ jobs:
           cmp "$RUNNER_TEMP/app.after-first-map-only-patch" "$NAVI_PACKAGE_DIR/js/app.js"
           ! grep -Fq 'NaviMapLibre.setBuildingsEnabled(building3d);' "$NAVI_PACKAGE_DIR/js/app.js"
       - name: Install pinned ESLint
-        run: npm install --no-save --no-package-lock eslint@9.39.1
+        run: npm install --no-save --no-package-lock eslint@10.17.0
       - name: Run no-undef on every runtime script after the fix
         run: |
           set -euo pipefail
