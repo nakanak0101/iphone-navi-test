@@ -8,6 +8,8 @@ OLD = "NaviMapLibre.setBuildingsEnabled(building3d);"
 NEW = "NaviMapLibre.setBuildingsEnabled(buildings3d);"
 
 def patch_source(source: str) -> str:
+    if source.count("async function loadOfflineMapOnly") != 1 or source.count("async function decodePackageJSON") != 1:
+        raise ValueError("Expected exactly one loadOfflineMapOnly/decodePackageJSON boundary; refusing to write")
     start = source.find("async function loadOfflineMapOnly")
     end = source.find("async function decodePackageJSON", start)
     if start < 0 or end <= start:
