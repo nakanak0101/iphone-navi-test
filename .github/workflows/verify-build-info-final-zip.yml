@@ -1,0 +1,114 @@
+name: Verify build-info and final ZIP against Run #169
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Actions run containing iphone-navi-chiba-offline-package"
+        required: true
+        default: "50750915307"
+        type: string
+  push:
+    branches: [fix/build-info-final-zip-verifier-20261223]
+    paths:
+      - "tools/regenerate_candidate_build_info.py"
+      - "tools/verify_final_package.py"
+      - "tests/test_build_info_final_package.py"
+      - ".github/workflows/verify-build-info-final-zip.yml"
+  pull_request:
+    branches: [fix/build-id-service-worker-cache-20261223]
+    paths:
+      - "tools/regenerate_candidate_build_info.py"
+      - "tools/verify_final_package.py"
+      - "tests/test_build_info_final_package.py"
+      - ".github/workflows/verify-build-info-final-zip.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: build-info-final-zip-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-final-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NAVI_PACKAGE_DIR: ${{ github.workspace }}/.tmp/run169-package
+      NAVI_SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id || '50750915307' }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Download exact Run #169 package
+        uses: actions/download-artifact@v4
+        with:
+          name: iphone-navi-chiba-offline-package
+          path: ${{ github.workspace }}/.tmp/run169-package
+          run-id: ${{ github.event.inputs.source_run_id || '50750915307' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Validate BUILD_ID overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_build_id_sw_patch.py -v
+          python tools/apply_build_id_sw_patch.py --app-dir "$NAVI_PACKAGE_DIR"
+          cp "$NAVI_PACKAGE_DIR/sw.js" "$RUNNER_TEMP/sw.after-first"
+          cp "$NAVI_PACKAGE_DIR/index.html" "$RUNNER_TEMP/index.after-first"
+          cp "$NAVI_PACKAGE_DIR/js/app.js" "$RUNNER_TEMP/app.after-first"
+          cp "$NAVI_PACKAGE_DIR/css/navi.css" "$RUNNER_TEMP/css.after-first"
+          python tools/apply_build_id_sw_patch.py --app-dir "$NAVI_PACKAGE_DIR"
+          cmp "$RUNNER_TEMP/sw.after-first" "$NAVI_PACKAGE_DIR/sw.js"
+          cmp "$RUNNER_TEMP/index.after-first" "$NAVI_PACKAGE_DIR/index.html"
+          cmp "$RUNNER_TEMP/app.after-first" "$NAVI_PACKAGE_DIR/js/app.js"
+          cmp "$RUNNER_TEMP/css.after-first" "$NAVI_PACKAGE_DIR/css/navi.css"
+          python tools/generate_runtime_build_id.py --app-dir "$NAVI_PACKAGE_DIR"
+      - name: Regenerate build-info after every patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'TEST CANDIDATE ONLY — NOT A RELEASE. No Pages/Firebase deployment.' > "$NAVI_PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          chmod 0644 "$NAVI_PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          python tools/regenerate_candidate_build_info.py \
+            --app-dir "$NAVI_PACKAGE_DIR" \
+            --github-sha "$GITHUB_SHA" \
+            --pr-head-sha "$PR_HEAD_SHA" \
+            --base-sha "$BASE_SHA" \
+            --event "$GITHUB_EVENT_NAME" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
+      - name: Run positive and negative verifier tests
+        run: python tests/test_build_info_final_package.py -v
+      - name: Verify candidate tree
+        run: python tools/verify_final_package.py "$NAVI_PACKAGE_DIR"
+      - name: Package and verify extracted final ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$NAVI_PACKAGE_DIR"
+          zip -qr "$RUNNER_TEMP/iphone-navi-final-verified.zip" .
+          unzip -tq "$RUNNER_TEMP/iphone-navi-final-verified.zip"
+          mkdir -p "$RUNNER_TEMP/final-extracted"
+          unzip -q "$RUNNER_TEMP/iphone-navi-final-verified.zip" -d "$RUNNER_TEMP/final-extracted"
+          python "$GITHUB_WORKSPACE/tools/verify_final_package.py" "$RUNNER_TEMP/final-extracted"
+          ZIP_SHA=$(sha256sum "$RUNNER_TEMP/iphone-navi-final-verified.zip" | cut -d ' ' -f 1)
+          echo "Final ZIP SHA-256: $ZIP_SHA"
+          echo "### Final verified package" >> "$GITHUB_STEP_SUMMARY"
+          echo "- SHA-256: `$ZIP_SHA`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Source Run: `$NAVI_SOURCE_RUN_ID`" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: run169-final-build-info-verified-package
+          path: ${{ runner.temp }}/iphone-navi-final-verified.zip
+          if-no-files-found: error
+          retention-days: 14
