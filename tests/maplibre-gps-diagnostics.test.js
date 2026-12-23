@@ -51,6 +51,7 @@ class PMTiles { constructor(source) { this.source = source; } async getHeader() 
 const pmtiles = { Protocol, PMTiles, FileSource: class {} };
 const basemaps = { layers() { return []; }, namedFlavor() { return {}; } };
 const window = {
+  location: { href: "https://navi.test/" },
   maplibregl, pmtiles, basemaps,
   NaviCamera: {
     pitchForMode() { return 0; },
