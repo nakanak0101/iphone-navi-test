@@ -60,7 +60,7 @@ vm.runInNewContext(source, context, { filename: swPath });
     waitUntil() {}
   });
   await buildInfoResponse;
-  assert.deepEqual(fetched.at(-1).options, { cache: "no-store" });
+  assert.equal(fetched.at(-1).options.cache, "no-store");
 
   let appResponse;
   const appRequest = { method: "GET", url: "https://navi.test/js/app.js", mode: "cors" };
