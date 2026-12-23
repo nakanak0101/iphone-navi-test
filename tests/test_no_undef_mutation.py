@@ -22,8 +22,7 @@ new = "NaviMapLibre.setBuildingsEnabled(building3d);"
 if function_source.count(old) != 1:
     raise SystemExit("Expected exactly one Safe Mode buildings3d call inside loadOfflineMapOnly; aborting mutation test")
 
-mutated_function = function_source.replace(old, new, 1)
-mutated = source[:start] + mutated_function + source[end:]
+mutated = source[:start] + function_source.replace(old, new, 1) + source[end:]
 target = args.app_js.with_name("app-no-undef-mutation.js")
 try:
     target.write_text(mutated, encoding="utf-8")
