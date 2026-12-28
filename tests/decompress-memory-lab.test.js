@@ -12,6 +12,8 @@ assert.ok(match, "standalone memory lab script must exist");
 const source = match[1];
 assert.ok(source.includes('const DATA_URL = "./data/regions/chiba/chiba-routing.json.gz"'));
 assert.ok(source.includes('cache: "no-store"'));
+assert.ok(source.includes('展開済み '));
+assert.ok(!source.includes("bytes / total"), "expanded bytes must not be divided by compressed Content-Length");
 assert.ok(source.includes("JSON.parse(textResult.text)"));
 assert.ok(!/localStorage|indexedDB|putAsset|deleteKeys/.test(source),
   "memory lab must not read or mutate persistent app storage");
