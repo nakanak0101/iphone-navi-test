@@ -150,6 +150,44 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
     if count!=1:raise ValueError(f"{label}: expected one exact anchor, found {count}")
     return source.replace(old,new,1)
 
+PMTILES_PREFLIGHT_HELPER = r'''  async function verifyStoredPMTiles(region,storageKey,record){
+    if(!record)return false;
+    if(typeof Blob!=="undefined"&&record instanceof Blob)return true;
+    if(record.kind!=="pmtiles-chunks")return false;
+    const meta=await getStoredValue(storageKey+":meta");
+    const bytes=Number(record.bytes),chunkBytes=Number(record.chunkBytes),chunkCount=Number(record.chunkCount);
+    if(record.region!==region||!record.version||typeof record.name!=="string"||!record.name||
+        !meta||meta.kind!=="pmtiles-chunks"||meta.region!==region||
+        meta.version!==record.version||meta.name!==record.name||
+        !Number.isSafeInteger(bytes)||bytes<=0||
+        !Number.isSafeInteger(chunkBytes)||chunkBytes<65536||chunkBytes>16777216||
+        !Number.isSafeInteger(chunkCount)||chunkCount!==Math.ceil(bytes/chunkBytes)||
+        record.storedBytes!==bytes||!Array.isArray(record.sha256Chunks)||
+        record.sha256Chunks.length!==chunkCount||
+        record.sha256Chunks.some(hash=>typeof hash!=="string"||! /^[a-f0-9]{64}$/i.test(hash)))return false;
+    const db=await openDB();
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction(STORE),store=tx.objectStore(STORE);
+      let pending=chunkCount,valid=true,finished=false;
+      const finish=()=>{
+        if(finished||pending!==0)return;
+        finished=true;
+        resolve(valid);
+      };
+      for(let index=0;index<chunkCount;index++){
+        const request=store.getKey(storageKey+":chunk:"+index);
+        request.onsuccess=()=>{
+          if(request.result===undefined)valid=false;
+          pending--;
+          finish();
+        };
+        request.onerror=()=>{valid=false;pending--;finish();};
+      }
+      tx.onerror=()=>reject(tx.error||new Error("PMTiles保存状態の確認に失敗しました"));
+      tx.onabort=()=>reject(tx.error||new Error("PMTiles保存状態の確認が中断されました"));
+    });
+  }
+
 def patch_data_manager(source: str) -> str:
     if "async function inspectInstalled(region)" not in source:
         source=replace_once(source,OLD_INSTALLED,NEW_INSTALLED,"installed inspection")
