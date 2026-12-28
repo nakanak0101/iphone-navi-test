@@ -100,7 +100,7 @@ function loadManager(database) {
   const blobKey = "region:chiba:r169:1:routing";
   const tileKey = "region:chiba:r169:2:tiles";
   const blob = new Blob(["verified-route-data"], { type: "application/gzip" });
-  const tileBytes = 7, chunkBytes = 4;
+  const tileBytes = 65537, chunkBytes = 65536;
   const pmRecord = {
     kind: "pmtiles-chunks", name: "chiba.pmtiles", type: "application/vnd.pmtiles",
     region, version, bytes: tileBytes, chunkBytes, chunkCount: 2, storedBytes: tileBytes,
