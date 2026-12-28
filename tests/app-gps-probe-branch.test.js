@@ -26,6 +26,7 @@ function createHarness(accepted) {
       lastErrorCode: null, permission: "prompt", branch: "none"
     },
     graph: { region: null },
+    safeModeFirstGpsFixPending: true,
     gpsFilter: { push(raw) { return accepted
       ? { accepted: true, position: { ...raw } }
       : { accepted: false, reason: "poor-accuracy" }; } },
@@ -35,6 +36,7 @@ function createHarness(accepted) {
     },
     NaviMapLibre: {
       isReady() { return true; },
+      hasUserInteractedWithMap() { return false; },
       setGps(...args) { mapCalls.push(args); }
     },
     NaviMap: { setPosition() {} },
