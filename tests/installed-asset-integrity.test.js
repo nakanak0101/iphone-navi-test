@@ -101,7 +101,7 @@ function loadManager(database) {
   const seed = [
     ["region:chiba:manifest", manifest],
     [blobKey, blob],
-    [blobKey + ":meta", { name: "chiba-routing.json.gz", region, version, bytes: blob.size, sha256: "c".repeat(64) }],
+    [blobKey + ":meta", { name: "chiba-routing.json.gz", region, version }],
     [tileKey, pmRecord],
     [tileKey + ":meta", { name: "chiba.pmtiles", region, version, kind: "pmtiles-chunks" }],
     [tileKey + ":chunk:0", new Uint8Array([1,2,3,4]).buffer],
@@ -115,6 +115,8 @@ function loadManager(database) {
   assert.equal(result.presentFiles, 2);
   assert.equal(result.expectedFiles, 2);
   assert.equal((await manager.installed(region)).version, version);
+  // Legacy normal-Blob metadata has no byte/hash fields and must remain compatible.
+  assert.equal(database.records.get(blobKey + ":meta").bytes, undefined);
 
   // A missing ordinary Blob changes the status to partial and blocks installed() autoload.
   database.records.delete(blobKey);
@@ -137,6 +139,17 @@ function loadManager(database) {
   database.records.set(blobKey + ":meta", { name: "chiba-routing.json.gz", region, version, bytes: blob.size + 1 });
   result = await manager.inspectInstalled(region);
   assert.equal(result.status, "partial");
+
+  // A malformed PMTiles hash table or a mismatched stored identity is partial.
+  database.records.set(blobKey + ":meta", { name: "chiba-routing.json.gz", region, version });
+  database.records.set(tileKey, { ...pmRecord, sha256Chunks: ["bad", "b".repeat(64)] });
+  result = await manager.inspectInstalled(region);
+  assert.equal(result.status, "partial");
+  database.records.set(tileKey, pmRecord);
+  database.records.set(tileKey, { ...pmRecord, region: "other" });
+  result = await manager.inspectInstalled(region);
+  assert.equal(result.status, "partial");
+  database.records.set(tileKey, pmRecord);
 
   // A missing manifest is distinct from an incomplete manifest.
   database.records.delete("region:chiba:manifest");
