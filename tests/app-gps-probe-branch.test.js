@@ -27,6 +27,7 @@ function createHarness(accepted) {
     },
     graph: { region: null },
     safeModeFirstGpsFixPending: true,
+    gpsRecovering: false,
     gpsFilter: { push(raw) { return accepted
       ? { accepted: true, position: { ...raw } }
       : { accepted: false, reason: "poor-accuracy" }; } },
