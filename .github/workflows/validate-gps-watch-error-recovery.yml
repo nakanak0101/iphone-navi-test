@@ -30,7 +30,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: gps-watch-recovery-${ github.event.pull_request.number || github.ref }
+  group: gps-watch-recovery-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -38,11 +38,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      SOURCE_PACKAGE_DIR: ${ github.workspace }}/.tmp/source-package
-      NAVI_PACKAGE_DIR: ${ github.workspace }}/.tmp/run169-package
-      SOURCE_RUN_ID: ${ github.event.inputs.source_run_id || '52314874508' }
-      PR_HEAD_SHA: ${ github.event.pull_request.head.sha || github.sha }}
-      BASE_SHA: ${ github.event.pull_request.base.sha || github.sha }}
+      SOURCE_PACKAGE_DIR: ${{ github.workspace }}/.tmp/source-package
+      NAVI_PACKAGE_DIR: ${{ github.workspace }}/.tmp/run169-package
+      SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id || '52314874508' }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,9 +57,9 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: run169-safe-mode-gps-follow-candidate-package
-          path: ${ github.workspace }}/.tmp/source-package
-          run-id: ${ github.event.inputs.source_run_id || '52314874508' }
-          github-token: ${ secrets.GITHUB_TOKEN }}
+          path: ${{ github.workspace }}/.tmp/source-package
+          run-id: ${{ github.event.inputs.source_run_id || '52314874508' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Extract candidate and verify PR-D baseline
         shell: bash
         run: |
@@ -129,6 +129,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: run169-gps-watch-error-recovery-candidate-package
-          path: ${ runner.temp }}/run169-gps-watch-error-recovery.zip
+          path: ${{ runner.temp }}/run169-gps-watch-error-recovery.zip
           if-no-files-found: error
           retention-days: 14
