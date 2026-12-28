@@ -170,6 +170,22 @@ function loadManager(database) {
   assert.equal(result.status, "partial");
   database.records.set(tileKey, pmRecord);
 
+  // Corrupt metadata with an oversized chunk count fails before enumerating chunk keys.
+  const keyReadsBeforeOversizedIndex = database.counters.keyOnlyReads;
+  const oversizedBytes = 65536 * 100001;
+  database.records.set(tileKey, {
+    ...pmRecord,
+    bytes: oversizedBytes,
+    chunkCount: 100001,
+    storedBytes: oversizedBytes,
+    sha256Chunks: []
+  });
+  result = await manager.inspectInstalled(region);
+  assert.equal(result.status, "partial");
+  assert.equal(database.counters.keyOnlyReads - keyReadsBeforeOversizedIndex, 2,
+    "only the two asset root keys may be checked; corrupt chunk count must not trigger per-chunk requests");
+  database.records.set(tileKey, pmRecord);
+
   // A missing manifest is distinct from an incomplete manifest.
   database.records.delete("region:chiba:manifest");
   result = await manager.inspectInstalled(region);
