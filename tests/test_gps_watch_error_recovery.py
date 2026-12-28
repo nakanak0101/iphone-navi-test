@@ -99,7 +99,7 @@ class GpsErrorRecoveryPatchTests(unittest.TestCase):
     def test_timeout_and_unavailable_are_retryable_not_false_stopped(self):
         patched = patch_app(APP)
         self.assertIn('gpsRecovering = !!watching;', patched)
-        self.assertIn('watching ? "GPS再取得中" : "GPS測位中"', patched)
+        self.assertIn('watching ? (gpsRecovering ? "GPS再取得中" : "GPS測位中")', patched)
         self.assertIn("GPS測位がタイムアウトしました。測位を再試行しています", patched)
         self.assertIn("GPS位置を取得できません。測位を再試行しています", patched)
 
