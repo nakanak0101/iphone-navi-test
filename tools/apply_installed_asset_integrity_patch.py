@@ -152,7 +152,11 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
 
 PMTILES_PREFLIGHT_HELPER = r'''  async function verifyStoredPMTiles(region,storageKey,record){
     if(!record)return false;
-    if(typeof Blob!=="undefined"&&record instanceof Blob)return true;
+    if(typeof Blob!=="undefined"&&record instanceof Blob){
+      const legacyMeta=await getStoredValue(storageKey+":meta");
+      return !!legacyMeta&&legacyMeta.region===region&&typeof legacyMeta.version==="string"&&
+        typeof legacyMeta.name==="string"&&!!legacyMeta.name;
+    }
     if(record.kind!=="pmtiles-chunks")return false;
     const meta=await getStoredValue(storageKey+":meta");
     const bytes=Number(record.bytes),chunkBytes=Number(record.chunkBytes),chunkCount=Number(record.chunkCount);
