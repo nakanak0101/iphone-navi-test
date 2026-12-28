@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from apply_installed_asset_integrity_patch import patch_data_manager, patch_app, patch_index
 
-MANAGER = '''async function installed(region){
+MANAGER = '''  async function installed(region){
     const db=await openDB();
     return new Promise((resolve,reject)=>{
       const req=db.transaction(STORE).objectStore(STORE).get("region:"+region+":manifest");
@@ -33,7 +33,11 @@ APP = '''  const selectedRegion=()=>document.querySelector('input[name="region"]
   $("settingsBtn").addEventListener("click",()=>$("settingsDialog").showModal());
   async function refreshStorage(){}
   $("downloadRegion").addEventListener("click",async()=>{
-    try{}finally{btn.disabled=false;$("cancelDownload").disabled=true;refreshStorage()}
+      try {
+        // download flow
+      } finally {
+        btn.disabled=false;$("cancelDownload").disabled=true;refreshStorage()
+      }
   });
   $("deleteRegion").addEventListener("click",async()=>{
     try{}catch(e){}
