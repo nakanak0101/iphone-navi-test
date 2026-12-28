@@ -120,7 +120,7 @@ class InstalledAssetIntegrityPatchTests(unittest.TestCase):
         self.assertIn("refreshInstalledStatus()", patched)
         self.assertIn("button&&button.disabled", patched)
         self.assertIn("inspection.status === \"partial\"", patched)
-        self.assertIn("inspection.status!==\"complete\"", patched)
+        self.assertIn('inspection.status !== "complete"', patched)
         self.assertIn("showGraphBootSafeMode(\"千葉県の保存データが一部欠損しています。道路データは読み込まず、地図のみで起動します\")", patched)
         self.assertIn("if(!NaviMapLibre.isReady())loadOfflineMapOnly(\"chiba\")", patched)
         self.assertIn('NaviDataManager.inspectInstalled("chiba")', patched)
