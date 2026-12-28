@@ -139,7 +139,7 @@ function loadManager(database) {
   assert.equal(result.missingCount, 1);
   assert.equal(await manager.installed(region), null);
 
-  // Restore Blob and remove one PMTiles chunk: size check must catch the partial archive.
+  // Restore Blob and remove one PMTiles chunk: key-only presence must catch the partial archive.
   database.records.set(blobKey, blob);
   database.records.delete(tileKey + ":chunk:1");
   result = await manager.inspectInstalled(region);
@@ -173,7 +173,7 @@ function loadManager(database) {
   assert.ok(database.counters.keyOnlyReads > 0, "inspection must use key-only existence checks");
   assert.equal(database.counters.writes, 0, "inspection must never mutate IndexedDB");
   assert.equal(database.counters.deletes, 0, "inspection must never delete saved assets");
-  console.log("PASS: complete/partial/missing regional data, PMTiles chunk presence/length, legacy metadata compatibility, read-only IndexedDB inspection");
+  console.log("PASS: complete/partial/missing regional data, PMTiles key presence, legacy metadata compatibility, read-only payload-free IndexedDB inspection");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
