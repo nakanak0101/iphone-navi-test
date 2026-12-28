@@ -105,8 +105,17 @@ NEW_INSTALLED = r'''  async function readManifest(region){
               recordValue=recordRequest.result||null;
               recordDone=true;
               const count=Number(recordValue&&recordValue.chunkCount);
+              const bytes=Number(recordValue&&recordValue.bytes);
+              const chunkBytes=Number(recordValue&&recordValue.chunkBytes);
+              const expectedCount=Number.isSafeInteger(bytes)&&bytes>0&&
+                Number.isSafeInteger(chunkBytes)&&chunkBytes>=65536&&chunkBytes<=16777216
+                ?Math.ceil(bytes/chunkBytes):0;
               if(recordValue&&recordValue.kind==="pmtiles-chunks"&&
-                  Number.isSafeInteger(count)&&count>0&&count<=Math.ceil(Number(recordValue.bytes)/Number(recordValue.chunkBytes))){
+                  recordValue.region===region&&recordValue.version===manifest.version&&
+                  recordValue.name===metaValue?.name&&recordValue.storedBytes===bytes&&
+                  Number.isSafeInteger(count)&&count>0&&count===expectedCount&&count<=100000&&
+                  Array.isArray(recordValue.sha256Chunks)&&recordValue.sha256Chunks.length===count&&
+                  recordValue.sha256Chunks.every(hash=>typeof hash==="string"&&/^[a-f0-9]{64}$/i.test(hash))){
                 for(let index=0;index<count;index++){
                   chunkPending++;
                   const chunkKey=key+":chunk:"+index;
@@ -165,7 +174,7 @@ PMTILES_PREFLIGHT_HELPER = r'''  async function verifyStoredPMTiles(region,stora
         meta.version!==record.version||meta.name!==record.name||
         !Number.isSafeInteger(bytes)||bytes<=0||
         !Number.isSafeInteger(chunkBytes)||chunkBytes<65536||chunkBytes>16777216||
-        !Number.isSafeInteger(chunkCount)||chunkCount!==Math.ceil(bytes/chunkBytes)||
+        !Number.isSafeInteger(chunkCount)||chunkCount!==Math.ceil(bytes/chunkBytes)||chunkCount>100000||
         record.storedBytes!==bytes||!Array.isArray(record.sha256Chunks)||
         record.sha256Chunks.length!==chunkCount||
         record.sha256Chunks.some(hash=>typeof hash!=="string"||! /^[a-f0-9]{64}$/i.test(hash)))return false;
