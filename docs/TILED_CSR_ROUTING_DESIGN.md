@@ -24,6 +24,8 @@ tools/tiled_graph_partition_prototype.py uses synthetic inputs to test:
 - one copy of every source-directed edge;
 - cross-tile portal references;
 - separate spatial-edge references for long shapes;
+- exact closed-cell coverage for projected grid boundaries, corner touches, antimeridian wrapping and deterministic randomized samples;
+- fail-closed spatial-index/portal completeness validation;
 - via-node restriction storage at the canonical via-node owner;
 - fail-closed handling of missing endpoints, ways, via nodes and unsupported restriction kinds.
 
@@ -37,7 +39,7 @@ The current line/shape sampling is approximate, not an exact geometric supercove
 5. Concurrent only_* relations combine by intersection.
 6. Via-way restriction automata carry relation-local state across all tiles.
 7. Conditional access/restrictions use the same Asia/Tokyo rule evaluator as the reference router.
-8. Long-edge spatial coverage has no gaps, including boundary-coincident geometry.
+8. Long-edge spatial coverage has no gaps for the defined projected-segment model, including boundary-coincident and corner-touching geometry.
 9. Coarse graph proposes loading only; detailed graph validates legal access and final route.
 10. A new tile generation activates only after manifest and all tile hashes verify; previous complete generation remains available.
 
