@@ -66,6 +66,12 @@ NEW_INSTALLED = r'''  async function readManifest(region){
             if(Number.isSafeInteger(metaValue.bytes)&&metaValue.bytes!==size)valid=false;
             if(metaValue.sha256!=null&&!/^[a-f0-9]{64}$/i.test(metaValue.sha256))valid=false;
           }
+          if(dataValue&&dataValue.kind==="pmtiles-chunks"){
+            if(dataValue.region!==region||dataValue.version!==manifest.version||
+                typeof dataValue.name!=="string"||dataValue.name!==metaValue?.name||
+                !Array.isArray(dataValue.sha256Chunks)||
+                dataValue.sha256Chunks.some(hash=>typeof hash!=="string"||! /^[a-f0-9]{64}$/i.test(hash)))valid=false;
+          }
           settled=true;
           if(valid)presentFiles++;else missingFiles++;
         };
