@@ -93,7 +93,7 @@ class TiledGraphPartitionPrototypeTests(unittest.TestCase):
     def test_horizontal_boundary_segment_covers_both_adjacent_rows(self):
         zoom = 2
         a = self._lonlat_from_tile_xy(0.25, 1.0, zoom)
-        b = self._lonlat_from_tile_xy(2.75, 1.0, zoom)
+        b = self._lonlat_from_tile_xy(2.25, 1.0, zoom)
         result = set(module.sampled_shape_tiles([a, b], zoom))
         self.assertEqual(result, {
             "2/0/0", "2/0/1", "2/1/0", "2/1/1", "2/2/0", "2/2/1"
