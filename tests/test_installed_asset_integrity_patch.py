@@ -60,7 +60,7 @@ class InstalledAssetIntegrityPatchTests(unittest.TestCase):
         self.assertIn('?"complete":"partial"', patched)
         self.assertIn("store.getKey(chunkKey)", patched)
         self.assertIn("const keyRequest=store.getKey(key)", patched)
-        self.assertIn("value.storedBytes!==bytes", patched)
+        self.assertIn("recordValue.storedBytes!==bytes", patched)
         self.assertIn("dataValue.region!==region", patched)
         self.assertIn("dataValue.version!==manifest.version", patched)
         self.assertIn("dataValue.sha256Chunks.some", patched)
