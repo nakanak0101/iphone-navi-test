@@ -53,73 +53,83 @@ NEW_INSTALLED = r'''  async function readManifest(region){
         });
       };
       for(const key of files){
-        let dataDone=false,metaDone=false,chunkPending=0,valid=true,settled=false;
-        let dataValue=null,metaValue=null;
+        let keyDone=false,metaDone=false,recordDone=true,chunkPending=0,valid=true,settled=false;
+        let keyExists=false,metaValue=null,recordValue=null;
         const finalize=()=>{
-          if(settled||!dataDone||!metaDone||chunkPending!==0)return;
+          if(settled||!keyDone||!metaDone||!recordDone||chunkPending!==0)return;
+          if(!keyExists||!metaValue)valid=false;
+          if(metaValue&&metaValue.region!==region)valid=false;
+          if(metaValue&&metaValue.version!==manifest.version)valid=false;
+          if(metaValue&&(typeof metaValue.name!=="string"||!metaValue.name))valid=false;
+
           if(metaValue&&metaValue.kind==="pmtiles-chunks"){
-            if(!dataValue||dataValue.kind!=="pmtiles-chunks")valid=false;
-          }else if(dataValue&&dataValue.kind==="pmtiles-chunks"){
+            const bytes=Number(recordValue&&recordValue.bytes);
+            const chunkBytes=Number(recordValue&&recordValue.chunkBytes);
+            const chunkCount=Number(recordValue&&recordValue.chunkCount);
+            if(!recordValue||recordValue.kind!=="pmtiles-chunks"||
+                recordValue.region!==region||recordValue.version!==manifest.version||
+                typeof recordValue.name!=="string"||recordValue.name!==metaValue.name||
+                !Number.isSafeInteger(bytes)||bytes<=0||
+                !Number.isSafeInteger(chunkBytes)||chunkBytes<65536||chunkBytes>16777216||
+                !Number.isSafeInteger(chunkCount)||chunkCount!==Math.ceil(bytes/chunkBytes)||
+                recordValue.storedBytes!==bytes||
+                !Array.isArray(recordValue.sha256Chunks)||recordValue.sha256Chunks.length!==chunkCount||
+                recordValue.sha256Chunks.some(hash=>typeof hash!=="string"||! /^[a-f0-9]{64}$/i.test(hash)))valid=false;
+          }else if(metaValue&&recordValue&&recordValue.kind==="pmtiles-chunks"){
             valid=false;
-          }else if(dataValue&&metaValue){
-            const size=Number(dataValue.size);
-            if(Number.isSafeInteger(metaValue.bytes)&&metaValue.bytes!==size)valid=false;
+          }else if(metaValue){
+            if(metaValue.bytes!=null&&(!Number.isSafeInteger(metaValue.bytes)||metaValue.bytes<=0))valid=false;
             if(metaValue.sha256!=null&&!/^[a-f0-9]{64}$/i.test(metaValue.sha256))valid=false;
-          }
-          if(dataValue&&dataValue.kind==="pmtiles-chunks"){
-            if(dataValue.region!==region||dataValue.version!==manifest.version||
-                typeof dataValue.name!=="string"||dataValue.name!==metaValue?.name||
-                !Array.isArray(dataValue.sha256Chunks)||
-                dataValue.sha256Chunks.some(hash=>typeof hash!=="string"||! /^[a-f0-9]{64}$/i.test(hash)))valid=false;
           }
           settled=true;
           if(valid)presentFiles++;else missingFiles++;
         };
-        const dataRequest=store.get(key);
+
+        // getKey() confirms presence without cloning a potentially large Blob or Uint8Array.
+        const keyRequest=store.getKey(key);
         const metaRequest=store.get(key+":meta");
-        dataRequest.onsuccess=()=>{
-          dataDone=true;
-          const value=dataRequest.result;
-          dataValue=value||null;
-          if(!value){valid=false;finalize();return;}
-          if(value.kind==="pmtiles-chunks"){
-            const bytes=Number(value.bytes),chunkBytes=Number(value.chunkBytes),chunkCount=Number(value.chunkCount);
-            if(!Number.isSafeInteger(bytes)||bytes<=0||!Number.isSafeInteger(chunkBytes)||chunkBytes<=0||
-                !Number.isSafeInteger(chunkCount)||chunkCount!==Math.ceil(bytes/chunkBytes)||
-                value.storedBytes!==bytes||!Array.isArray(value.sha256Chunks)||
-                value.sha256Chunks.length!==chunkCount){
-              valid=false;
-              finalize();
-              return;
-            }
-            for(let index=0;index<chunkCount;index++){
-              chunkPending++;
-              const chunkIndex=index;
-              const chunkRequest=store.get(key+":chunk:"+chunkIndex);
-              chunkRequest.onsuccess=()=>{
-                const chunk=chunkRequest.result;
-                const size=chunk&&Number.isSafeInteger(chunk.byteLength)?chunk.byteLength:
-                  (chunk&&Number.isSafeInteger(chunk.size)?chunk.size:-1);
-                const expected=Math.min(chunkBytes,bytes-chunkIndex*chunkBytes);
-                if(size!==expected)valid=false;
-                chunkPending--;
-                finalize();
-              };
-              chunkRequest.onerror=()=>{valid=false;chunkPending--;finalize();};
-            }
-          }else{
-            const size=Number(value.size);
-            if(!Number.isFinite(size)||size<=0||typeof value.slice!=="function")valid=false;
-          }
+        keyRequest.onsuccess=()=>{
+          keyDone=true;
+          keyExists=keyRequest.result!==undefined;
           finalize();
         };
-        dataRequest.onerror=()=>{dataDone=true;dataValue=null;valid=false;finalize();};
+        keyRequest.onerror=()=>{keyDone=true;keyExists=false;valid=false;finalize();};
         metaRequest.onsuccess=()=>{
           metaDone=true;
           metaValue=metaRequest.result||null;
-          if(!metaValue||metaValue.region!==region||metaValue.version!==manifest.version||
-              typeof metaValue.name!=="string"||!metaValue.name)valid=false;
-          finalize();
+          if(metaValue&&metaValue.kind==="pmtiles-chunks"){
+            // The record at key is a small PMTiles index, not a tile payload.
+            recordDone=false;
+            const recordRequest=store.get(key);
+            recordRequest.onsuccess=()=>{
+              recordValue=recordRequest.result||null;
+              recordDone=true;
+              const count=Number(recordValue&&recordValue.chunkCount);
+              if(recordValue&&recordValue.kind==="pmtiles-chunks"&&
+                  Number.isSafeInteger(count)&&count>0&&count<=Math.ceil(Number(recordValue.bytes)/Number(recordValue.chunkBytes))){
+                for(let index=0;index<count;index++){
+                  chunkPending++;
+                  const chunkKey=key+":chunk:"+index;
+                  const chunkRequest=store.getKey(chunkKey);
+                  chunkRequest.onsuccess=()=>{
+                    if(chunkRequest.result===undefined)valid=false;
+                    chunkPending--;
+                    finalize();
+                  };
+                  chunkRequest.onerror=()=>{valid=false;chunkPending--;finalize();};
+                }
+              }else{
+                valid=false;
+              }
+              finalize();
+            };
+            recordRequest.onerror=()=>{recordDone=true;recordValue=null;valid=false;finalize();};
+          }else{
+            // Normal assets are checked by key and lightweight metadata only.
+            // Existing Blob bytes remain on disk and are not materialized here.
+            recordDone=true;
+            finalize();
+          }
         };
         metaRequest.onerror=()=>{metaDone=true;metaValue=null;valid=false;finalize();};
       }
