@@ -14,6 +14,8 @@ on:
       - "tools/apply_gps_watch_error_recovery.py"
       - "tests/test_gps_watch_error_recovery.py"
       - "tests/app-gps-watch-recovery.test.js"
+      - "tests/app-safe-mode-locate.test.js"
+      - "tests/app-gps-probe-branch.test.js"
       - "docs/GPS_WATCH_ERROR_RECOVERY.md"
       - ".github/workflows/validate-gps-watch-error-recovery.yml"
   pull_request:
