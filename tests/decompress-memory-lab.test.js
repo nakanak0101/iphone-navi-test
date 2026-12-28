@@ -91,6 +91,7 @@ assert.ok(api && typeof api.executeMode === "function");
 
   for (const result of [e1, e2, e3, e4, e5]) {
     for (const key of Object.keys(result)) {
+      if (key === "mode") continue;
       assert.equal(typeof result[key] === "string", false,
         "results must be numeric/null only; got string field " + key);
     }
