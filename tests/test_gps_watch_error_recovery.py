@@ -6,7 +6,35 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from apply_gps_watch_error_recovery import patch_app
 
-APP = '''let safeModeFirstGpsFixPending = false, gpsPermissionDenied = false;
+APP = '''async function refreshGpsPermissionDiagnostic() {
+    if (!navigator.geolocation) {
+      gpsDiagnosticState.permission = "unsupported";
+      publishGpsProbeState();
+      return;
+    }
+    if (!navigator.permissions || typeof navigator.permissions.query !== "function") {
+      gpsDiagnosticState.permission = "prompt";
+      publishGpsProbeState();
+      return;
+    }
+    try {
+      const permission = await navigator.permissions.query({ name: "geolocation" });
+      const value = permission && ["granted", "prompt", "denied"].includes(permission.state)
+        ? permission.state : "prompt";
+      gpsDiagnosticState.permission = value;
+      publishGpsProbeState();
+      if (permission && typeof permission.addEventListener === "function")
+        permission.addEventListener("change", () => {
+          gpsDiagnosticState.permission = ["granted", "prompt", "denied"].includes(permission.state)
+            ? permission.state : "prompt";
+          publishGpsProbeState();
+        });
+    } catch (_) {
+      gpsDiagnosticState.permission = "prompt";
+      publishGpsProbeState();
+    }
+  }
+let safeModeFirstGpsFixPending = false, gpsPermissionDenied = false;
 function updateGpsControls() {
     const stopButton = $("stopGpsBtn");
     const gpsStatus = $("gpsWatchStatus");
