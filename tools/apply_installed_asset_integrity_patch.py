@@ -199,7 +199,8 @@ PMTILES_PREFLIGHT_HELPER = r'''  async function verifyStoredPMTiles(region,stora
       tx.onerror=()=>reject(tx.error||new Error("PMTiles保存状態の確認に失敗しました"));
       tx.onabort=()=>reject(tx.error||new Error("PMTiles保存状態の確認が中断されました"));
     });
-  }'''
+  }
+'''
 
 OLD_PM_GETTER = '''  async function getPMTilesSource(region,key){
     if(!REGION_KEYS.includes(region))throw new Error("未対応の地域です");
