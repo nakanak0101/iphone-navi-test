@@ -111,18 +111,21 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       const part = await reader.read();
       if (part.done) break;
       bytes += part.value.byteLength;
+      const priorCheckpoint = next;
       next = publishCheckpoint(bytes, next, total);
-      if (bytes >= next - CHECKPOINT) await new Promise(resolve => setTimeout(resolve, 0));
+      if (next !== priorCheckpoint) await new Promise(resolve => setTimeout(resolve, 0));
     }
     return { expandedBytes: bytes };
   }
   async function readNativeText(stream, total, progress) {
     let bytes = 0, next = CHECKPOINT;
     const counted = stream.pipeThrough(new TransformStream({
-      transform(chunk, controller) {
+      async transform(chunk, controller) {
         bytes += chunk.byteLength;
+        const priorCheckpoint = next;
         next = publishCheckpoint(bytes, next, total);
         controller.enqueue(chunk);
+        if (next !== priorCheckpoint) await new Promise(resolve => setTimeout(resolve, 0));
       }
     }));
     const text = await new Response(counted).text();
@@ -136,9 +139,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       const part = await reader.read();
       if (part.done) break;
       bytes += part.value.byteLength;
+      const priorCheckpoint = next;
       next = publishCheckpoint(bytes, next, total);
       text += decoder.decode(part.value, { stream: true });
-      if (bytes >= next - CHECKPOINT) await new Promise(resolve => setTimeout(resolve, 0));
+      if (next !== priorCheckpoint) await new Promise(resolve => setTimeout(resolve, 0));
     }
     text += decoder.decode();
     return { expandedBytes: bytes, textChars: text.length, text };
@@ -152,8 +156,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       if (part.done) break;
       parts.push(part.value);
       bytes += part.value.byteLength;
+      const priorCheckpoint = next;
       next = publishCheckpoint(bytes, next, total);
-      if (bytes >= next - CHECKPOINT) await new Promise(resolve => setTimeout(resolve, 0));
+      if (next !== priorCheckpoint) await new Promise(resolve => setTimeout(resolve, 0));
     }
     const blob = new Blob(parts, { type: "application/json" });
     return { expandedBytes: bytes, blobBytes: blob.size };
