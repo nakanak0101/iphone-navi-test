@@ -147,9 +147,9 @@ function loadManager(database) {
   assert.equal(result.presentFiles, 1);
   assert.equal(result.missingCount, 1);
 
-  // A wrong Blob byte count must not be reported as complete.
+  // Malformed stored byte metadata must not be reported as complete.
   database.records.set(tileKey + ":chunk:1", new Uint8Array([7]).buffer);
-  database.records.set(blobKey + ":meta", { name: "chiba-routing.json.gz", region, version, bytes: blob.size + 1 });
+  database.records.set(blobKey + ":meta", { name: "chiba-routing.json.gz", region, version, bytes: "invalid" });
   result = await manager.inspectInstalled(region);
   assert.equal(result.status, "partial");
 
