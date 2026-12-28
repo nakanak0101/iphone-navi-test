@@ -218,8 +218,12 @@ def patch_app(source: str) -> str:
         '    }finally{btn.disabled=false;$("cancelDownload").disabled=true;refreshStorage();refreshInstalledStatus()}',
         "refresh complete asset status after download")
     source=replace_once(source,
-        '    refreshStorage();\n  });\n  document.querySelectorAll(\\'input[name="region"]\\')',
-        '    refreshStorage();refreshInstalledStatus();\n  });\n  document.querySelectorAll(\\'input[name="region"]\\')',
+        """    refreshStorage();
+  });
+  document.querySelectorAll('input[name="region"]')""",
+        """    refreshStorage();refreshInstalledStatus();
+  });
+  document.querySelectorAll('input[name="region"]')""",
         "refresh complete asset status after delete")
     source=replace_once(source,
         '  refreshStorage();\n  $("closeSettings")',
