@@ -269,6 +269,68 @@ APP_STATUS_HELPER = r'''  let installedStatusRevision=0;
   }
 '''
 
+
+OLD_RETRY_APP = """      const saved = await NaviDataManager.installed("chiba");
+      if (!saved) {
+        throw new Error("千葉県のオフラインデータが見つかりません。先に地域データをダウンロードしてください");
+      }"""
+
+NEW_RETRY_APP = """      const inspection = await NaviDataManager.inspectInstalled("chiba");
+      if (inspection.status === "partial") {
+        await loadOfflineMapOnly("chiba");
+        $("turnInstruction").textContent = "道路データ Safe Mode";
+        status("道路データが一部欠損しています。地図のみ表示中です。設定から地域データを再ダウンロードしてください");
+        return;
+      }
+      if (inspection.status !== "complete") {
+        throw new Error("千葉県のオフラインデータが見つかりません。先に地域データをダウンロードしてください");
+      }"""
+
+OLD_STARTUP_APP = """        const saved=await NaviDataManager.installed("chiba");
+        if(saved){
+          status("保存済みの千葉県データを読み込み中…");
+          await loadOfflineRegion("chiba");
+          $("turnInstruction").textContent="目的地を入力してください";
+          status("千葉県の保存済みオフラインデータを読み込みました。GPS測位後に目的地を検索できます");
+        }else{
+          routeTo("千葉駅");
+        }"""
+
+NEW_STARTUP_APP = """        const inspection=await NaviDataManager.inspectInstalled("chiba");
+        if(inspection.status==="complete"){
+          status("保存済みの千葉県データを読み込み中…");
+          await loadOfflineRegion("chiba");
+          $("turnInstruction").textContent="目的地を入力してください";
+          status("千葉県の保存済みオフラインデータを読み込みました。GPS測位後に目的地を検索できます");
+        }else if(inspection.status==="partial"){
+          showGraphBootSafeMode("千葉県の保存データが一部欠損しています。道路データは読み込まず、地図のみで起動します");
+          try{
+            await loadOfflineMapOnly("chiba");
+          }catch(tileError){
+            status("道路データ Safe Mode · オフライン地図も読み込めません: "+tileError.message);
+          }
+        }else{
+          routeTo("千葉駅");
+        }"""
+
+OLD_RETRY_CATCH = """      console.warn("Manual offline region retry failed", error);
+      showGraphBootSafeMode("道路データの再読み込みに失敗しました。Safe Modeを維持します: " + error.message);"""
+
+NEW_RETRY_CATCH = """      console.warn("Manual offline region retry failed", error);
+      showGraphBootSafeMode("道路データの再読み込みに失敗しました。Safe Modeを維持します: " + error.message);
+      if(!NaviMapLibre.isReady())loadOfflineMapOnly("chiba").catch(tileError=>{
+        status("道路データ Safe Mode · オフライン地図を表示できません: "+tileError.message);
+      });"""
+
+OLD_STARTUP_CATCH = """        console.warn("Offline region restore failed",error);
+        showGraphBootSafeMode("保存データの読み込みに失敗しました。自動再試行を停止しました: " + error.message);"""
+
+NEW_STARTUP_CATCH = """        console.warn("Offline region restore failed",error);
+        showGraphBootSafeMode("保存データの読み込みに失敗しました。自動再試行を停止しました: " + error.message);
+        if(!NaviMapLibre.isReady())loadOfflineMapOnly("chiba").catch(tileError=>{
+          status("道路データ Safe Mode · オフライン地図を表示できません: "+tileError.message);
+        });"""
+
 def patch_app(source: str) -> str:
     if "async function refreshInstalledStatus()" not in source:
         source=replace_once(source,
@@ -305,7 +367,11 @@ def patch_app(source: str) -> str:
         '  refreshStorage();\n  $("closeSettings")',
         '  refreshStorage();\n  refreshInstalledStatus();\n  $("closeSettings")',
         "initial installed state check")
-    if "button&&button.disabled" not in source or "一部のみ保存" not in source:
+    source=replace_once(source,OLD_RETRY_APP,NEW_RETRY_APP,"partial region retry goes to map-only Safe Mode")
+    source=replace_once(source,OLD_STARTUP_APP,NEW_STARTUP_APP,"partial region startup goes to map-only Safe Mode")
+    source=replace_once(source,OLD_RETRY_CATCH,NEW_RETRY_CATCH,"retry failure preserves map-only fallback")
+    source=replace_once(source,OLD_STARTUP_CATCH,NEW_STARTUP_CATCH,"startup failure preserves map-only fallback")
+    if "button&&button.disabled" not in source or "一部のみ保存" not in source or 'NaviDataManager.inspectInstalled("chiba")' not in source or 'loadOfflineMapOnly("chiba")' not in source:
         raise ValueError("App installed status UI patch incomplete")
     return source
 
