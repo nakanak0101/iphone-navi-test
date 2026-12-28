@@ -162,7 +162,7 @@ def patch_data_manager(source: str) -> str:
         "return {download,cancel,remove,installed,getAsset,getPMTilesSource,storageEstimate,formatBytes,getCatalog};",
         "return {download,cancel,remove,installed,inspectInstalled,getAsset,getPMTilesSource,storageEstimate,formatBytes,getCatalog};",
         "export inspectInstalled API")
-    required=('status:"missing"','status:"complete"','status:"partial"',
+    required=('status:"missing"','?"complete":"partial"','status:"partial"',
         'key+":chunk:"+chunkIndex','previousManifest=await readManifest(region);',
         'const manifest=await readManifest(region);','inspectInstalled,getAsset')
     missing=[item for item in required if item not in source]
