@@ -13,7 +13,7 @@ async function init() {
     ready = false;
     state.buildingsAvailable = false;
   map = new MockMap();
-  map.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: true }), "bottom-right");
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: true }), "bottom-right");
 }
 """ + patcher.OLD_ADAPTER_SET_GPS + """
 function setViewMode() {}
@@ -22,7 +22,8 @@ return { zoomBy, resetNorth, isReady, getState, getGpsDiagnostics };
 
 APP = """  let activeRoute=null,activeRouteGraph=null,simTimer=null,simIndex=0,voice=true,watching=false;
   function handleGpsPosition(raw){
-""" + """    } else if (NaviMapLibre.isReady()) {
+""" + """    if (graph.region) NaviMapLibre.setGps(matched.lon,matched.lat,p.heading,p.speed);
+    } else if (NaviMapLibre.isReady()) {
       // Safe Mode can show the MapLibre basemap without loading the routing graph.
       // Send the live fix to the renderer that is actually visible.
       NaviMapLibre.setGps(p.lon, p.lat, p.heading, p.speed);
