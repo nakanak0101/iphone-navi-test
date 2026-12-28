@@ -188,6 +188,24 @@ PMTILES_PREFLIGHT_HELPER = r'''  async function verifyStoredPMTiles(region,stora
     });
   }
 
+OLD_PM_GETTER = '''  async function getPMTilesSource(region,key){
+    if(!REGION_KEYS.includes(region))throw new Error("未対応の地域です");
+    const manifest=await installed(region);
+    const storageKey=manifest?.assets?.[key]||("region:"+region+":"+key);
+    const record=await getStoredValue(storageKey);
+    return createPMTilesSourceFromRecord(region,storageKey,record);
+  }'''
+
+NEW_PM_GETTER = '''  async function getPMTilesSource(region,key){
+    if(!REGION_KEYS.includes(region))throw new Error("未対応の地域です");
+    // Map tiles remain usable even when another regional asset (e.g. routing JSON) is partial.
+    const manifest=await readManifest(region);
+    const storageKey=manifest?.assets?.[key]||("region:"+region+":"+key);
+    const record=await getStoredValue(storageKey);
+    if(!await verifyStoredPMTiles(region,storageKey,record))return null;
+    return createPMTilesSourceFromRecord(region,storageKey,record);
+  }'''
+
 def patch_data_manager(source: str) -> str:
     if "async function inspectInstalled(region)" not in source:
         source=replace_once(source,OLD_INSTALLED,NEW_INSTALLED,"installed inspection")
@@ -213,11 +231,15 @@ def patch_data_manager(source: str) -> str:
         '    const manifest=await readManifest(region);\n    if(manifest?.files)await deleteKeys(manifest.files);',
         "remove partial installed assets")
     source=replace_once(source,
+        OLD_PM_GETTER,
+        PMTILES_PREFLIGHT_HELPER+NEW_PM_GETTER,
+        "keep PMTiles map usable with partial regional data")
+    source=replace_once(source,
         "return {download,cancel,remove,installed,getAsset,getPMTilesSource,storageEstimate,formatBytes,getCatalog};",
         "return {download,cancel,remove,installed,inspectInstalled,getAsset,getPMTilesSource,storageEstimate,formatBytes,getCatalog};",
         "export inspectInstalled API")
     required=('status:"missing"','?"complete":"partial"','status:"partial"',
-        'store.getKey(chunkKey)','const keyRequest=store.getKey(key)','previousManifest=await readManifest(region);',
+        'store.getKey(chunkKey)','const keyRequest=store.getKey(key)','async function verifyStoredPMTiles(region,storageKey,record)', 'const manifest=await readManifest(region);','previousManifest=await readManifest(region);',
         'const manifest=await readManifest(region);','inspectInstalled,getAsset')
     missing=[item for item in required if item not in source]
     if missing:raise ValueError("Data manager installed verification patch incomplete: "+", ".join(missing))
