@@ -43,8 +43,8 @@ jobs:
       SOURCE_PACKAGE_DIR: ${{ github.workspace }}/.tmp/source-package
       NAVI_PACKAGE_DIR: ${{ github.workspace }}/.tmp/run169-package
       SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id || '51246593565' }}
-      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }
-      BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -141,6 +141,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: run169-safe-mode-gps-follow-candidate-package
-          path: ${{ runner.temp }}}/run169-safe-mode-gps-follow-candidate.zip
+          path: ${{ runner.temp }}/run169-safe-mode-gps-follow-candidate.zip
           if-no-files-found: error
           retention-days: 14
