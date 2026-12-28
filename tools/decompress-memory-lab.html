@@ -77,15 +77,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       return null;
     }
   }
-  function updateProgress(bytes, total) {
-    const percent = total > 0 ? Math.min(100, bytes / total * 100) : 0;
-    progressNode.style.width = percent.toFixed(1) + "%";
-    statusNode.textContent = "展開済み " + bytes + " bytes" +
-      (total > 0 ? " · " + percent.toFixed(1) + "%" : "");
+  function updateProgress(bytes) {
+    const mib = bytes / (1024 * 1024);
+    statusNode.textContent = "展開済み " + bytes + " bytes · " + mib.toFixed(1) + " MiB";
   }
   function publishCheckpoint(bytes, nextCheckpoint, total) {
     if (bytes >= nextCheckpoint) {
-      updateProgress(bytes, total);
+      updateProgress(bytes);
       return nextCheckpoint + CHECKPOINT;
     }
     return nextCheckpoint;
