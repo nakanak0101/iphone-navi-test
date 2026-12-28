@@ -4,7 +4,7 @@ Status: isolated additive update to the Run #169 PR-D test candidate. No release
 
 ## Before / After
 - Before: NaviDataManager.installed(region) returned the manifest record when present. Settings inferred “保存済み” from that manifest alone, without checking whether the referenced Blob, metadata or PMTiles chunks still existed. A manifest could therefore outlive evicted/missing stored assets.
-- After: inspectInstalled(region) distinguishes missing, partial and complete. It reads the existing manifest, validates the asset-key map, checks each stored asset and its metadata, and checks every PMTiles chunk exists with the expected byte length. The installed() API returns a manifest only when all referenced files pass inspection, preventing auto-load of a partial region.
+- After: inspectInstalled(region) distinguishes missing, partial and complete. It reads the existing manifest, validates the asset-key map, uses IndexedDB getKey() to confirm each normal Blob and each PMTiles chunk key exists without materializing large payloads, and checks lightweight metadata plus the small PMTiles chunk index. The installed() API returns a manifest only when all referenced files pass the preflight, preventing auto-load of an incomplete region.
 
 ## Existing IndexedDB compatibility
 - DB name, DB version, object-store name, manifest key format, per-file keys, metadata keys and PMTiles chunk key format are unchanged.
