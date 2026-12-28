@@ -123,6 +123,9 @@ class InstalledAssetIntegrityPatchTests(unittest.TestCase):
         self.assertIn("inspection.status!==\"complete\"", patched)
         self.assertIn("showGraphBootSafeMode(\"千葉県の保存データが一部欠損しています。道路データは読み込まず、地図のみで起動します\")", patched)
         self.assertIn("if(!NaviMapLibre.isReady())loadOfflineMapOnly(\"chiba\")", patched)
+        self.assertIn('NaviDataManager.inspectInstalled("chiba")', patched)
+        self.assertIn("await loadOfflineMapOnly(\"chiba\")", patched)
+        self.assertIn("Safe Modeを維持します", patched)
         self.assertEqual(patch_app(patched), patched)
 
     def test_index_initial_text_is_neutral_and_idempotent(self):
