@@ -57,7 +57,7 @@ class InstalledAssetIntegrityPatchTests(unittest.TestCase):
         self.assertIn("async function inspectInstalled(region)", patched)
         self.assertIn('status:"missing"', patched)
         self.assertIn('status:"partial"', patched)
-        self.assertIn('"complete"', patched)
+        self.assertIn('?"complete":"partial"', patched)
         self.assertIn('key+":chunk:"+chunkIndex', patched)
         self.assertIn("value.storedBytes!==bytes", patched)
         self.assertIn("Number.isSafeInteger(metaValue.bytes)", patched)
