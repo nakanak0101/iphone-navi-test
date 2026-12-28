@@ -32,7 +32,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: safe-mode-gps-follow-${{ github.event.pull_request.number || github.ref }
+  group: safe-mode-gps-follow-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
