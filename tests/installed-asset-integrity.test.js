@@ -138,6 +138,10 @@ function loadManager(database) {
   assert.equal(result.presentFiles, 1);
   assert.equal(result.missingCount, 1);
   assert.equal(await manager.installed(region), null);
+  // Routing data is partial, but the intact PMTiles map must remain available for Safe Mode.
+  const mapOnlySource = await manager.getPMTilesSource(region, "tiles");
+  assert.ok(mapOnlySource);
+  assert.equal(typeof mapOnlySource.getBytes, "function");
 
   // Restore Blob and remove one PMTiles chunk: key-only presence must catch the partial archive.
   database.records.set(blobKey, blob);
@@ -146,6 +150,8 @@ function loadManager(database) {
   assert.equal(result.status, "partial");
   assert.equal(result.presentFiles, 1);
   assert.equal(result.missingCount, 1);
+  assert.equal(await manager.getPMTilesSource(region, "tiles"), null,
+    "map-only mode must not initialize if a PMTiles chunk is missing");
 
   // Malformed stored byte metadata must not be reported as complete.
   database.records.set(tileKey + ":chunk:1", new Uint8Array([7]).buffer);
