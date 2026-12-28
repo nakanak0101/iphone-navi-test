@@ -1,0 +1,94 @@
+from pathlib import Path
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+from apply_installed_asset_integrity_patch import patch_data_manager, patch_app, patch_index
+
+MANAGER = '''async function installed(region){
+    const db=await openDB();
+    return new Promise((resolve,reject)=>{
+      const req=db.transaction(STORE).objectStore(STORE).get("region:"+region+":manifest");
+      req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error);
+    });
+  }
+  async function download(region){
+    let previousManifest=null;
+    previousManifest=await installed(region);
+    await putAsset(key,blob,{name:file.name,type:file.type||blob.type,region,version:pkg.version});
+    for(const region of REGION_KEYS){
+      const manifest=await installed(region);
+      for(const key of manifest?.files||[])referenced.add(key);
+    }
+  }
+  async function remove(region){
+    const manifest=await installed(region);
+    if(manifest?.files)await deleteKeys(manifest.files);
+  }
+  return {download,cancel,remove,installed,getAsset,getPMTilesSource,storageEstimate,formatBytes,getCatalog};
+'''
+
+APP = '''  const selectedRegion=()=>document.querySelector('input[name="region"]:checked')?.value||"chiba";
+  $("settingsBtn").addEventListener("click",()=>$("settingsDialog").showModal());
+  async function refreshStorage(){}
+  $("downloadRegion").addEventListener("click",async()=>{
+    try{}finally{btn.disabled=false;$("cancelDownload").disabled=true;refreshStorage()}
+  });
+  $("deleteRegion").addEventListener("click",async()=>{
+    try{}catch(e){}
+    refreshStorage();
+  });
+  document.querySelectorAll('input[name="region"]').forEach(el=>el.addEventListener("change",async()=>{
+    try{ await NaviDataManager.installed(selectedRegion()); }catch(e){}
+  }));
+  refreshStorage();
+  $("closeSettings").addEventListener("click",()=>$("settingsDialog").close());
+'''
+
+INDEX = '''<div id="downloadStatus" class="download-status" role="status">地域データはまだ保存されていません。</div>'''
+
+class InstalledAssetIntegrityPatchTests(unittest.TestCase):
+    def test_manager_reads_every_asset_and_pmtiles_chunk_without_changing_schema(self):
+        patched = patch_data_manager(MANAGER)
+        self.assertIn("async function readManifest(region)", patched)
+        self.assertIn("async function inspectInstalled(region)", patched)
+        self.assertIn('status:"missing"', patched)
+        self.assertIn('status:"partial"', patched)
+        self.assertIn('"complete"', patched)
+        self.assertIn('key+":chunk:"+chunkIndex', patched)
+        self.assertIn("value.storedBytes!==bytes", patched)
+        self.assertIn("Number.isSafeInteger(metaValue.bytes)", patched)
+        self.assertIn("previousManifest=await readManifest(region);", patched)
+        self.assertIn("const manifest=await readManifest(region);", patched)
+        self.assertIn("bytes:file.bytes,sha256:file.sha256||null", patched)
+        self.assertIn("inspectInstalled,getAsset", patched)
+        self.assertEqual(patch_data_manager(patched), patched)
+
+    def test_app_status_checks_all_assets_and_avoids_race_or_download_override(self):
+        patched = patch_app(APP)
+        self.assertIn("async function refreshInstalledStatus()", patched)
+        self.assertIn("NaviDataManager.inspectInstalled(region)", patched)
+        self.assertIn("一部のみ保存", patched)
+        self.assertIn('$("settingsBtn").addEventListener("click",()=>{refreshInstalledStatus();$("settingsDialog").showModal()});', patched)
+        self.assertIn("change", patched)
+        self.assertIn("refreshInstalledStatus()", patched)
+        self.assertIn("button&&button.disabled", patched)
+        self.assertEqual(patch_app(patched), patched)
+
+    def test_index_initial_text_is_neutral_and_idempotent(self):
+        patched = patch_index(INDEX)
+        self.assertIn("地域データの保存状態を確認中", patched)
+        self.assertNotIn("まだ保存されていません", patched)
+        self.assertEqual(patch_index(patched), patched)
+
+    def test_unknown_source_fails_closed(self):
+        with self.assertRaises(ValueError):
+            patch_data_manager("window.NaviDataManager={};")
+        with self.assertRaises(ValueError):
+            patch_app("window.app={};")
+        with self.assertRaises(ValueError):
+            patch_index("<div></div>")
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
