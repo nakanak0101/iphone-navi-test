@@ -10,7 +10,7 @@ Status: isolated additive update to the Run #169 PR-D test candidate. No release
 - DB name, DB version, object-store name, manifest key format, per-file keys, metadata keys and PMTiles chunk key format are unchanged.
 - Inspection is read-only: no put/delete/clear calls are issued.
 - Older normal Blob metadata without a recorded byte count remains accepted when Blob and region/version/name metadata exist. Newly downloaded normal blobs record expected bytes and source SHA-256 in their existing metadata record; no DB schema migration is required.
-- PMTiles uses the existing chunk record and chunk keys. Inspection checks the index, total bytes, chunk size/count, stored bytes, chunk-hash list length, each chunk presence and each chunk's expected final length. The full SHA-256 of every PMTiles chunk is not recomputed on every Settings open; chunks were verified during download and are verified again as PMTiles reads them.
+- PMTiles uses the existing chunk record and chunk keys. Inspection checks the index, total bytes, chunk size/count, stored bytes, chunk-hash list length and each chunk key's presence using getKey(). It deliberately does not fetch chunk payloads to inspect their byte lengths or recompute their SHA-256 during Settings open. Download-time verification and the PMTiles reader's on-demand SHA-256 checks remain responsible for payload integrity.
 
 ## UI behavior
 - Initial text changes to “地域データの保存状態を確認中…”.
