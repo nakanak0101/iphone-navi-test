@@ -8,7 +8,7 @@ if (!appDir) throw new Error("Usage: node installed-asset-integrity.test.js <app
 
 function makeDb(seed) {
   const records = new Map(seed || []);
-  const counters = { reads: 0, writes: 0, deletes: 0 };
+  const counters = { reads: 0, keyOnlyReads: 0, payloadReads: 0, writes: 0, deletes: 0 };
   const db = {
     transaction(storeName, mode = "readonly") {
       assert.equal(storeName, "assets");
@@ -31,6 +31,19 @@ function makeDb(seed) {
           const req = {};
           setTimeout(() => {
             req.result = records.get(key);
+            if (req.result instanceof Blob || key.includes(":chunk:")) counters.payloadReads++;
+            req.onsuccess?.();
+            pending--;
+            scheduleComplete();
+          }, 0);
+          return req;
+        },
+        getKey(key) {
+          pending++;
+          counters.keyOnlyReads++;
+          const req = {};
+          setTimeout(() => {
+            req.result = records.has(key) ? key : undefined;
             req.onsuccess?.();
             pending--;
             scheduleComplete();
@@ -156,6 +169,8 @@ function loadManager(database) {
   result = await manager.inspectInstalled(region);
   assert.equal(result.status, "missing");
 
+  assert.equal(database.counters.payloadReads, 0, "inspection must not materialize Blob or PMTiles chunk payloads");
+  assert.ok(database.counters.keyOnlyReads > 0, "inspection must use key-only existence checks");
   assert.equal(database.counters.writes, 0, "inspection must never mutate IndexedDB");
   assert.equal(database.counters.deletes, 0, "inspection must never delete saved assets");
   console.log("PASS: complete/partial/missing regional data, PMTiles chunk presence/length, legacy metadata compatibility, read-only IndexedDB inspection");
