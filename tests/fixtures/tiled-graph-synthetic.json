@@ -1,0 +1,22 @@
+{
+  "region": "tiled-synthetic",
+  "nodes": [
+    {"id": "101", "lon": -135.1, "lat": 10.0},
+    {"id": "202", "lon": -44.9, "lat": 10.0},
+    {"id": "303", "lon": 45.1, "lat": 10.0},
+    {"id": "404", "lon": 135.1, "lat": 10.0}
+  ],
+  "edges": [
+    {"from": "101", "to": "202", "wayId": "w-a", "lengthM": 1200, "speedKmh": 40, "flags": 0,
+     "shape": [[-135.1,10.0],[-100,10.0],[-50,10.0],[-44.9,10.0]]},
+    {"from": "202", "to": "303", "wayId": "w-b", "lengthM": 1400, "speedKmh": 30, "flags": 1,
+     "shape": [[-44.9,10.0],[0,10.0],[45.1,10.0]]},
+    {"from": "303", "to": "404", "wayId": "w-c", "lengthM": 1500, "speedKmh": 50, "flags": 2,
+     "shape": [[45.1,10.0],[90,10.0],[135.1,10.0]]},
+    {"from": "404", "to": "303", "wayId": "w-c", "lengthM": 1500, "speedKmh": 50, "flags": 2,
+     "shape": [[135.1,10.0],[90,10.0],[45.1,10.0]]}
+  ],
+  "turnRestrictions": [
+    {"viaNode": "202", "fromWay": "w-a", "toWay": "w-b", "kind": "no", "restriction": "no_straight_on"}
+  ]
+}
