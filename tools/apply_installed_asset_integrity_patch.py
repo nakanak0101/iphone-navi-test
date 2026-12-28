@@ -61,6 +61,10 @@ NEW_INSTALLED = r'''  async function readManifest(region){
             if(!dataValue||dataValue.kind!=="pmtiles-chunks")valid=false;
           }else if(dataValue&&dataValue.kind==="pmtiles-chunks"){
             valid=false;
+          }else if(dataValue&&metaValue){
+            const size=Number(dataValue.size);
+            if(Number.isSafeInteger(metaValue.bytes)&&metaValue.bytes!==size)valid=false;
+            if(metaValue.sha256!=null&&!/^[a-f0-9]{64}$/i.test(metaValue.sha256))valid=false;
           }
           settled=true;
           if(valid)presentFiles++;else missingFiles++;
@@ -142,6 +146,14 @@ def patch_data_manager(source: str) -> str:
         "previousManifest=await installed(region);",
         "previousManifest=await readManifest(region);",
         "preserve cleanup of prior partial manifest")
+    source=replace_once(source,
+        "const manifest=await installed(region);\n      for(const key of manifest?.files||[])referenced.add(key);",
+        "const manifest=await readManifest(region);\n      for(const key of manifest?.files||[])referenced.add(key);",
+        "keep partial manifest referenced during stage cleanup")
+    source=replace_once(source,
+        "await putAsset(key,blob,{name:file.name,type:file.type||blob.type,region,version:pkg.version});",
+        "await putAsset(key,blob,{name:file.name,type:file.type||blob.type,region,version:pkg.version,bytes:file.bytes,sha256:file.sha256||null});",
+        "record expected blob byte count and source hash")
     source=replace_once(source,
         '    const manifest=await installed(region);\n    if(manifest?.files)await deleteKeys(manifest.files);',
         '    const manifest=await readManifest(region);\n    if(manifest?.files)await deleteKeys(manifest.files);',
