@@ -53,6 +53,35 @@ APP = '''  const selectedRegion=()=>document.querySelector('input[name="region"]
   }));
   refreshStorage();
   $("closeSettings").addEventListener("click",()=>$("settingsDialog").close());
+  const retryGraphBootButton = $("retryGraphBoot");
+  retryGraphBootButton.addEventListener("click", async () => {
+    try {
+      const saved = await NaviDataManager.installed("chiba");
+      if (!saved) {
+        throw new Error("千葉県のオフラインデータが見つかりません。先に地域データをダウンロードしてください");
+      }
+      await loadOfflineRegion("chiba");
+    } catch (error) {
+      console.warn("Manual offline region retry failed", error);
+      showGraphBootSafeMode("道路データの再読み込みに失敗しました。Safe Modeを維持します: " + error.message);
+    }
+  });
+  (async()=>{
+      try{
+        const saved=await NaviDataManager.installed("chiba");
+        if(saved){
+          status("保存済みの千葉県データを読み込み中…");
+          await loadOfflineRegion("chiba");
+          $("turnInstruction").textContent="目的地を入力してください";
+          status("千葉県の保存済みオフラインデータを読み込みました。GPS測位後に目的地を検索できます");
+        }else{
+          routeTo("千葉駅");
+        }
+      }catch(error){
+        console.warn("Offline region restore failed",error);
+        showGraphBootSafeMode("保存データの読み込みに失敗しました。自動再試行を停止しました: " + error.message);
+      }
+  })();
 '''
 
 INDEX = '''<div id="downloadStatus" class="download-status" role="status">地域データはまだ保存されていません。</div>'''
