@@ -1,0 +1,112 @@
+name: Build standalone decompression memory lab on Run #169
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Run containing the verified PR-D Safe Mode GPS candidate package"
+        required: true
+        default: "52314874508"
+        type: string
+  push:
+    branches: [investigate/decompress-memory-lab-20261228]
+    paths:
+      - "tools/decompress-memory-lab.html"
+      - "tests/decompress-memory-lab.test.js"
+      - "docs/DECOMPRESS_INVESTIGATION.md"
+      - ".github/workflows/validate-decompress-memory-lab.yml"
+  pull_request:
+    branches: [fix/safe-mode-gps-follow-locate-20261228]
+    paths:
+      - "tools/decompress-memory-lab.html"
+      - "tests/decompress-memory-lab.test.js"
+      - "docs/DECOMPRESS_INVESTIGATION.md"
+      - ".github/workflows/validate-decompress-memory-lab.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: decompress-memory-lab-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-decompress-memory-lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SOURCE_PACKAGE_DIR: ${{ github.workspace }}/.tmp/source-package
+      NAVI_PACKAGE_DIR: ${{ github.workspace }}/.tmp/run169-package
+      SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id || '52314874508' }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Download the verified PR-D Safe Mode GPS candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: run169-safe-mode-gps-follow-candidate-package
+          path: ${{ github.workspace }}/.tmp/source-package
+          run-id: ${{ github.event.inputs.source_run_id || '52314874508' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract candidate and add the standalone diagnostic page
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$NAVI_PACKAGE_DIR"
+          test -s "$SOURCE_PACKAGE_DIR/run169-safe-mode-gps-follow-candidate.zip"
+          unzip -tq "$SOURCE_PACKAGE_DIR/run169-safe-mode-gps-follow-candidate.zip"
+          unzip -q "$SOURCE_PACKAGE_DIR/run169-safe-mode-gps-follow-candidate.zip" -d "$NAVI_PACKAGE_DIR"
+          cp tools/decompress-memory-lab.html "$NAVI_PACKAGE_DIR/decompress-memory-lab.html"
+          chmod 0644 "$NAVI_PACKAGE_DIR/decompress-memory-lab.html"
+          grep -Fq 'NaviDecompressMemoryLab' "$NAVI_PACKAGE_DIR/decompress-memory-lab.html"
+          ! grep -Fq 'decompress-memory-lab' "$NAVI_PACKAGE_DIR/index.html"
+      - name: Run synthetic gzip mode comparison
+        run: node tests/decompress-memory-lab.test.js "$NAVI_PACKAGE_DIR/decompress-memory-lab.html"
+      - name: Regenerate build-info for the candidate package
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'TEST CANDIDATE ONLY — NOT A RELEASE. Manual decompression memory lab included; it is not linked from the app.' > "$NAVI_PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          chmod 0644 "$NAVI_PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          python tools/regenerate_candidate_build_info.py \
+            --app-dir "$NAVI_PACKAGE_DIR" \
+            --github-sha "$GITHUB_SHA" \
+            --pr-head-sha "$PR_HEAD_SHA" \
+            --base-sha "$BASE_SHA" \
+            --event "$GITHUB_EVENT_NAME" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
+      - name: Verify candidate tree and final extracted ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/verify_final_package.py "$NAVI_PACKAGE_DIR"
+          LAB_SHA=$(sha256sum "$NAVI_PACKAGE_DIR/decompress-memory-lab.html" | cut -d ' ' -f 1)
+          LAB_BYTES=$(wc -c < "$NAVI_PACKAGE_DIR/decompress-memory-lab.html" | tr -d ' ')
+          cd "$NAVI_PACKAGE_DIR"
+          zip -qr "$RUNNER_TEMP/run169-decompress-memory-lab-candidate.zip" .
+          unzip -tq "$RUNNER_TEMP/run169-decompress-memory-lab-candidate.zip"
+          mkdir -p "$RUNNER_TEMP/extracted"
+          unzip -q "$RUNNER_TEMP/run169-decompress-memory-lab-candidate.zip" -d "$RUNNER_TEMP/extracted"
+          python "$GITHUB_WORKSPACE/tools/verify_final_package.py" "$RUNNER_TEMP/extracted"
+          ZIP_SHA=$(sha256sum "$RUNNER_TEMP/run169-decompress-memory-lab-candidate.zip" | cut -d ' ' -f 1)
+          echo "Final candidate ZIP SHA-256: $ZIP_SHA"
+          echo "Diagnostic page bytes: $LAB_BYTES" >> "$GITHUB_STEP_SUMMARY"
+          echo "Diagnostic page SHA-256: $LAB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Final ZIP SHA-256: $ZIP_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: run169-decompress-memory-lab-candidate-package
+          path: ${{ runner.temp }}/run169-decompress-memory-lab-candidate.zip
+          if-no-files-found: error
+          retention-days: 14
