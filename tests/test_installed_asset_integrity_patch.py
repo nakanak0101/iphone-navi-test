@@ -35,9 +35,7 @@ APP = '''  const selectedRegion=()=>document.querySelector('input[name="region"]
   $("downloadRegion").addEventListener("click",async()=>{
       try {
         // download flow
-      } finally {
-        btn.disabled=false;$("cancelDownload").disabled=true;refreshStorage()
-      }
+    }finally{btn.disabled=false;$("cancelDownload").disabled=true;refreshStorage()}
   });
   $("deleteRegion").addEventListener("click",async()=>{
     try{}catch(e){}
