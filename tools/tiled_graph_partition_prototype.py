@@ -85,7 +85,7 @@ def _segment_supercover_tiles(
     dx = x1 - x0
     dy = y1 - y0
 
-    if math.hypot(dx, dy) > max_cells:
+    if max_cells <= 0 or abs(dx) + abs(dy) > max_cells:
         raise ValueError("edge segment exceeds the spatial tile coverage limit")
 
     events = {0.0, 1.0}
