@@ -54,8 +54,14 @@ NEW_INSTALLED = r'''  async function readManifest(region){
       };
       for(const key of files){
         let dataDone=false,metaDone=false,chunkPending=0,valid=true,settled=false;
+        let dataValue=null,metaValue=null;
         const finalize=()=>{
           if(settled||!dataDone||!metaDone||chunkPending!==0)return;
+          if(metaValue&&metaValue.kind==="pmtiles-chunks"){
+            if(!dataValue||dataValue.kind!=="pmtiles-chunks")valid=false;
+          }else if(dataValue&&dataValue.kind==="pmtiles-chunks"){
+            valid=false;
+          }
           settled=true;
           if(valid)presentFiles++;else missingFiles++;
         };
@@ -64,6 +70,7 @@ NEW_INSTALLED = r'''  async function readManifest(region){
         dataRequest.onsuccess=()=>{
           dataDone=true;
           const value=dataRequest.result;
+          dataValue=value||null;
           if(!value){valid=false;finalize();return;}
           if(value.kind==="pmtiles-chunks"){
             const bytes=Number(value.bytes),chunkBytes=Number(value.chunkBytes),chunkCount=Number(value.chunkCount);
@@ -96,20 +103,15 @@ NEW_INSTALLED = r'''  async function readManifest(region){
           }
           finalize();
         };
-        dataRequest.onerror=()=>{dataDone=true;valid=false;finalize();};
+        dataRequest.onerror=()=>{dataDone=true;dataValue=null;valid=false;finalize();};
         metaRequest.onsuccess=()=>{
           metaDone=true;
-          const meta=metaRequest.result;
-          if(!meta||meta.region!==region||meta.version!==manifest.version||
-              typeof meta.name!=="string"||!meta.name)valid=false;
-          if(meta&&meta.kind==="pmtiles-chunks"){
-            if(!dataRequest.result||dataRequest.result.kind!=="pmtiles-chunks")valid=false;
-          }else if(dataRequest.result&&dataRequest.result.kind==="pmtiles-chunks"){
-            valid=false;
-          }
+          metaValue=metaRequest.result||null;
+          if(!metaValue||metaValue.region!==region||metaValue.version!==manifest.version||
+              typeof metaValue.name!=="string"||!metaValue.name)valid=false;
           finalize();
         };
-        metaRequest.onerror=()=>{metaDone=true;valid=false;finalize();};
+        metaRequest.onerror=()=>{metaDone=true;metaValue=null;valid=false;finalize();};
       }
       tx.oncomplete=finish;
       tx.onerror=()=>reject(tx.error||new Error("保存状態の確認に失敗しました"));
