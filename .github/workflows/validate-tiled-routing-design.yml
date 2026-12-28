@@ -1,0 +1,69 @@
+name: Validate synthetic tiled routing graph design
+
+on:
+  push:
+    branches: [experiment/routing-graph-tile-design-20261228]
+    paths:
+      - "tools/tiled_graph_partition_prototype.py"
+      - "tests/test_tiled_graph_partition_prototype.py"
+      - "tests/fixtures/tiled-graph-synthetic.json"
+      - "docs/TILED_CSR_ROUTING_DESIGN.md"
+      - ".github/workflows/validate-tiled-routing-design.yml"
+  pull_request:
+    branches: [fix/safe-mode-gps-follow-locate-20261228]
+    paths:
+      - "tools/tiled_graph_partition_prototype.py"
+      - "tests/test_tiled_graph_partition_prototype.py"
+      - "tests/fixtures/tiled-graph-synthetic.json"
+      - "docs/TILED_CSR_ROUTING_DESIGN.md"
+      - ".github/workflows/validate-tiled-routing-design.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tiled-routing-design-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  synthetic-partition:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run tile boundary, portal and restriction tests
+        run: python tests/test_tiled_graph_partition_prototype.py -v
+      - name: Build synthetic tile manifest and inspect counts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/tiled_graph_partition_prototype.py \
+            --input tests/fixtures/tiled-graph-synthetic.json \
+            --output-dir "$RUNNER_TEMP/tiled-synthetic" \
+            --zoom 3 | tee "$RUNNER_TEMP/tile-summary.json"
+          export TILE_OUTPUT_DIR="$RUNNER_TEMP/tiled-synthetic"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          p = Path(os.environ["TILE_OUTPUT_DIR"]) / "manifest.json"
+          manifest = json.loads(p.read_text())
+          assert manifest["nodeCount"] == 4
+          assert manifest["directedEdgeCount"] == 4
+          assert manifest["portalCount"] > 0
+          assert manifest["turnRestrictionCount"] == 1
+          assert manifest["tileCount"] > 1
+          print("PASS: synthetic tile manifest counts and portals")
+          PY
+      - name: Upload synthetic design report only
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-tiled-routing-design-report
+          path: ${{ runner.temp }}/tiled-synthetic/manifest.json
+          if-no-files-found: error
+          retention-days: 14
