@@ -1,0 +1,146 @@
+name: Validate Safe Mode GPS follow and locate behavior
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Run containing the verified PR-C GPS diagnostics package"
+        required: true
+        default: "51246593565"
+        type: string
+  push:
+    branches: [fix/safe-mode-gps-follow-locate-20261228]
+    paths:
+      - "tools/apply_safe_mode_gps_follow_patch.py"
+      - "tests/test_safe_mode_gps_follow_patch.py"
+      - "tests/maplibre-safe-mode-gps-follow.test.js"
+      - "tests/app-safe-mode-locate.test.js"
+      - "docs/SAFE_MODE_GPS_FOLLOW.md"
+      - ".github/workflows/validate-safe-mode-gps-follow.yml"
+  pull_request:
+    branches: [fix/gps-diagnostics-panel-20261223]
+    paths:
+      - "tools/apply_safe_mode_gps_follow_patch.py"
+      - "tests/test_safe_mode_gps_follow_patch.py"
+      - "tests/maplibre-safe-mode-gps-follow.test.js"
+      - "tests/app-safe-mode-locate.test.js"
+      - "docs/SAFE_MODE_GPS_FOLLOW.md"
+      - ".github/workflows/validate-safe-mode-gps-follow.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: safe-mode-gps-follow-${ github.event.pull_request.number || github.ref }
+  cancel-in-progress: true
+
+jobs:
+  validate-safe-mode-gps-follow:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SOURCE_PACKAGE_DIR: ${ github.workspace }}/.tmp/source-package
+      NAVI_PACKAGE_DIR: ${ github.workspace }}/.tmp/run169-package
+      SOURCE_RUN_ID: ${ github.event.inputs.source_run_id || '51246593565' }
+      PR_HEAD_SHA: ${ github.event.pull_request.head.sha || github.sha }
+      BASE_SHA: ${ github.event.pull_request.base.sha || github.sha }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Download verified PR-C GPS diagnostics candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: run169-gps-diagnostics-candidate-package
+          path: ${ github.workspace }}/.tmp/source-package
+          run-id: ${ github.event.inputs.source_run_id || '51246593565' }
+          github-token: ${ secrets.GITHUB_TOKEN }
+      - name: Extract PR-C candidate and validate required source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$NAVI_PACKAGE_DIR"
+          test -s "$SOURCE_PACKAGE_DIR/run169-gps-diagnostics-candidate.zip"
+          unzip -tq "$SOURCE_PACKAGE_DIR/run169-gps-diagnostics-candidate.zip"
+          unzip -q "$SOURCE_PACKAGE_DIR/run169-gps-diagnostics-candidate.zip" -d "$NAVI_PACKAGE_DIR"
+          test -s "$NAVI_PACKAGE_DIR/js/app.js"
+          test -s "$NAVI_PACKAGE_DIR/js/maplibre-adapter.js"
+          test -s "$NAVI_PACKAGE_DIR/index.html"
+          grep -Fq 'function getGpsDiagnostics()' "$NAVI_PACKAGE_DIR/js/maplibre-adapter.js"
+          grep -Fq 'NaviMapLibre.setGps(p.lon, p.lat, p.heading, p.speed);' "$NAVI_PACKAGE_DIR/js/app.js"
+      - name: Test patcher and apply twice idempotently
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_safe_mode_gps_follow_patch.py -v
+          python tools/apply_safe_mode_gps_follow_patch.py --app-dir "$NAVI_PACKAGE_DIR"
+          for rel in js/maplibre-adapter.js js/app.js index.html; do
+            mkdir -p "$RUNNER_TEMP/first/$(dirname "$rel")"
+            cp "$NAVI_PACKAGE_DIR/$rel" "$RUNNER_TEMP/first/$rel"
+          done
+          python tools/apply_safe_mode_gps_follow_patch.py --app-dir "$NAVI_PACKAGE_DIR"
+          for rel in js/maplibre-adapter.js js/app.js index.html; do
+            cmp "$RUNNER_TEMP/first/$rel" "$NAVI_PACKAGE_DIR/$rel"
+          done
+      - name: Verify adapter camera behavior and app controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/maplibre-safe-mode-gps-follow.test.js "$NAVI_PACKAGE_DIR/js/maplibre-adapter.js"
+          node tests/app-safe-mode-locate.test.js "$NAVI_PACKAGE_DIR/js/app.js"
+      - name: Re-run PR-C GPS diagnostics regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/gps-diagnostics-probe.test.js "$NAVI_PACKAGE_DIR/js/stage-diagnostics.js"
+          node tests/maplibre-gps-diagnostics.test.js "$NAVI_PACKAGE_DIR/js/maplibre-adapter.js"
+          node tests/app-gps-probe-branch.test.js "$NAVI_PACKAGE_DIR/js/app.js"
+      - name: Check all runtime JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in "$NAVI_PACKAGE_DIR"/js/*.js "$NAVI_PACKAGE_DIR"/vendor/*.js "$NAVI_PACKAGE_DIR"/sw.js; do
+            node --check "$file"
+          done
+      - name: Regenerate BUILD_ID after PR-D runtime changes
+        run: python tools/generate_runtime_build_id.py --app-dir "$NAVI_PACKAGE_DIR"
+      - name: Regenerate build-info after every runtime patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'TEST CANDIDATE ONLY — NOT A RELEASE. Safe Mode GPS follow overlay; no Pages/Firebase deployment.' > "$NAVI_PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          chmod 0644 "$NAVI_PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          python tools/regenerate_candidate_build_info.py \
+            --app-dir "$NAVI_PACKAGE_DIR" \
+            --github-sha "$GITHUB_SHA" \
+            --pr-head-sha "$PR_HEAD_SHA" \
+            --base-sha "$BASE_SHA" \
+            --event "$GITHUB_EVENT_NAME" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
+      - name: Verify candidate tree
+        run: python tools/verify_final_package.py "$NAVI_PACKAGE_DIR"
+      - name: Package, extract and verify final candidate ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$NAVI_PACKAGE_DIR"
+          zip -qr "$RUNNER_TEMP/run169-safe-mode-gps-follow-candidate.zip" .
+          unzip -tq "$RUNNER_TEMP/run169-safe-mode-gps-follow-candidate.zip"
+          mkdir -p "$RUNNER_TEMP/final-extracted"
+          unzip -q "$RUNNER_TEMP/run169-safe-mode-gps-follow-candidate.zip" -d "$RUNNER_TEMP/final-extracted"
+          python "$GITHUB_WORKSPACE/tools/verify_final_package.py" "$RUNNER_TEMP/final-extracted"
+          sha256sum "$RUNNER_TEMP/run169-safe-mode-gps-follow-candidate.zip" | tee "$RUNNER_TEMP/safe-mode-gps-follow.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: run169-safe-mode-gps-follow-candidate-package
+          path: ${ runner.temp }}/run169-safe-mode-gps-follow-candidate.zip
+          if-no-files-found: error
+          retention-days: 14
