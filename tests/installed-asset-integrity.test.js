@@ -117,8 +117,8 @@ function loadManager(database) {
     [blobKey + ":meta", { name: "chiba-routing.json.gz", region, version }],
     [tileKey, pmRecord],
     [tileKey + ":meta", { name: "chiba.pmtiles", region, version, kind: "pmtiles-chunks" }],
-    [tileKey + ":chunk:0", new Uint8Array([1,2,3,4]).buffer],
-    [tileKey + ":chunk:1", new Uint8Array([5,6,7]).buffer]
+    [tileKey + ":chunk:0", new Uint8Array(65536).buffer],
+    [tileKey + ":chunk:1", new Uint8Array([7]).buffer]
   ];
   const database = makeDb(seed);
   const manager = loadManager(database);
@@ -148,7 +148,7 @@ function loadManager(database) {
   assert.equal(result.missingCount, 1);
 
   // A wrong Blob byte count must not be reported as complete.
-  database.records.set(tileKey + ":chunk:1", new Uint8Array([5,6,7]).buffer);
+  database.records.set(tileKey + ":chunk:1", new Uint8Array([7]).buffer);
   database.records.set(blobKey + ":meta", { name: "chiba-routing.json.gz", region, version, bytes: blob.size + 1 });
   result = await manager.inspectInstalled(region);
   assert.equal(result.status, "partial");
