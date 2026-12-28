@@ -10,8 +10,8 @@ spec.loader.exec_module(patcher)
 
 ADAPTER = """let lastGpsPosition = null, lastGpsSetAt = null;
 async function init() {
-  ready = false;
-  state.buildingsAvailable = false;
+    ready = false;
+    state.buildingsAvailable = false;
   map = new MockMap();
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: true }), "bottom-right");
 }
@@ -20,7 +20,7 @@ function setViewMode() {}
 return { zoomBy, resetNorth, isReady, getState, getGpsDiagnostics };
 """
 
-APP = """let activeRoute=null,activeRouteGraph=null,simTimer=null,simIndex=0,voice=true,watching=false;
+APP = """  let activeRoute=null,activeRouteGraph=null,simTimer=null,simIndex=0,voice=true,watching=false;
   function handleGpsPosition(raw){
 """ + """    } else if (NaviMapLibre.isReady()) {
       // Safe Mode can show the MapLibre basemap without loading the routing graph.
