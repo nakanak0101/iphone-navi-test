@@ -26,6 +26,13 @@ MANAGER = '''  async function installed(region){
     const manifest=await installed(region);
     if(manifest?.files)await deleteKeys(manifest.files);
   }
+  async function getPMTilesSource(region,key){
+    if(!REGION_KEYS.includes(region))throw new Error("未対応の地域です");
+    const manifest=await installed(region);
+    const storageKey=manifest?.assets?.[key]||("region:"+region+":"+key);
+    const record=await getStoredValue(storageKey);
+    return createPMTilesSourceFromRecord(region,storageKey,record);
+  }
   return {download,cancel,remove,installed,getAsset,getPMTilesSource,storageEstimate,formatBytes,getCatalog};
 '''
 
@@ -64,6 +71,9 @@ class InstalledAssetIntegrityPatchTests(unittest.TestCase):
         self.assertIn("recordValue.region!==region", patched)
         self.assertIn("recordValue.version!==manifest.version", patched)
         self.assertIn("recordValue.sha256Chunks.some", patched)
+        self.assertIn("async function verifyStoredPMTiles(region,storageKey,record)", patched)
+        self.assertIn("const manifest=await readManifest(region);", patched)
+        self.assertIn("if(!await verifyStoredPMTiles(region,storageKey,record))return null;", patched)
         self.assertIn("Number.isSafeInteger(metaValue.bytes)", patched)
         self.assertIn("previousManifest=await readManifest(region);", patched)
         self.assertIn("const manifest=await readManifest(region);", patched)
@@ -80,6 +90,10 @@ class InstalledAssetIntegrityPatchTests(unittest.TestCase):
         self.assertIn("change", patched)
         self.assertIn("refreshInstalledStatus()", patched)
         self.assertIn("button&&button.disabled", patched)
+        self.assertIn("inspection.status === \"partial\"", patched)
+        self.assertIn("inspection.status!==\"complete\"", patched)
+        self.assertIn("showGraphBootSafeMode(\"千葉県の保存データが一部欠損しています。道路データは読み込まず、地図のみで起動します\")", patched)
+        self.assertIn("if(!NaviMapLibre.isReady())loadOfflineMapOnly(\"chiba\")", patched)
         self.assertEqual(patch_app(patched), patched)
 
     def test_index_initial_text_is_neutral_and_idempotent(self):
