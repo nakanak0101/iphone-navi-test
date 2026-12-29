@@ -578,8 +578,8 @@ def patch_app(source: str) -> str:
             '    }finally{btn.disabled=false;$("cancelDownload").disabled=true;refreshStorage()}',
             '    }finally{btn.disabled=false;$("cancelDownload").disabled=true;refreshStorage();refreshInstalledStatus()}',
             "refresh complete asset status after download")
-    old_delete_anchor = "    refreshStorage();\\n  });\\n  document.querySelectorAll('input[name=\\\"region\\\"]')"
-    new_delete_anchor = "    refreshStorage();refreshInstalledStatus();\\n  });\\n  document.querySelectorAll('input[name=\\\"region\\\"]')"
+    old_delete_anchor = "    refreshStorage();\n  });\n  document.querySelectorAll('input[name=\"region\"]')"
+    new_delete_anchor = "    refreshStorage();refreshInstalledStatus();\n  });\n  document.querySelectorAll('input[name=\"region\"]')"
     if new_delete_anchor not in source:
         source=replace_once(source,old_delete_anchor,new_delete_anchor,
             "refresh complete asset status after delete")
