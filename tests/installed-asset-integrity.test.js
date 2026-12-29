@@ -209,6 +209,10 @@ function loadManager(database, catalog) {
   assert.equal(database.counters.writes, 0, "inspection must never mutate IndexedDB");
   assert.equal(database.counters.deletes, 0, "inspection must never delete saved assets");
 
+  // Restore the complete manifest/Blob fixture after the preceding missing-manifest test.
+  database.records.set("region:chiba:manifest", manifest);
+  database.records.set(blobKey, blob);
+
   // User-invoked deep inspection compares the stored Blob.size to legacy catalog bytes sequentially.
   let progress = [];
   let deep = await manager.verifyStoredAssetSizes(region, { onProgress: item => progress.push(item) });
