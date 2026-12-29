@@ -33,7 +33,7 @@ BASE_DIAGNOSTICS = '''const schemas = {
 };
 const defaults = {
   gps: { callbacks: 0, accepted: 0, rejected: 0, lastAgeMs: null,
-      accuracyM: null, lastErrorCode: null, permission: "prompt", branch: "none" },
+      accuracyM: null, accepted: 0, rejected: 0,\n      lastErrorCode: null, permission: "prompt", branch: "none" },
 };
 function render(s) {
   const lines = [
