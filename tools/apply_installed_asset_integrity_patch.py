@@ -563,8 +563,8 @@ def patch_app(source: str) -> str:
             '$("settingsBtn").addEventListener("click",()=>$("settingsDialog").showModal());',
             new_settings,"refresh installed state when settings opens")
 
-    old_radio_start='''  document.querySelectorAll('input[name="region"]').forEach(el=>el.addEventListener("change",async()=>{'''
-    new_radio='''  document.querySelectorAll('input[name="region"]').forEach(el=>el.addEventListener("change",refreshInstalledStatus));'''
+    old_radio_start = "  document.querySelectorAll('input[name=\\"region\\"]').forEach(el=>el.addEventListener(\\"change\\",async()=>{"
+    new_radio = "  document.querySelectorAll('input[name=\\"region\\"]').forEach(el=>el.addEventListener(\\"change\\",refreshInstalledStatus));"
     if new_radio not in source:
         start_count=source.count(old_radio_start)
         if start_count!=1:raise ValueError("region status event: expected one start anchor")
