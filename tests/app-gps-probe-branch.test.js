@@ -20,11 +20,12 @@ function createHarness(accepted) {
   const probes = {};
   const mapCalls = [];
   const elements = { speed: { textContent: "" } };
-  const context = {
-    gpsDiagnosticState: {
+  const gpsDiagnosticState = {
       callbacks: 0, accepted: 0, rejected: 0, lastAgeMs: null, accuracyM: null,
       lastErrorCode: null, permission: "prompt", branch: "none", state: "idle"
-    },
+    };
+  const context = {
+    gpsDiagnosticState,
     recordGpsWatchSignal(filtered) {
       gpsDiagnosticState.state = filtered && filtered.accepted ? "active" : "waiting-signal";
     },
