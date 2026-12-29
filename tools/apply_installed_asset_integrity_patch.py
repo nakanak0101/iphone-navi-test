@@ -370,10 +370,11 @@ def patch_data_manager(source: str) -> str:
         OLD_PM_GETTER,
         PMTILES_PREFLIGHT_HELPER+NEW_PM_GETTER,
         "keep PMTiles map usable with partial regional data")
-    source=replace_once(source,
-        "  async function installed(region){",
-        DEEP_INSPECT_HELPER+"  async function installed(region){",
-        "add user-invoked sequential stored-size inspection")
+    if "async function verifyStoredAssetSizes(region,options={})" not in source:
+        source=replace_once(source,
+            "  async function installed(region){",
+            DEEP_INSPECT_HELPER+"  async function installed(region){",
+            "add user-invoked sequential stored-size inspection")
     source=replace_once(source,
         "return {download,cancel,remove,installed,inspectInstalled,getAsset,getPMTilesSource,storageEstimate,formatBytes,getCatalog};",
         "return {download,cancel,remove,installed,inspectInstalled,verifyStoredAssetSizes,getAsset,getPMTilesSource,storageEstimate,formatBytes,getCatalog};",
