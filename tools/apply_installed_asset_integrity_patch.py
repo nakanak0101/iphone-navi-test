@@ -383,22 +383,92 @@ APP_STATUS_HELPER = r'''  let installedStatusRevision=0;
     const region=selectedRegion();
     try{
       const inspection=await NaviDataManager.inspectInstalled(region);
+      const valid=inspection&&typeof inspection==="object"&&
+        ["complete","partial","missing"].includes(inspection.status)&&
+        Number.isSafeInteger(inspection.expectedFiles)&&inspection.expectedFiles>=0&&
+        Number.isSafeInteger(inspection.presentFiles)&&inspection.presentFiles>=0&&
+        inspection.presentFiles<=inspection.expectedFiles&&
+        Number.isSafeInteger(inspection.missingCount)&&inspection.missingCount>=0;
+      if(!valid)throw new Error("invalid inspection result");
       if(revision!==installedStatusRevision||(button&&button.disabled)||region!==selectedRegion())return;
       const name=regionName[region]||region;
       if(inspection.status==="complete"){
-        $("downloadStatus").textContent=name+" 保存済み · "+inspection.presentFiles+"/"+inspection.expectedFiles+"ファイル確認 · "+inspection.version;
+        $("downloadStatus").textContent=name+" 保存済み · "+inspection.presentFiles+"/"+inspection.expectedFiles+"件の保存記録を確認 · "+inspection.version;
       }else if(inspection.status==="partial"){
-        $("downloadStatus").textContent=name+" 一部のみ保存（"+inspection.presentFiles+"/"+inspection.expectedFiles+"ファイル確認）· 再ダウンロードが必要";
+        $("downloadStatus").textContent=name+" 一部のみ保存（"+inspection.presentFiles+"/"+inspection.expectedFiles+"件の保存記録を確認）· 詳細検査または再ダウンロードが必要";
       }else{
         $("downloadStatus").textContent=name+" は未保存です";
       }
-    }catch(error){
+    }catch(_){
       if(revision===installedStatusRevision&&!(button&&button.disabled))
-        $("downloadStatus").textContent="保存状態を確認できません: "+(error&&error.message?error.message:"ストレージエラー");
+        $("downloadStatus").textContent="保存状態を確認できません（内部エラー）";
     }
   }
-'''
 
+  $("openSettingsFromSafeMode").addEventListener("click",()=>{
+    refreshInstalledStatus();
+    $("settingsDialog").showModal();
+  });
+
+  let storedDataInspectController=null;
+  $("inspectStoredData").addEventListener("click",async()=>{
+    if(storedDataInspectController)return;
+    const region=selectedRegion();
+    const controller=new AbortController();
+    storedDataInspectController=controller;
+    const inspectButton=$("inspectStoredData");
+    const cancelButton=$("cancelStoredDataInspect");
+    const progressNode=$("storedDataInspectProgress");
+    const downloadButton=$("downloadRegion");
+    const deleteButton=$("deleteRegion");
+    const regionInputs=Array.from(document.querySelectorAll('input[name="region"]'));
+    inspectButton.disabled=true;
+    cancelButton.hidden=false;
+    cancelButton.disabled=false;
+    downloadButton.disabled=true;
+    deleteButton.disabled=true;
+    regionInputs.forEach(input=>input.disabled=true);
+    progressNode.hidden=false;
+    progressNode.textContent="詳しい検査を準備しています…";
+    try{
+      const result=await NaviDataManager.verifyStoredAssetSizes(region,{
+        signal:controller.signal,
+        onProgress(progress){
+          progressNode.textContent="保存データを詳しく検査中 "+progress.index+"/"+progress.total+"件 · "+progress.name;
+        }
+      });
+      if(result.status==="complete"){
+        progressNode.textContent="詳細検査完了 · "+result.verifiedCount+"/"+result.checkedCount+"件のサイズが一致しました";
+      }else if(result.status==="mismatch"){
+        const details=result.mismatches.slice(0,3).map(item=>
+          item.name+"（期待 "+(item.expectedBytes===null?"不明":item.expectedBytes)+" B／実際 "+(item.actualBytes===null?"不明":item.actualBytes)+" B）"
+        ).join("、");
+        progressNode.textContent="サイズ不一致 "+result.mismatchCount+"件"+(details?" · "+details:"");
+      }else if(result.status==="unverifiable"){
+        progressNode.textContent="詳細検査 "+result.checkedCount+"件中、"+result.unverifiableCount+"件は比較元サイズを確認できませんでした";
+      }else{
+        progressNode.textContent="保存データが見つからないか、一部欠損しています";
+      }
+    }catch(error){
+      progressNode.textContent=error&&error.name==="AbortError"
+        ?"詳しい検査を中止しました"
+        :"詳しい検査に失敗しました（保存状態を確認できません）";
+    }finally{
+      storedDataInspectController=null;
+      inspectButton.disabled=false;
+      cancelButton.disabled=true;
+      cancelButton.hidden=true;
+      downloadButton.disabled=false;
+      deleteButton.disabled=false;
+      regionInputs.forEach(input=>input.disabled=false);
+      refreshStorage();
+      refreshInstalledStatus();
+    }
+  });
+  $("cancelStoredDataInspect").addEventListener("click",()=>{
+    if(storedDataInspectController)storedDataInspectController.abort();
+  });
+'''
 
 OLD_RETRY_APP = """      const saved = await NaviDataManager.installed("chiba");
       if (!saved) {
