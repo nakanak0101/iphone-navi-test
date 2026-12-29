@@ -48,7 +48,7 @@ def make_package(root: Path, root_relative: bool = True):
             "sw.js": "sw.js",
             "index.html": "index.html",
             "manifest.webmanifest": "manifest.webmanifest",
-            "css/navi.css": "navi.css",
+            "css/navi.css": "css/navi.css",
             "js/app.js": "app.js",
             "js/build-id.js": "build-id.js",
             "vendor/maplibre-gl.css": "vendor/maplibre-gl.css",
