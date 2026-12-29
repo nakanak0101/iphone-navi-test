@@ -36,7 +36,10 @@ const defaults = {
     accuracyM: null, lastErrorCode: null, permission: "prompt", branch: "none" },
 };
 function render(s) {
-  return " · branch=" + s.gps.branch;
+  const lines = [
+        " · branch=" + s.gps.branch,
+  ];
+  return lines.join("");
 }
 '''
 
