@@ -53,6 +53,14 @@ APP = '''  const selectedRegion=()=>document.querySelector('input[name="region"]
   }));
   refreshStorage();
   $("closeSettings").addEventListener("click",()=>$("settingsDialog").close());
+  function clearGraphBootAttempt() {
+    const retry = $("retryGraphBoot");
+    if (retry) retry.hidden = true;
+    const notice = $("graphBootSafeNotice");
+  }
+  function showGraphBootSafeMode(message) {
+    $("retryGraphBoot").hidden = false;
+  }
   const retryGraphBootButton = $("retryGraphBoot");
   retryGraphBootButton.addEventListener("click", async () => {
     try {
@@ -84,7 +92,13 @@ APP = '''  const selectedRegion=()=>document.querySelector('input[name="region"]
   })();
 '''
 
-INDEX = '''<div id="downloadStatus" class="download-status" role="status">地域データはまだ保存されていません。</div>'''
+INDEX = '''<section id="graphBootSafeNotice"><button id="retryGraphBoot" class="primary" type="button" hidden>道路データを再試行</button></section>
+<div id="downloadStatus" class="download-status" role="status">地域データはまだ保存されていません。</div>
+<div class="data-actions">
+<button id="downloadRegion" class="primary" type="button">選択地域をダウンロード</button>
+<button id="cancelDownload" type="button" disabled>中止</button>
+<button id="deleteRegion" type="button">保存データ削除</button>
+</div>'''
 
 class InstalledAssetIntegrityPatchTests(unittest.TestCase):
     def test_manager_reads_every_asset_and_pmtiles_chunk_without_changing_schema(self):
@@ -111,6 +125,12 @@ class InstalledAssetIntegrityPatchTests(unittest.TestCase):
         self.assertIn("const manifest=await readManifest(region);", patched)
         self.assertIn("bytes:file.bytes,sha256:file.sha256||null", patched)
         self.assertIn("inspectInstalled,getAsset", patched)
+        self.assertIn("async function readStoredAssetSize(storageKey,signal)", patched)
+        self.assertIn("async function verifyStoredAssetSizes(region,options={})", patched)
+        self.assertIn("verifyStoredAssetSizes,getAsset", patched)
+        self.assertIn("store.get(storageKey)", patched)
+        self.assertIn("stored.size", patched)
+        self.assertIn("signal.addEventListener(\"abort\",abortTransaction", patched)
         self.assertEqual(patch_data_manager(patched), patched)
 
     def test_app_status_checks_all_assets_and_avoids_race_or_download_override(self):
@@ -118,13 +138,19 @@ class InstalledAssetIntegrityPatchTests(unittest.TestCase):
         self.assertIn("async function refreshInstalledStatus()", patched)
         self.assertIn("NaviDataManager.inspectInstalled(region)", patched)
         self.assertIn("一部のみ保存", patched)
+        self.assertIn("件の保存記録を確認", patched)
+        self.assertIn("保存状態を確認できません（内部エラー）", patched)
+        self.assertIn("NaviDataManager.verifyStoredAssetSizes(region", patched)
+        self.assertIn("詳しい検査を中止しました", patched)
+        self.assertIn("storedDataInspectController.abort()", patched)
+        self.assertIn("partialStorage", patched)
         self.assertIn('$("settingsBtn").addEventListener("click",()=>{refreshInstalledStatus();$("settingsDialog").showModal()});', patched)
         self.assertIn("change", patched)
         self.assertIn("refreshInstalledStatus()", patched)
         self.assertIn("button&&button.disabled", patched)
         self.assertIn("inspection.status === \"partial\"", patched)
         self.assertIn('inspection.status !== "complete"', patched)
-        self.assertIn("showGraphBootSafeMode(\"千葉県の保存データが一部欠損しています。道路データは読み込まず、地図のみで起動します\")", patched)
+        self.assertIn("showGraphBootSafeMode(\"千葉県の保存データが一部欠損しています。設定から不足データを確認してください\", { partialStorage: true })", patched)
         self.assertIn("if(!NaviMapLibre.isReady())loadOfflineMapOnly(\"chiba\")", patched)
         self.assertIn('NaviDataManager.inspectInstalled("chiba")', patched)
         self.assertIn("await loadOfflineMapOnly(\"chiba\")", patched)
@@ -135,6 +161,10 @@ class InstalledAssetIntegrityPatchTests(unittest.TestCase):
         patched = patch_index(INDEX)
         self.assertIn("地域データの保存状態を確認中", patched)
         self.assertNotIn("まだ保存されていません", patched)
+        self.assertIn("openSettingsFromSafeMode", patched)
+        self.assertIn("inspectStoredData", patched)
+        self.assertIn("cancelStoredDataInspect", patched)
+        self.assertIn("storedDataInspectProgress", patched)
         self.assertEqual(patch_index(patched), patched)
 
     def test_unknown_source_fails_closed(self):
