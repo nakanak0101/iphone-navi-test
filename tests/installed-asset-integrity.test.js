@@ -8,12 +8,13 @@ if (!appDir) throw new Error("Usage: node installed-asset-integrity.test.js <app
 
 function makeDb(seed) {
   const records = new Map(seed || []);
-  const counters = { reads: 0, keyOnlyReads: 0, payloadReads: 0, writes: 0, deletes: 0 };
+  const counters = { reads: 0, keyOnlyReads: 0, payloadReads: 0, activeBlobReads: 0, maxConcurrentBlobReads: 0, writes: 0, deletes: 0 };
   const db = {
     transaction(storeName, mode = "readonly") {
       assert.equal(storeName, "assets");
       const tx = { error: null, oncomplete: null, onerror: null, onabort: null };
-      let pending = 0, completionQueued = false, completed = false;
+      let pending = 0, completionQueued = false, completed = false, aborted = false;
+      tx.abort = () => { if (completed || aborted) return; aborted = true; tx.onabort?.(); };
       const scheduleComplete = () => {
         if (pending !== 0 || completionQueued || completed) return;
         completionQueued = true;
@@ -30,9 +31,16 @@ function makeDb(seed) {
           counters.reads++;
           const req = {};
           setTimeout(() => {
+            if (aborted) return;
             req.result = records.get(key);
-            if (req.result instanceof Blob || key.includes(":chunk:")) counters.payloadReads++;
+            const blobRead = req.result instanceof Blob;
+            if (blobRead) {
+              counters.payloadReads++;
+              counters.activeBlobReads++;
+              counters.maxConcurrentBlobReads = Math.max(counters.maxConcurrentBlobReads, counters.activeBlobReads);
+            } else if (key.includes(":chunk:")) counters.payloadReads++;
             req.onsuccess?.();
+            if (blobRead) counters.activeBlobReads--;
             pending--;
             scheduleComplete();
           }, 0);
@@ -43,6 +51,7 @@ function makeDb(seed) {
           counters.keyOnlyReads++;
           const req = {};
           setTimeout(() => {
+            if (aborted) return;
             req.result = records.has(key) ? key : undefined;
             req.onsuccess?.();
             pending--;
@@ -68,7 +77,7 @@ function makeDb(seed) {
   return { db, records, counters };
 }
 
-function loadManager(database) {
+function loadManager(database, catalog) {
   const requestOpen = () => {
     const request = {};
     setTimeout(() => {
@@ -85,7 +94,7 @@ function loadManager(database) {
     URL, Blob, File: class {}, AbortController, DOMException,
     Uint8Array, ArrayBuffer, Number, Object, Array, Set, Map, Promise, Math, Date,
     crypto: { subtle: { async digest() { return new ArrayBuffer(32); } } },
-    fetch: async () => ({ ok: false, status: 503 }),
+    fetch: async () => ({ ok: !!catalog, status: catalog ? 200 : 503, json: async () => catalog }),
     console, setTimeout, clearTimeout
   };
   vm.createContext(context);
@@ -121,7 +130,11 @@ function loadManager(database) {
     [tileKey + ":chunk:1", new Uint8Array([7]).buffer]
   ];
   const database = makeDb(seed);
-  const manager = loadManager(database);
+  const catalog = { regions: { chiba: { version, files: [
+    { key: "routing", name: "chiba-routing.json.gz", bytes: blob.size },
+    { key: "tiles", name: "chiba.pmtiles", bytes: tileBytes }
+  ] } } };
+  const manager = loadManager(database, catalog);
 
   let result = await manager.inspectInstalled(region);
   assert.equal(result.status, "complete");
@@ -195,7 +208,41 @@ function loadManager(database) {
   assert.ok(database.counters.keyOnlyReads > 0, "inspection must use key-only existence checks");
   assert.equal(database.counters.writes, 0, "inspection must never mutate IndexedDB");
   assert.equal(database.counters.deletes, 0, "inspection must never delete saved assets");
-  console.log("PASS: complete/partial/missing regional data, PMTiles key presence, legacy metadata compatibility, read-only payload-free IndexedDB inspection");
+
+  // User-invoked deep inspection compares the stored Blob.size to legacy catalog bytes sequentially.
+  let progress = [];
+  let deep = await manager.verifyStoredAssetSizes(region, { onProgress: item => progress.push(item) });
+  assert.equal(deep.status, "complete");
+  assert.equal(deep.checkedCount, 2);
+  assert.equal(deep.verifiedCount, 2);
+  assert.deepEqual(progress.map(item => item.index), [1, 1, 2, 2]);
+  assert.equal(database.counters.maxConcurrentBlobReads, 1, "only one stored Blob may be materialized at a time");
+
+  // A truncated Blob is caught even though its manifest and key are still present.
+  database.records.set(blobKey, new Blob(["short"], { type: "application/gzip" }));
+  deep = await manager.verifyStoredAssetSizes(region);
+  assert.equal(deep.status, "mismatch");
+  assert.equal(deep.mismatchCount, 1);
+  assert.equal(deep.mismatches[0].name, "chiba-routing.json.gz");
+  assert.equal(deep.mismatches[0].expectedBytes, blob.size);
+  assert.ok(deep.mismatches[0].actualBytes < blob.size);
+
+  // A stale catalog version is never used as a size reference for a legacy record.
+  catalog.regions.chiba.version = "newer-version";
+  deep = await manager.verifyStoredAssetSizes(region);
+  assert.equal(deep.status, "unverifiable");
+  assert.equal(deep.unverifiableCount, 1);
+  catalog.regions.chiba.version = version;
+
+  // Cancellation is surfaced as AbortError and does not mutate or delete stored assets.
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(manager.verifyStoredAssetSizes(region, { signal: controller.signal }),
+    error => error && error.name === "AbortError");
+  assert.equal(database.counters.writes, 0);
+  assert.equal(database.counters.deletes, 0);
+  console.log("PASS: complete/partial/missing preflight, PMTiles key checks, legacy size fallback, sequential deep Blob-size verification, size mismatch detection, version-safe fallback, cancellation and read-only storage");
+
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
