@@ -398,7 +398,12 @@ APP_STATUS_HELPER = r'''  let installedStatusRevision=0;
         Number.isSafeInteger(inspection.expectedFiles)&&inspection.expectedFiles>=0&&
         Number.isSafeInteger(inspection.presentFiles)&&inspection.presentFiles>=0&&
         inspection.presentFiles<=inspection.expectedFiles&&
-        Number.isSafeInteger(inspection.missingCount)&&inspection.missingCount>=0;
+        Number.isSafeInteger(inspection.missingCount)&&inspection.missingCount>=0&&
+        (inspection.status!=="complete"||(inspection.expectedFiles>0&&
+          inspection.presentFiles===inspection.expectedFiles&&inspection.missingCount===0&&
+          typeof inspection.version==="string"))&&
+        (inspection.status!=="partial"||inspection.missingCount>0)&&
+        (inspection.status!=="missing"||inspection.expectedFiles===0);
       if(!valid)throw new Error("invalid inspection result");
       if(revision!==installedStatusRevision||(button&&button.disabled)||region!==selectedRegion())return;
       const name=regionName[region]||region;
