@@ -108,9 +108,15 @@ def test_runtime_hash_drift_and_unreadable_files_fail():
         files, info = make_package(root)
         app = root / "js/app.js"
         app.write_bytes(b"console.log('changed');\n")
+        new_id = GENERATOR.generate(root)
+        info["buildId"] = new_id
+        (root / "data/build-info.json").write_text(json.dumps(info), encoding="utf-8")
         result = run_verify(root)
         assert result.returncode == 1 and "js/app.js: differs from build-info" in (result.stdout + result.stderr), result.stdout + result.stderr
         app.write_bytes(files["js/app.js"])
+        new_id = GENERATOR.generate(root)
+        info["buildId"] = new_id
+        (root / "data/build-info.json").write_text(json.dumps(info), encoding="utf-8")
         app.chmod(0o600)
         result = run_verify(root)
         assert result.returncode == 1 and "not world-readable" in (result.stdout + result.stderr), result.stdout + result.stderr
