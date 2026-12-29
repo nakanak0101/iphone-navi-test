@@ -220,6 +220,117 @@ NEW_PM_GETTER = '''  async function getPMTilesSource(region,key){
     return createPMTilesSourceFromRecord(region,storageKey,record);
   }'''
 
+DEEP_INSPECT_HELPER = r'''  async function readStoredAssetSize(storageKey,signal){
+    throwIfAborted(signal);
+    const db=await openDB();
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction(STORE),store=tx.objectStore(STORE);
+      let exists=false,actualBytes=null,metaBytes=null,metaName="",metaKind="",settled=false;
+      const cleanup=()=>{if(signal)signal.removeEventListener("abort",abortTransaction);};
+      const abortTransaction=()=>{try{tx.abort();}catch(_){}};
+      if(signal){
+        if(signal.aborted){abortTransaction();return;}
+        signal.addEventListener("abort",abortTransaction,{once:true});
+      }
+      const assetRequest=store.get(storageKey);
+      const metaRequest=store.get(storageKey+":meta");
+      assetRequest.onsuccess=()=>{
+        const stored=assetRequest.result;
+        exists=stored!==undefined&&stored!==null;
+        if(stored&&stored.kind==="pmtiles-chunks"){
+          actualBytes=Number.isSafeInteger(stored.bytes)?stored.bytes:null;
+        }else if(stored&&Number.isSafeInteger(stored.size)){
+          actualBytes=stored.size;
+        }else if(stored instanceof ArrayBuffer){
+          actualBytes=stored.byteLength;
+        }else if(ArrayBuffer.isView(stored)){
+          actualBytes=stored.byteLength;
+        }
+      };
+      metaRequest.onsuccess=()=>{
+        const meta=metaRequest.result;
+        if(meta&&typeof meta==="object"){
+          metaBytes=Number.isSafeInteger(meta.bytes)?meta.bytes:null;
+          metaName=typeof meta.name==="string"?meta.name:"";
+          metaKind=typeof meta.kind==="string"?meta.kind:"";
+        }
+      };
+      assetRequest.onerror=()=>{try{tx.abort();}catch(_){}};
+      metaRequest.onerror=()=>{try{tx.abort();}catch(_){}};
+      tx.oncomplete=()=>{
+        if(settled)return;
+        settled=true;cleanup();
+        resolve({exists,actualBytes,metaBytes,metaName,metaKind});
+      };
+      tx.onerror=()=>{
+        if(settled)return;
+        settled=true;cleanup();
+        reject(tx.error||new Error("保存データの読み込みに失敗しました"));
+      };
+      tx.onabort=()=>{
+        if(settled)return;
+        settled=true;cleanup();
+        if(signal&&signal.aborted)reject(new DOMException("検査を中止しました","AbortError"));
+        else reject(tx.error||new Error("保存データの読み込みが中断されました"));
+      };
+    });
+  }
+
+  async function verifyStoredAssetSizes(region,options={}){
+    if(!REGION_KEYS.includes(region))throw new Error("未対応の地域です");
+    const signal=options.signal||null;
+    const onProgress=typeof options.onProgress==="function"?options.onProgress:()=>{};
+    throwIfAborted(signal);
+    const inspection=await inspectInstalled(region);
+    if(!inspection||!inspection.manifest){
+      return {status:inspection&&inspection.status==="partial"?"partial":"missing",
+        checkedCount:0,verifiedCount:0,mismatchCount:0,unverifiableCount:0,mismatches:[]};
+    }
+    const manifest=inspection.manifest;
+    const assets=manifest.assets&&typeof manifest.assets==="object"?manifest.assets:{};
+    const keyForStorage=new Map(Object.entries(assets).map(([assetKey,storageKey])=>[storageKey,assetKey]));
+    const catalog=await getCatalog().catch(()=>null);
+    const catalogRegion=catalog&&catalog.regions?catalog.regions[region]:null;
+    const catalogFiles=Array.isArray(catalogRegion&&catalogRegion.files)?catalogRegion.files:[];
+    const catalogByKey=new Map(catalogFiles.filter(file=>file&&typeof file.key==="string").map(file=>[file.key,file]));
+    const catalogVersionMatches=!!catalogRegion&&catalogRegion.version===manifest.version;
+    const mismatches=[];
+    let checkedCount=0,verifiedCount=0,unverifiableCount=0;
+    const files=Array.isArray(manifest.files)?manifest.files:[];
+    for(let index=0;index<files.length;index++){
+      throwIfAborted(signal);
+      const storageKey=files[index];
+      const assetKey=keyForStorage.get(storageKey);
+      const catalogFile=assetKey?catalogByKey.get(assetKey):null;
+      const displayName=catalogFile&&typeof catalogFile.name==="string"
+        ?catalogFile.name:("保存データ "+(index+1));
+      onProgress({index:index+1,total:files.length,name:displayName,phase:"checking"});
+      throwIfAborted(signal);
+      const stored=await readStoredAssetSize(storageKey,signal);
+      checkedCount++;
+      const catalogBytes=catalogVersionMatches&&catalogFile&&Number.isSafeInteger(catalogFile.bytes)
+        ?catalogFile.bytes:null;
+      const expectedBytes=stored.metaBytes!==null?stored.metaBytes:catalogBytes;
+      let reason=null;
+      if(!stored.exists){
+        reason="missing";
+      }else if(expectedBytes===null){
+        unverifiableCount++;
+        onProgress({index:index+1,total:files.length,name:displayName,phase:"unverifiable"});
+        continue;
+      }else if(stored.actualBytes===null||stored.actualBytes!==expectedBytes){
+        reason="size-mismatch";
+      }else if(stored.metaBytes!==null&&catalogBytes!==null&&stored.metaBytes!==catalogBytes){
+        reason="metadata-mismatch";
+      }
+      if(reason)mismatches.push({name:displayName,reason,expectedBytes,actualBytes:stored.actualBytes});
+      else verifiedCount++;
+      onProgress({index:index+1,total:files.length,name:displayName,phase:reason?"mismatch":"verified"});
+    }
+    return {status:mismatches.length?"mismatch":unverifiableCount?"unverifiable":"complete",
+      checkedCount,verifiedCount,mismatchCount:mismatches.length,unverifiableCount,mismatches};
+  }
+
 def patch_data_manager(source: str) -> str:
     if "async function inspectInstalled(region)" not in source:
         source=replace_once(source,OLD_INSTALLED,NEW_INSTALLED,"installed inspection")
@@ -249,12 +360,17 @@ def patch_data_manager(source: str) -> str:
         PMTILES_PREFLIGHT_HELPER+NEW_PM_GETTER,
         "keep PMTiles map usable with partial regional data")
     source=replace_once(source,
-        "return {download,cancel,remove,installed,getAsset,getPMTilesSource,storageEstimate,formatBytes,getCatalog};",
+        "  async function installed(region){",
+        DEEP_INSPECT_HELPER+"  async function installed(region){",
+        "add user-invoked sequential stored-size inspection")
+    source=replace_once(source,
         "return {download,cancel,remove,installed,inspectInstalled,getAsset,getPMTilesSource,storageEstimate,formatBytes,getCatalog};",
-        "export inspectInstalled API")
+        "return {download,cancel,remove,installed,inspectInstalled,verifyStoredAssetSizes,getAsset,getPMTilesSource,storageEstimate,formatBytes,getCatalog};",
+        "export detailed stored-size inspection API")
     required=('status:"missing"','?"complete":"partial"','status:"partial"',
         'store.getKey(chunkKey)','const keyRequest=store.getKey(key)','async function verifyStoredPMTiles(region,storageKey,record)', 'const manifest=await readManifest(region);','previousManifest=await readManifest(region);',
-        'const manifest=await readManifest(region);','inspectInstalled,getAsset')
+        'const manifest=await readManifest(region);','inspectInstalled,getAsset',
+        'async function readStoredAssetSize(storageKey,signal)','async function verifyStoredAssetSizes(region,options={})','verifyStoredAssetSizes,getAsset')
     missing=[item for item in required if item not in source]
     if missing:raise ValueError("Data manager installed verification patch incomplete: "+", ".join(missing))
     return source
