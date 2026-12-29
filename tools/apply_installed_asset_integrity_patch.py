@@ -386,7 +386,7 @@ def patch_data_manager(source: str) -> str:
     required=('status:"missing"','?"complete":"partial"','status:"partial"',
         'store.getKey(chunkKey)','const keyRequest=store.getKey(key)','async function verifyStoredPMTiles(region,storageKey,record)', 'const manifest=await readManifest(region);','previousManifest=await readManifest(region);',
         'const manifest=await readManifest(region);','inspectInstalled,getAsset',
-        'async function readStoredAssetSize(storageKey,signal)','async function verifyStoredAssetSizes(region,options={})','verifyStoredAssetSizes,getAsset')
+        'async function readStoredAssetSize(storageKey,signal)','async function verifyStoredAssetSizes(region,options={})','inspectInstalled,verifyStoredAssetSizes,getAsset')
     missing=[item for item in required if item not in source]
     if missing:raise ValueError("Data manager installed verification patch incomplete: "+", ".join(missing))
     return source
@@ -555,11 +555,7 @@ NEW_STARTUP_CATCH = """        console.warn("Offline region restore failed",erro
 
 def patch_app(source: str) -> str:
     selected_anchor = '''  const selectedRegion=()=>document.querySelector('input[name="region"]:checked')?.value||"chiba";'''
-    if "async function refreshInstalledStatus()" in source:
-        helper_start=source.index("  let installedStatusRevision=0;")
-        helper_end=source.index("  async function refreshStorage()",helper_start)
-        source=source[:helper_start]+APP_STATUS_HELPER+source[helper_end:]
-    else:
+    if "async function refreshInstalledStatus()" not in source:
         source=replace_once(source,selected_anchor,selected_anchor+"\n"+APP_STATUS_HELPER,
             "insert installed status and deep inspection controls")
 
