@@ -658,8 +658,8 @@ def patch_index(source: str) -> str:
       </div>
       <p id="storedDataInspectProgress" class="note" role="status" hidden>詳細検査はまだ実行されていません。</p>''',
         "add user-invoked detailed inspection controls")
-    required=("id=\\"openSettingsFromSafeMode\\"","id=\\"inspectStoredData\\"",
-        "id=\\"cancelStoredDataInspect\\"","id=\\"storedDataInspectProgress\\"")
+    required=('id="openSettingsFromSafeMode"','id="inspectStoredData"',
+        'id="cancelStoredDataInspect"','id="storedDataInspectProgress"')
     missing=[item for item in required if item not in source]
     if missing:raise ValueError("Index detailed inspection controls incomplete: "+", ".join(missing))
     return source
