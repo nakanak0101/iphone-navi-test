@@ -28,12 +28,12 @@ BASE_APP = '''  let safeModeFirstGpsFixPending = false, gpsPermissionDenied = fa
 
 BASE_DIAGNOSTICS = '''const schemas = {
   gps: {
-    branch: ["region", "maplibre", "legacy", "none"]
+      branch: ["region", "maplibre", "legacy", "none"]
   }
 };
 const defaults = {
   gps: { callbacks: 0, accepted: 0, rejected: 0, lastAgeMs: null,
-    accuracyM: null, lastErrorCode: null, permission: "prompt", branch: "none" },
+      accuracyM: null, lastErrorCode: null, permission: "prompt", branch: "none" },
 };
 function render(s) {
   const lines = [
