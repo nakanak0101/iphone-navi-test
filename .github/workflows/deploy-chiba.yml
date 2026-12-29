@@ -52,6 +52,9 @@ jobs:
         with:
           go-version: stable
 
+      - name: Reject test-only and derived candidates before build
+        run: python tools/assert_deployable_package.py "$GITHUB_WORKSPACE"
+
       - name: Extract V1.6.1 source archive
         shell: bash
         run: |
@@ -202,6 +205,7 @@ jobs:
           mkdir -p "$SITE"
           cp -a index.html manifest.webmanifest sw.js css js vendor assets data "$SITE/"
           touch "$SITE/.nojekyll"
+          python "$GITHUB_WORKSPACE/tools/assert_deployable_package.py" "$SITE"
 
           SITE_BYTES="$(du -sb "$SITE" | awk '{print $1}')"
           echo "Static site size: $SITE_BYTES bytes"
@@ -272,6 +276,10 @@ jobs:
       - name: Configure GitHub Pages
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/configure-pages@v6
+
+      - name: Final deployment candidate guard
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: python "$GITHUB_WORKSPACE/tools/assert_deployable_package.py" "$GITHUB_WORKSPACE/_site"
 
       - name: Upload GitHub Pages artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
