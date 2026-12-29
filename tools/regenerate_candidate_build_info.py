@@ -12,13 +12,39 @@ import tempfile
 from pathlib import Path
 
 ROOT_RUNTIME = {"sw.js", "index.html", "css/navi.css", "manifest.webmanifest"}
+ARRAY_RE = {
+    "SHELL": re.compile(r"const\s+SHELL\s*=\s*\[(.*?)\];", re.S),
+    "REQUIRED_RUNTIME": re.compile(r"const\s+REQUIRED_RUNTIME\s*=\s*\[(.*?)\];", re.S),
+}
+STRING_RE = re.compile(r'"([^"]+)"')
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
+def precache_runtime_paths(root: Path) -> set[str]:
+    sw = (root / "sw.js").read_text(encoding="utf-8")
+    paths = set()
+    for name, pattern in ARRAY_RE.items():
+        match = pattern.search(sw)
+        if not match:
+            raise ValueError("Could not find " + name + " in sw.js")
+        for raw in STRING_RE.findall(match.group(1)):
+            rel = raw.removeprefix("./").replace("\\", "/")
+            if rel in ("", ".") or rel.startswith(("data/", "assets/")):
+                continue
+            candidate = (root / rel).resolve()
+            if candidate != root.resolve() and root.resolve() not in candidate.parents:
+                raise ValueError("precache path escapes package: " + raw)
+            if not candidate.is_file():
+                raise FileNotFoundError("precache runtime asset missing: " + rel)
+            paths.add(rel)
+    return paths
+
 def runtime_paths(root: Path) -> list[str]:
-    paths = {p.relative_to(root).as_posix() for p in root.rglob("*.js") if p.is_file()}
+    paths = {p.relative_to(root).as_posix() for p in root.rglob("*.js")
+             if p.is_file() and not p.relative_to(root).as_posix().startswith(("data/", "assets/"))}
     paths.update(ROOT_RUNTIME)
+    paths.update(precache_runtime_paths(root))
     return sorted(paths)
 
 def build_identity(root: Path) -> str:
