@@ -340,6 +340,7 @@ DEEP_INSPECT_HELPER = r'''  async function readStoredAssetSize(storageKey,signal
     return {status:mismatches.length?"mismatch":unverifiableCount?"unverifiable":"complete",
       checkedCount,verifiedCount,mismatchCount:mismatches.length,unverifiableCount,mismatches};
   }
+'''
 
 def patch_data_manager(source: str) -> str:
     if "async function inspectInstalled(region)" not in source:
