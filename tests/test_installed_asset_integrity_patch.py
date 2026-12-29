@@ -60,6 +60,7 @@ APP = '''  const selectedRegion=()=>document.querySelector('input[name="region"]
   }
   function showGraphBootSafeMode(message) {
     $("retryGraphBoot").hidden = false;
+    $("turnInstruction").textContent = "道路データ Safe Mode";
   }
   const retryGraphBootButton = $("retryGraphBoot");
   retryGraphBootButton.addEventListener("click", async () => {
@@ -94,11 +95,11 @@ APP = '''  const selectedRegion=()=>document.querySelector('input[name="region"]
 
 INDEX = '''<section id="graphBootSafeNotice"><button id="retryGraphBoot" class="primary" type="button" hidden>道路データを再試行</button></section>
 <div id="downloadStatus" class="download-status" role="status">地域データはまだ保存されていません。</div>
-<div class="data-actions">
-<button id="downloadRegion" class="primary" type="button">選択地域をダウンロード</button>
-<button id="cancelDownload" type="button" disabled>中止</button>
-<button id="deleteRegion" type="button">保存データ削除</button>
-</div>'''
+      <div class="data-actions">
+        <button id="downloadRegion" class="primary" type="button">選択地域をダウンロード</button>
+        <button id="cancelDownload" type="button" disabled>中止</button>
+        <button id="deleteRegion" type="button">保存データ削除</button>
+      </div>'''
 
 class InstalledAssetIntegrityPatchTests(unittest.TestCase):
     def test_manager_reads_every_asset_and_pmtiles_chunk_without_changing_schema(self):
