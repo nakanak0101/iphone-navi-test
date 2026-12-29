@@ -231,6 +231,8 @@ function loadManager(database, catalog) {
   assert.equal(deep.mismatches[0].name, "chiba-routing.json.gz");
   assert.equal(deep.mismatches[0].expectedBytes, blob.size);
   assert.ok(deep.mismatches[0].actualBytes < blob.size);
+  assert.equal(database.counters.activeBlobReads, 0);
+  assert.equal(database.counters.maxConcurrentBlobReads, 1);
 
   // A stale catalog version is never used as a size reference for a legacy record.
   catalog.regions.chiba.version = "newer-version";
@@ -239,11 +241,19 @@ function loadManager(database, catalog) {
   assert.equal(deep.unverifiableCount, 1);
   catalog.regions.chiba.version = version;
 
-  // Cancellation is surfaced as AbortError and does not mutate or delete stored assets.
+  // Cancellation after the first asset stops before reading the next Blob.
   const controller = new AbortController();
-  controller.abort();
-  await assert.rejects(manager.verifyStoredAssetSizes(region, { signal: controller.signal }),
-    error => error && error.name === "AbortError");
+  let cancelProgress = [];
+  await assert.rejects(manager.verifyStoredAssetSizes(region, {
+    signal: controller.signal,
+    onProgress(item) {
+      cancelProgress.push(item);
+      if (item.index === 2 && item.phase === "checking") controller.abort();
+    }
+  }), error => error && error.name === "AbortError");
+  assert.deepEqual(cancelProgress.map(item => item.index), [1, 1, 2]);
+  assert.equal(database.counters.activeBlobReads, 0);
+  assert.equal(database.counters.maxConcurrentBlobReads, 1);
   assert.equal(database.counters.writes, 0);
   assert.equal(database.counters.deletes, 0);
   console.log("PASS: complete/partial/missing preflight, PMTiles key checks, legacy size fallback, sequential deep Blob-size verification, size mismatch detection, version-safe fallback, cancellation and read-only storage");
