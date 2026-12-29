@@ -25,6 +25,9 @@ function createHarness(accepted) {
       callbacks: 0, accepted: 0, rejected: 0, lastAgeMs: null, accuracyM: null,
       lastErrorCode: null, permission: "prompt", branch: "none", state: "idle"
     },
+    recordGpsWatchSignal(filtered) {
+      this.gpsDiagnosticState.state = filtered && filtered.accepted ? "active" : "waiting-signal";
+    },
     graph: { region: null },
     safeModeFirstGpsFixPending: true,
     gpsFilter: { push(raw) { return accepted
