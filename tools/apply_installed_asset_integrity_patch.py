@@ -370,6 +370,10 @@ def patch_data_manager(source: str) -> str:
         OLD_PM_GETTER,
         PMTILES_PREFLIGHT_HELPER+NEW_PM_GETTER,
         "keep PMTiles map usable with partial regional data")
+    source=replace_once(source,
+        "return {download,cancel,remove,installed,getAsset,getPMTilesSource,storageEstimate,formatBytes,getCatalog};",
+        "return {download,cancel,remove,installed,inspectInstalled,getAsset,getPMTilesSource,storageEstimate,formatBytes,getCatalog};",
+        "export inspectInstalled API")
     if "async function verifyStoredAssetSizes(region,options={})" not in source:
         source=replace_once(source,
             "  async function installed(region){",
@@ -623,7 +627,7 @@ def patch_app(source: str) -> str:
 
     required=[
         '件の保存記録を確認','保存状態を確認できません（内部エラー）',
-        'async function verifyStoredAssetSizes','$("inspectStoredData").addEventListener',
+        '$("inspectStoredData").addEventListener',
         '$("cancelStoredDataInspect").addEventListener',
         'partialStorage: true','$("openSettingsFromSafeMode").hidden = !partialStorage',
         'NaviDataManager.verifyStoredAssetSizes(region'
