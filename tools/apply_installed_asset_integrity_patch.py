@@ -225,7 +225,7 @@ DEEP_INSPECT_HELPER = r'''  async function readStoredAssetSize(storageKey,signal
     const db=await openDB();
     return await new Promise((resolve,reject)=>{
       const tx=db.transaction(STORE),store=tx.objectStore(STORE);
-      let exists=false,actualBytes=null,metaBytes=null,metaName="",metaKind="",settled=false;
+      let exists=false,actualBytes=null,chunked=false,storedBytes=null,chunkBytes=null,chunkCount=null,metaBytes=null,metaName="",metaKind="",settled=false;
       const cleanup=()=>{if(signal)signal.removeEventListener("abort",abortTransaction);};
       const abortTransaction=()=>{try{tx.abort();}catch(_){}};
       if(signal){
@@ -238,7 +238,11 @@ DEEP_INSPECT_HELPER = r'''  async function readStoredAssetSize(storageKey,signal
         const stored=assetRequest.result;
         exists=stored!==undefined&&stored!==null;
         if(stored&&stored.kind==="pmtiles-chunks"){
+          chunked=true;
           actualBytes=Number.isSafeInteger(stored.bytes)?stored.bytes:null;
+          storedBytes=Number.isSafeInteger(stored.storedBytes)?stored.storedBytes:null;
+          chunkBytes=Number.isSafeInteger(stored.chunkBytes)?stored.chunkBytes:null;
+          chunkCount=Number.isSafeInteger(stored.chunkCount)?stored.chunkCount:null;
         }else if(stored&&Number.isSafeInteger(stored.size)){
           actualBytes=stored.size;
         }else if(stored instanceof ArrayBuffer){
@@ -260,7 +264,7 @@ DEEP_INSPECT_HELPER = r'''  async function readStoredAssetSize(storageKey,signal
       tx.oncomplete=()=>{
         if(settled)return;
         settled=true;cleanup();
-        resolve({exists,actualBytes,metaBytes,metaName,metaKind});
+        resolve({exists,actualBytes,chunked,storedBytes,chunkBytes,chunkCount,metaBytes,metaName,metaKind});
       };
       tx.onerror=()=>{
         if(settled)return;
@@ -314,6 +318,12 @@ DEEP_INSPECT_HELPER = r'''  async function readStoredAssetSize(storageKey,signal
       let reason=null;
       if(!stored.exists){
         reason="missing";
+      }else if(stored.chunked){
+        const indexValid=stored.actualBytes!==null&&stored.storedBytes===stored.actualBytes&&
+          Number.isSafeInteger(stored.chunkBytes)&&stored.chunkBytes>=65536&&stored.chunkBytes<=16777216&&
+          Number.isSafeInteger(stored.chunkCount)&&stored.chunkCount===Math.ceil(stored.actualBytes/stored.chunkBytes);
+        if(!indexValid)reason="pmtiles-index-mismatch";
+        else if(expectedBytes!==null&&stored.actualBytes!==expectedBytes)reason="size-mismatch";
       }else if(expectedBytes===null){
         unverifiableCount++;
         onProgress({index:index+1,total:files.length,name:displayName,phase:"unverifiable"});
