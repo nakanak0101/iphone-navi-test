@@ -13,8 +13,8 @@ from pathlib import Path
 
 ROOT_RUNTIME = {"sw.js", "index.html", "css/navi.css", "manifest.webmanifest"}
 ARRAY_RE = {
-    "SHELL": re.compile(r"const\\s+SHELL\\s*=\\s*\\[(.*?)\\];", re.S),
-    "REQUIRED_RUNTIME": re.compile(r"const\\s+REQUIRED_RUNTIME\\s*=\\s*\\[(.*?)\\];", re.S),
+    "SHELL": re.compile(r"const\s+SHELL\s*=\s*\[(.*?)\];", re.S),
+    "REQUIRED_RUNTIME": re.compile(r"const\s+REQUIRED_RUNTIME\s*=\s*\[(.*?)\];", re.S),
 }
 STRING_RE = re.compile(r'"([^"]+)"')
 
@@ -29,7 +29,7 @@ def precache_runtime_paths(root: Path) -> set[str]:
         if not match:
             raise ValueError("Could not find " + name + " in sw.js")
         for raw in STRING_RE.findall(match.group(1)):
-            rel = raw.removeprefix("./").replace("\\\\", "/")
+            rel = raw.removeprefix("./").replace("\\", "/")
             if rel in ("", ".") or rel.startswith(("data/", "assets/")):
                 continue
             candidate = (root / rel).resolve()
