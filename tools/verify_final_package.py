@@ -8,6 +8,8 @@ import re
 import stat
 from pathlib import Path
 
+from generate_runtime_build_id import build_id as calculate_build_id
+
 ROOT_RUNTIME = {"sw.js", "index.html", "css/navi.css", "manifest.webmanifest"}
 ARRAY_RE = {
     "SHELL": re.compile(r"const\s+SHELL\s*=\s*\[(.*?)\];", re.S),
@@ -68,6 +70,8 @@ def verify(root: Path) -> dict:
         fail("BUILD_ID mismatch between build-info, sw.js and js/build-id.js")
     if 'const CACHE = "iphone-navi-shell-" + (BUILD_ID' not in sw:
         fail("SW cache name is not derived from BUILD_ID")
+    if calculate_build_id(root) != build_id:
+        fail("BUILD_ID does not match current SHELL/REQUIRED_RUNTIME content")
 
     runtime = info.get("runtimeJs")
     if not isinstance(runtime, dict):
