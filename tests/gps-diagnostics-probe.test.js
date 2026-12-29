@@ -50,6 +50,8 @@ assert.equal(api.setProbe("gps", "callbacks", 1), true);
 assert.equal(api.setProbe("gps", "accuracyM", 9), true);
 assert.equal(api.setProbe("gps", "accepted", 1), true);
 assert.equal(api.setProbe("gps", "branch", "maplibre"), true);
+assert.equal(api.setProbe("gps", "state", "active"), true);
+assert.equal(api.setProbe("gps", "state", "lat=35.6"), false);
 assert.equal(api.setProbe("map", "ready", true), true);
 assert.equal(api.setProbe("map", "gpsLayer", false), true);
 assert.equal(api.setProbe("map", "markerRendered", false), true);
@@ -71,6 +73,7 @@ assert.equal(snap.gps.callbacks, 1);
 assert.equal(snap.map.gpsLayer, false);
 assert.equal(output.textContent.includes("GPS取得: OK"), true);
 assert.equal(output.textContent.includes("reason=layer-missing"), true);
+assert.equal(output.textContent.includes("state=active"), true);
 
 (async () => {
   assert.equal(await api.copyProbes(), true);

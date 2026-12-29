@@ -1,0 +1,141 @@
+name: Validate full GPS state machine and watchdog
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Run containing verified PR-D Safe Mode GPS candidate package"
+        required: true
+        default: "52314874508"
+        type: string
+  push:
+    branches: [fix/gps-state-machine-20261230]
+    paths:
+      - "tools/apply_gps_state_machine.py"
+      - "tests/test_gps_state_machine_patch.py"
+      - "tests/app-gps-state-machine.test.js"
+      - "tests/app-safe-mode-locate.test.js"
+      - "tests/app-gps-probe-branch.test.js"
+      - "tests/gps-diagnostics-probe.test.js"
+      - "docs/GPS_STATE_MACHINE.md"
+      - ".github/workflows/validate-gps-state-machine.yml"
+  pull_request:
+    branches: [fix/safe-mode-gps-follow-locate-20261228]
+    paths:
+      - "tools/apply_gps_state_machine.py"
+      - "tests/test_gps_state_machine_patch.py"
+      - "tests/app-gps-state-machine.test.js"
+      - "tests/app-safe-mode-locate.test.js"
+      - "tests/app-gps-probe-branch.test.js"
+      - "tests/gps-diagnostics-probe.test.js"
+      - "docs/GPS_STATE_MACHINE.md"
+      - ".github/workflows/validate-gps-state-machine.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: gps-state-machine-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-gps-state-machine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SOURCE_PACKAGE_DIR: ${{ github.workspace }}/.tmp/source-package
+      NAVI_PACKAGE_DIR: ${{ github.workspace }}/.tmp/run169-package
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Download verified PR-D Safe Mode GPS candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: run169-safe-mode-gps-follow-candidate-package
+          path: ${{ github.workspace }}/.tmp/source-package
+          run-id: ${{ github.event.inputs.source_run_id || '52314874508' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract the PR-D candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$NAVI_PACKAGE_DIR"
+          test -s "$SOURCE_PACKAGE_DIR/run169-safe-mode-gps-follow-candidate.zip"
+          unzip -tq "$SOURCE_PACKAGE_DIR/run169-safe-mode-gps-follow-candidate.zip"
+          unzip -q "$SOURCE_PACKAGE_DIR/run169-safe-mode-gps-follow-candidate.zip" -d "$NAVI_PACKAGE_DIR"
+          test -s "$NAVI_PACKAGE_DIR/js/app.js"
+          test -s "$NAVI_PACKAGE_DIR/js/stage-diagnostics.js"
+      - name: Run patch contract tests and apply twice
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_gps_state_machine_patch.py -v
+          python tools/apply_gps_state_machine.py --app-dir "$NAVI_PACKAGE_DIR"
+          cp "$NAVI_PACKAGE_DIR/js/app.js" "$RUNNER_TEMP/app.after-first"
+          cp "$NAVI_PACKAGE_DIR/js/stage-diagnostics.js" "$RUNNER_TEMP/diagnostics.after-first"
+          python tools/apply_gps_state_machine.py --app-dir "$NAVI_PACKAGE_DIR"
+          cmp "$RUNNER_TEMP/app.after-first" "$NAVI_PACKAGE_DIR/js/app.js"
+          cmp "$RUNNER_TEMP/diagnostics.after-first" "$NAVI_PACKAGE_DIR/js/stage-diagnostics.js"
+      - name: Run fake geolocation, permissions and watchdog simulation
+        run: node tests/app-gps-state-machine.test.js "$NAVI_PACKAGE_DIR/js/app.js"
+      - name: Re-run existing PR-C and PR-D GPS regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/app-safe-mode-locate.test.js "$NAVI_PACKAGE_DIR/js/app.js"
+          node tests/maplibre-safe-mode-gps-follow.test.js "$NAVI_PACKAGE_DIR/js/maplibre-adapter.js"
+          node tests/gps-diagnostics-probe.test.js "$NAVI_PACKAGE_DIR/js/stage-diagnostics.js"
+          node tests/maplibre-gps-diagnostics.test.js "$NAVI_PACKAGE_DIR/js/maplibre-adapter.js"
+          node tests/app-gps-probe-branch.test.js "$NAVI_PACKAGE_DIR/js/app.js"
+      - name: Check runtime JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in "$NAVI_PACKAGE_DIR"/js/*.js "$NAVI_PACKAGE_DIR"/vendor/*.js "$NAVI_PACKAGE_DIR"/sw.js; do
+            node --check "$file"
+          done
+      - name: Regenerate BUILD_ID after runtime changes
+        run: python tools/generate_runtime_build_id.py --app-dir "$NAVI_PACKAGE_DIR"
+      - name: Regenerate build-info after all runtime patches
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'TEST CANDIDATE ONLY — NOT A RELEASE. GPS state machine/watchdog; no Pages/Firebase deployment.' > "$NAVI_PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          chmod 0644 "$NAVI_PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          python tools/regenerate_candidate_build_info.py \
+            --app-dir "$NAVI_PACKAGE_DIR" \
+            --github-sha "$GITHUB_SHA" \
+            --pr-head-sha "$PR_HEAD_SHA" \
+            --base-sha "$BASE_SHA" \
+            --event "$GITHUB_EVENT_NAME" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
+      - name: Verify package tree
+        run: python tools/verify_final_package.py "$NAVI_PACKAGE_DIR"
+      - name: Build and verify final extracted ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$NAVI_PACKAGE_DIR"
+          zip -qr "$RUNNER_TEMP/run169-gps-state-machine-candidate.zip" .
+          unzip -tq "$RUNNER_TEMP/run169-gps-state-machine-candidate.zip"
+          mkdir -p "$RUNNER_TEMP/final"
+          unzip -q "$RUNNER_TEMP/run169-gps-state-machine-candidate.zip" -d "$RUNNER_TEMP/final"
+          python "$GITHUB_WORKSPACE/tools/verify_final_package.py" "$RUNNER_TEMP/final"
+          sha256sum "$RUNNER_TEMP/run169-gps-state-machine-candidate.zip" | tee "$RUNNER_TEMP/gps-state-machine.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: run169-gps-state-machine-candidate-package
+          path: ${{ runner.temp }}/run169-gps-state-machine-candidate.zip
+          if-no-files-found: error
+          retention-days: 14

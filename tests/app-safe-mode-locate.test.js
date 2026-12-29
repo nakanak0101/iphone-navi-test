@@ -11,7 +11,7 @@ function extractBetween(startMarker, endMarker) {
   return source.slice(start, end).trim();
 }
 const handler = extractBetween("  function handleGpsPosition(raw){", "  function startDemo(){");
-const gpsHelpers = extractBetween("  function updateGpsControls() {", "  function handleGpsPosition(raw){");
+const gpsHelpers = extractBetween("  function setGpsState(nextState)", "  function handleGpsPosition(raw){");
 
 function makeGpsHarness({ graphRegion = null, userInteracted = false } = {}) {
   const calls = [];
@@ -26,6 +26,13 @@ function makeGpsHarness({ graphRegion = null, userInteracted = false } = {}) {
     watching: false,
     safeModeFirstGpsFixPending: true,
     gpsPermissionDenied: false,
+    gpsState: "idle",
+    gpsLastActivityAt: 0,
+    gpsDiagnosticState: { state: "idle" },
+    publishGpsProbeState() {},
+    document: { visibilityState: "visible", addEventListener() {} },
+    setInterval() { return 1; },
+    clearInterval() {},
     gpsFilter: {
       reset() {},
       push(raw) { return { accepted: true, position: { ...raw } }; }
@@ -55,7 +62,7 @@ function makeGpsHarness({ graphRegion = null, userInteracted = false } = {}) {
     Date, Math, Number, String, Object, Array, JSON
   };
   vm.createContext(context);
-  vm.runInContext(handler, context);
+  vm.runInContext(gpsHelpers + "\n" + handler, context);
   return { context, calls, statuses };
 }
 
