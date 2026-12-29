@@ -477,9 +477,10 @@ OLD_RETRY_APP = """      const saved = await NaviDataManager.installed("chiba");
 
 NEW_RETRY_APP = """      const inspection = await NaviDataManager.inspectInstalled("chiba");
       if (inspection.status === "partial") {
+        showGraphBootSafeMode("千葉県の保存データが一部欠損しています。設定から不足データを確認してください", { partialStorage: true });
         await loadOfflineMapOnly("chiba");
         $("turnInstruction").textContent = "道路データ Safe Mode";
-        status("道路データが一部欠損しています。地図のみ表示中です。設定から地域データを再ダウンロードしてください");
+        status("道路データが一部欠損しています。地図のみ表示中です。設定から不足データを確認してください");
         return;
       }
       if (inspection.status !== "complete") {
@@ -503,7 +504,7 @@ NEW_STARTUP_APP = """        const inspection=await NaviDataManager.inspectInsta
           $("turnInstruction").textContent="目的地を入力してください";
           status("千葉県の保存済みオフラインデータを読み込みました。GPS測位後に目的地を検索できます");
         }else if(inspection.status==="partial"){
-          showGraphBootSafeMode("千葉県の保存データが一部欠損しています。道路データは読み込まず、地図のみで起動します");
+          showGraphBootSafeMode("千葉県の保存データが一部欠損しています。設定から不足データを確認してください", { partialStorage: true });
           try{
             await loadOfflineMapOnly("chiba");
           }catch(tileError){
@@ -532,48 +533,92 @@ NEW_STARTUP_CATCH = """        console.warn("Offline region restore failed",erro
         });"""
 
 def patch_app(source: str) -> str:
-    if "async function refreshInstalledStatus()" not in source:
+    selected_anchor = '''  const selectedRegion=()=>document.querySelector('input[name="region"]:checked')?.value||"chiba";'''
+    if "async function refreshInstalledStatus()" in source:
+        helper_start=source.index("  let installedStatusRevision=0;")
+        helper_end=source.index("  async function refreshStorage()",helper_start)
+        source=source[:helper_start]+APP_STATUS_HELPER+source[helper_end:]
+    else:
+        source=replace_once(source,selected_anchor,selected_anchor+"\n"+APP_STATUS_HELPER,
+            "insert installed status and deep inspection controls")
+
+    new_settings='$("settingsBtn").addEventListener("click",()=>{refreshInstalledStatus();$("settingsDialog").showModal()});'
+    if new_settings not in source:
         source=replace_once(source,
-            """  const selectedRegion=()=>document.querySelector('input[name="region"]:checked')?.value||"chiba";""",
-            """  const selectedRegion=()=>document.querySelector('input[name="region"]:checked')?.value||"chiba";
-"""+APP_STATUS_HELPER,
-            "insert installed status refresh")
-    source=replace_once(source,
-        '$("settingsBtn").addEventListener("click",()=>$("settingsDialog").showModal());',
-        '$("settingsBtn").addEventListener("click",()=>{refreshInstalledStatus();$("settingsDialog").showModal()});',
-        "refresh installed state when settings opens")
+            '$("settingsBtn").addEventListener("click",()=>$("settingsDialog").showModal());',
+            new_settings,"refresh installed state when settings opens")
+
     old_radio_start='''  document.querySelectorAll('input[name="region"]').forEach(el=>el.addEventListener("change",async()=>{'''
     new_radio='''  document.querySelectorAll('input[name="region"]').forEach(el=>el.addEventListener("change",refreshInstalledStatus));'''
     if new_radio not in source:
         start_count=source.count(old_radio_start)
         if start_count!=1:raise ValueError("region status event: expected one start anchor")
-        end_marker="  }));"
         start=source.index(old_radio_start)
+        end_marker="  }));"
         end=source.index(end_marker,start)
         source=source[:start]+new_radio+source[end+len(end_marker):]
-    source=replace_once(source,
-        '    }finally{btn.disabled=false;$("cancelDownload").disabled=true;refreshStorage()}',
-        '    }finally{btn.disabled=false;$("cancelDownload").disabled=true;refreshStorage();refreshInstalledStatus()}',
-        "refresh complete asset status after download")
-    source=replace_once(source,
-        """    refreshStorage();
+
+    if 'refreshInstalledStatus()}' not in source:
+        source=replace_once(source,
+            '    }finally{btn.disabled=false;$("cancelDownload").disabled=true;refreshStorage()}',
+            '    }finally{btn.disabled=false;$("cancelDownload").disabled=true;refreshStorage();refreshInstalledStatus()}',
+            "refresh complete asset status after download")
+    if "refreshStorage();refreshInstalledStatus();" not in source:
+        source=replace_once(source,
+            '''    refreshStorage();
   });
-  document.querySelectorAll('input[name="region"]')""",
-        """    refreshStorage();refreshInstalledStatus();
+  document.querySelectorAll('input[name="region"]')''',
+            '''    refreshStorage();refreshInstalledStatus();
   });
-  document.querySelectorAll('input[name="region"]')""",
-        "refresh complete asset status after delete")
+  document.querySelectorAll('input[name="region"]')''',
+            "refresh complete asset status after delete")
+    if '  refreshInstalledStatus();\n  $("closeSettings")' not in source:
+        source=replace_once(source,
+            '  refreshStorage();\n  $("closeSettings")',
+            '  refreshStorage();\n  refreshInstalledStatus();\n  $("closeSettings")',
+            "initial installed state check")
+
+    source=replace_once(source,OLD_RETRY_APP,NEW_RETRY_APP,
+        "partial region retry opens Settings instead of repeating the same check")
+    source=replace_once(source,OLD_STARTUP_APP,NEW_STARTUP_APP,
+        "partial region startup opens Settings instead of repeating the same check")
+    source=replace_once(source,OLD_RETRY_CATCH,NEW_RETRY_CATCH,
+        "retry failure preserves map-only fallback")
+    source=replace_once(source,OLD_STARTUP_CATCH,NEW_STARTUP_CATCH,
+        "startup failure preserves map-only fallback")
+
     source=replace_once(source,
-        '  refreshStorage();\n  $("closeSettings")',
-        '  refreshStorage();\n  refreshInstalledStatus();\n  $("closeSettings")',
-        "initial installed state check")
-    source=replace_once(source,OLD_RETRY_APP,NEW_RETRY_APP,"partial region retry goes to map-only Safe Mode")
-    source=replace_once(source,OLD_STARTUP_APP,NEW_STARTUP_APP,"partial region startup goes to map-only Safe Mode")
-    source=replace_once(source,OLD_RETRY_CATCH,NEW_RETRY_CATCH,"retry failure preserves map-only fallback")
-    source=replace_once(source,OLD_STARTUP_CATCH,NEW_STARTUP_CATCH,"startup failure preserves map-only fallback")
-    if "button&&button.disabled" not in source or "一部のみ保存" not in source or 'NaviDataManager.inspectInstalled("chiba")' not in source or 'loadOfflineMapOnly("chiba")' not in source:
-        raise ValueError("App installed status UI patch incomplete")
+        "function showGraphBootSafeMode(message) {",
+        "function showGraphBootSafeMode(message, options = {}) {",
+        "allow a repair-settings safe mode action")
+    source=replace_once(source,
+        '''    if (retry) retry.hidden = true;
+    const notice = $("graphBootSafeNotice");''',
+        '''    if (retry) retry.hidden = true;
+    const settingsAction = $("openSettingsFromSafeMode");
+    if (settingsAction) settingsAction.hidden = true;
+    const notice = $("graphBootSafeNotice");''',
+        "hide Safe Mode settings action when clearing Safe Mode")
+    source=replace_once(source,
+        '''    $("retryGraphBoot").hidden = false;
+    $("turnInstruction").textContent = "道路データ Safe Mode";''',
+        '''    const partialStorage = !!(options && options.partialStorage);
+    $("retryGraphBoot").hidden = partialStorage;
+    $("openSettingsFromSafeMode").hidden = !partialStorage;
+    $("turnInstruction").textContent = "道路データ Safe Mode";''',
+        "show Settings action for partial installed data")
+
+    required=[
+        '件の保存記録を確認','保存状態を確認できません（内部エラー）',
+        'async function verifyStoredAssetSizes','$("inspectStoredData").addEventListener',
+        '$("cancelStoredDataInspect").addEventListener',
+        'partialStorage: true','$("openSettingsFromSafeMode").hidden = !partialStorage',
+        'NaviDataManager.verifyStoredAssetSizes(region'
+    ]
+    missing=[token for token in required if token not in source]
+    if missing:raise ValueError("App detailed integrity UI patch incomplete: "+", ".join(missing))
     return source
+
 
 def patch_index(source: str) -> str:
     return replace_once(source,
