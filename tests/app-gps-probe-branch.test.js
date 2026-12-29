@@ -23,7 +23,7 @@ function createHarness(accepted) {
   const context = {
     gpsDiagnosticState: {
       callbacks: 0, accepted: 0, rejected: 0, lastAgeMs: null, accuracyM: null,
-      lastErrorCode: null, permission: "prompt", branch: "none"
+      lastErrorCode: null, permission: "prompt", branch: "none", state: "idle"
     },
     graph: { region: null },
     safeModeFirstGpsFixPending: true,
