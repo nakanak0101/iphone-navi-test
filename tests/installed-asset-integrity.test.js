@@ -13,8 +13,9 @@ function makeDb(seed) {
     transaction(storeName, mode = "readonly") {
       assert.equal(storeName, "assets");
       const tx = { error: null, oncomplete: null, onerror: null, onabort: null };
-      let pending = 0, completionQueued = false, completed = false, aborted = false;
-      tx.abort = () => { if (completed || aborted) return; aborted = true; tx.onabort?.(); };
+      let pending = 0, completionQueued = false, completed = false, aborted = false, blobTransaction = false;
+      const releaseBlobTransaction = () => { if (blobTransaction) { blobTransaction = false; counters.activeBlobReads--; } };
+      tx.abort = () => { if (completed || aborted) return; aborted = true; releaseBlobTransaction(); tx.onabort?.(); };
       const scheduleComplete = () => {
         if (pending !== 0 || completionQueued || completed) return;
         completionQueued = true;
@@ -22,6 +23,7 @@ function makeDb(seed) {
           completionQueued = false;
           if (pending !== 0 || completed) return;
           completed = true;
+          releaseBlobTransaction();
           tx.oncomplete?.();
         }, 0);
       };
@@ -29,18 +31,17 @@ function makeDb(seed) {
         get(key) {
           pending++;
           counters.reads++;
+          if (records.get(key) instanceof Blob && !blobTransaction) {
+            blobTransaction = true;
+            counters.activeBlobReads++;
+            counters.maxConcurrentBlobReads = Math.max(counters.maxConcurrentBlobReads, counters.activeBlobReads);
+          }
           const req = {};
           setTimeout(() => {
             if (aborted) return;
             req.result = records.get(key);
-            const blobRead = req.result instanceof Blob;
-            if (blobRead) {
-              counters.payloadReads++;
-              counters.activeBlobReads++;
-              counters.maxConcurrentBlobReads = Math.max(counters.maxConcurrentBlobReads, counters.activeBlobReads);
-            } else if (key.includes(":chunk:")) counters.payloadReads++;
+            if (req.result instanceof Blob || key.includes(":chunk:")) counters.payloadReads++;
             req.onsuccess?.();
-            if (blobRead) counters.activeBlobReads--;
             pending--;
             scheduleComplete();
           }, 0);
