@@ -12,6 +12,8 @@ import json
 import re
 import stat
 import sys
+
+from generate_runtime_build_id import build_id as calculate_build_id
 from pathlib import Path
 
 ARRAY_RE = {
@@ -108,6 +110,9 @@ def verify(root: Path) -> dict:
         fail("BUILD_ID differs: " + ", ".join(f"{key}={value}" for key, value in values.items()))
     if 'const CACHE = "iphone-navi-shell-" + (BUILD_ID' not in sw:
         fail("Service Worker cache name is not derived from BUILD_ID")
+    expected_build_id = calculate_build_id(root)
+    if expected_build_id != info_build_id:
+        fail("BUILD_ID does not match the current SHELL/REQUIRED_RUNTIME content")
 
     runtime = info.get("runtimeJs")
     if not isinstance(runtime, dict):
