@@ -229,7 +229,7 @@ DEEP_INSPECT_HELPER = r'''  async function readStoredAssetSize(storageKey,signal
       const cleanup=()=>{if(signal)signal.removeEventListener("abort",abortTransaction);};
       const abortTransaction=()=>{try{tx.abort();}catch(_){}};
       if(signal){
-        if(signal.aborted){abortTransaction();return;}
+        if(signal.aborted){reject(new DOMException("検査を中止しました","AbortError"));return;}
         signal.addEventListener("abort",abortTransaction,{once:true});
       }
       const assetRequest=store.get(storageKey);
@@ -621,10 +621,36 @@ def patch_app(source: str) -> str:
 
 
 def patch_index(source: str) -> str:
-    return replace_once(source,
+    source=replace_once(source,
         'id="downloadStatus" class="download-status" role="status">地域データはまだ保存されていません。</div>',
         'id="downloadStatus" class="download-status" role="status">地域データの保存状態を確認中…</div>',
         "replace fixed false download status")
+    source=replace_once(source,
+        '<button id="retryGraphBoot" class="primary" type="button" hidden>道路データを再試行</button>',
+        '<button id="retryGraphBoot" class="primary" type="button" hidden>道路データを再試行</button>\n        <button id="openSettingsFromSafeMode" class="primary" type="button" hidden>設定を開く</button>',
+        "add Safe Mode settings action for partial storage")
+    source=replace_once(source,
+        '''      <div class="data-actions">
+        <button id="downloadRegion" class="primary" type="button">選択地域をダウンロード</button>
+        <button id="cancelDownload" type="button" disabled>中止</button>
+        <button id="deleteRegion" type="button">保存データ削除</button>
+      </div>''',
+        '''      <div class="data-actions">
+        <button id="downloadRegion" class="primary" type="button">選択地域をダウンロード</button>
+        <button id="cancelDownload" type="button" disabled>中止</button>
+        <button id="deleteRegion" type="button">保存データ削除</button>
+      </div>
+      <div class="stored-data-inspection">
+        <button id="inspectStoredData" type="button">保存データを詳しく検査</button>
+        <button id="cancelStoredDataInspect" type="button" disabled hidden>検査を中止</button>
+      </div>
+      <p id="storedDataInspectProgress" class="note" role="status" hidden>詳細検査はまだ実行されていません。</p>''',
+        "add user-invoked detailed inspection controls")
+    required=("id=\\"openSettingsFromSafeMode\\"","id=\\"inspectStoredData\\"",
+        "id=\\"cancelStoredDataInspect\\"","id=\\"storedDataInspectProgress\\"")
+    missing=[item for item in required if item not in source]
+    if missing:raise ValueError("Index detailed inspection controls incomplete: "+", ".join(missing))
+    return source
 
 def write_atomic(path: Path, content: str) -> None:
     mode=stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644
