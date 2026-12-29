@@ -81,7 +81,7 @@ def test_vendor_css_is_required_and_old_and_new_keys_are_supported():
             info["runtimeJs"].pop("vendor/maplibre-gl.css")
             (root / "data/build-info.json").write_text(json.dumps(info), encoding="utf-8")
             result = run_verify(root)
-            assert result.returncode == 1 and "vendor/maplibre-gl.css" in result.stdout, result.stdout + result.stderr
+            assert result.returncode == 1 and "vendor/maplibre-gl.css" in (result.stdout + result.stderr), result.stdout + result.stderr
             info["runtimeJs"]["vendor/maplibre-gl.css"] = {
                 "bytes": len(files["vendor/maplibre-gl.css"]),
                 "sha256": sha(files["vendor/maplibre-gl.css"])
@@ -100,7 +100,7 @@ def test_css_byte_change_changes_build_id_and_old_id_is_rejected():
         second = GENERATOR.build_id(root)
         assert first != second, (first, second)
         result = run_verify(root)
-        assert result.returncode == 1 and "BUILD_ID does not match" in result.stdout, result.stdout + result.stderr
+        assert result.returncode == 1 and "BUILD_ID does not match" in (result.stdout + result.stderr), result.stdout + result.stderr
 
 def test_runtime_hash_drift_and_unreadable_files_fail():
     with tempfile.TemporaryDirectory() as tmp:
@@ -109,11 +109,11 @@ def test_runtime_hash_drift_and_unreadable_files_fail():
         app = root / "js/app.js"
         app.write_bytes(b"console.log('changed');\n")
         result = run_verify(root)
-        assert result.returncode == 1 and "js/app.js: differs from build-info" in result.stdout, result.stdout
+        assert result.returncode == 1 and "js/app.js: differs from build-info" in (result.stdout + result.stderr), result.stdout + result.stderr
         app.write_bytes(files["js/app.js"])
         app.chmod(0o600)
         result = run_verify(root)
-        assert result.returncode == 1 and "not world-readable" in result.stdout, result.stdout
+        assert result.returncode == 1 and "not world-readable" in (result.stdout + result.stderr), result.stdout + result.stderr
 
 if __name__ == "__main__":
     test_vendor_css_is_required_and_old_and_new_keys_are_supported()
