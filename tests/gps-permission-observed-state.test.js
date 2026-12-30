@@ -24,6 +24,7 @@ const context={
   graph:{region:null},
   NaviMapLibre:{isReady(){return false;},setGpsFollowEnabled(){},resetUserInteraction(){},centerOnGps(){return false;}},
   NaviGPS:{start(){starts++;return true;},stop(){stops++;}},
+  handleGpsPosition(){},handleGpsWatchError(){},
   NaviNavigation:{createProgressMonitor(){return {};},makeFilter(){return {reset(){},push(){return {accepted:true};}};}},
   gpsFilter:{reset(){}},
   progressMonitor:{},
