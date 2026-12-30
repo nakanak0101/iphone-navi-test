@@ -73,6 +73,16 @@ def write_atomic(path: Path, content: str) -> None:
             pass
         raise
 
+def normalize_pr_fields(event: str, pr_head_sha: str | None, base_sha: str | None) -> tuple[str | None, str | None]:
+    if event == "push":
+        return None, None
+    if event == "pull_request":
+        if not pr_head_sha or not base_sha:
+            raise ValueError("pull_request event requires pr_head_sha and base_sha")
+        return pr_head_sha, base_sha
+    return pr_head_sha or None, base_sha or None
+
+
 def regenerate(root: Path, github_sha: str, pr_head_sha: str | None, base_sha: str | None,
                event: str, run_id: str, run_attempt: str,
                integration_head: str | None = None,
@@ -85,12 +95,7 @@ def regenerate(root: Path, github_sha: str, pr_head_sha: str | None, base_sha: s
 
     # A push is an integration/build event, not a pull request. Keep the
     # pull-request-only fields empty so they cannot be mistaken for ancestry.
-    if event == "push":
-        pr_head_sha = None
-        base_sha = None
-    elif event == "pull_request":
-        if not pr_head_sha or not base_sha:
-            raise ValueError("pull_request event requires pr_head_sha and base_sha")
+    pr_head_sha, base_sha = normalize_pr_fields(event, pr_head_sha, base_sha)
 
     if not github_sha:
         raise ValueError("github_sha is required")
