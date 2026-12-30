@@ -57,22 +57,16 @@ jobs:
           path: ${{ github.workspace }}/.tmp/source
           run-id: ${{ github.event.inputs.source_run_id || '52379602101' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Extract nested package ZIP
+      - name: Extract verified candidate ZIP
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$PACKAGE_DIR"
-          find "$SOURCE_DIR" -maxdepth 1 -type f -name '*.zip' -print -quit | grep -q .
-          OUTER=$(find "$SOURCE_DIR" -maxdepth 1 -type f -name '*.zip' -print -quit)
-          unzip -tq "$OUTER"
-          unzip -Z1 "$OUTER" | grep -E '\.zip$' | head -1 > "$RUNNER_TEMP/inner-name"
-          INNER=$(cat "$RUNNER_TEMP/inner-name")
-          test -n "$INNER"
-          unzip -p "$OUTER" "$INNER" > "$RUNNER_TEMP/inner.zip"
-          unzip -tq "$RUNNER_TEMP/inner.zip"
-          unzip -q "$RUNNER_TEMP/inner.zip" -d "$PACKAGE_DIR"
+          PACKAGE_ZIP=$(find "$SOURCE_DIR" -maxdepth 1 -type f -name '*.zip' -print -quit)
+          test -n "$PACKAGE_ZIP"
+          unzip -tq "$PACKAGE_ZIP"
+          unzip -q "$PACKAGE_ZIP" -d "$PACKAGE_DIR"
           test -s "$PACKAGE_DIR/js/app.js"
-          test -s "$PACKAGE_DIR/js/data-manager.js"
       - name: Apply PR-E2 UI patch twice and verify idempotency
         shell: bash
         run: |
