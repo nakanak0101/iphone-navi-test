@@ -20,7 +20,7 @@ INCLUDED_PRS = [
     {"number": 85, "headCommit": "3e1c0dd5516b9a106b5f6027eba86bdf792e3d8e"},
     {"number": 86, "headCommit": "2dd82148fcfb3ac4df286d6b32fc0483c91b3d77"},
     {"number": 87, "headCommit": "50bc7394c84526c989b2169dfdb370f2d04df888"},
-    {"number": 88, "headCommit": "9bf3214602ddcdd17b7aa740eeca15a464770e2b"},
+    {"number": 88, "headCommit": "9bf3214602ddcdd17e6402507e5cf1f8e67f228b"},
     {"number": 89, "headCommit": "2ce0e05edb26ee6abdb5ad56c099682e2fb920d2"},
 ]
 MARKER = "TEST_CANDIDATE_NOT_RELEASE.txt"
