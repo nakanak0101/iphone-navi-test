@@ -25,6 +25,8 @@ function createHarness(accepted) {
       callbacks: 0, accepted: 0, rejected: 0, lastAgeMs: null, accuracyM: null,
       lastErrorCode: null, permission: "prompt", branch: "none"
     },
+    recordGpsWatchSignal() {},
+    publishGpsProbeState() {},
     graph: { region: null },
     safeModeGpsFollowEnabled: true,
     gpsFilter: { push(raw) { return accepted
