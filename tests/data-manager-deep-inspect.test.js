@@ -26,7 +26,7 @@ function makeDb(seed){
       const store={
         get(key){
           pending++;
-          const isPayload=!String(key).endsWith(":meta");
+          const isPayload=String(key).startsWith("region:chiba:r170:")&&!String(key).endsWith(":meta")&&!String(key).includes(":chunk:");
           if(isPayload){counters.payloadGets.push(key);counters.activePayloadGets++;counters.maxPayloadGets=Math.max(counters.maxPayloadGets,counters.activePayloadGets);}
           const req={};
           setTimeout(()=>{
