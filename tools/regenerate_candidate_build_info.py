@@ -73,12 +73,38 @@ def write_atomic(path: Path, content: str) -> None:
             pass
         raise
 
-def regenerate(root: Path, github_sha: str, pr_head_sha: str, base_sha: str,
-               event: str, run_id: str, run_attempt: str) -> dict:
+def normalize_pr_fields(event: str, pr_head_sha: str | None, base_sha: str | None) -> tuple[str | None, str | None]:
+    if event == "push":
+        return None, None
+    if event == "pull_request":
+        if not pr_head_sha or not base_sha:
+            raise ValueError("pull_request event requires pr_head_sha and base_sha")
+        return pr_head_sha, base_sha
+    return pr_head_sha or None, base_sha or None
+
+
+def regenerate(root: Path, github_sha: str, pr_head_sha: str | None, base_sha: str | None,
+               event: str, run_id: str, run_attempt: str,
+               integration_head: str | None = None,
+               parent_artifact_run_id: str | None = None,
+               source_commit: str | None = None) -> dict:
     info_path = root / "data/build-info.json"
     info = json.loads(info_path.read_text(encoding="utf-8")) if info_path.exists() else {"schemaVersion": 1}
     if not isinstance(info, dict):
         raise ValueError("build-info.json must contain an object")
+
+    # A push is an integration/build event, not a pull request. Keep the
+    # pull-request-only fields empty so they cannot be mistaken for ancestry.
+    pr_head_sha, base_sha = normalize_pr_fields(event, pr_head_sha, base_sha)
+
+    if not github_sha:
+        raise ValueError("github_sha is required")
+    if not integration_head:
+        integration_head = github_sha
+    if not parent_artifact_run_id:
+        parent_artifact_run_id = str(run_id)
+    if not source_commit:
+        source_commit = github_sha
 
     build_id = build_identity(root)
     runtime = {}
@@ -105,6 +131,9 @@ def regenerate(root: Path, github_sha: str, pr_head_sha: str, base_sha: str,
         "githubSha": github_sha,
         "prHeadSha": pr_head_sha,
         "baseSha": base_sha,
+        "integrationHead": integration_head,
+        "parentArtifactRunId": str(parent_artifact_run_id),
+        "sourceCommit": source_commit,
         "event": event,
         "runId": str(run_id),
         "runAttempt": str(run_attempt),
@@ -123,14 +152,20 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--app-dir", required=True, type=Path)
     parser.add_argument("--github-sha", required=True)
-    parser.add_argument("--pr-head-sha", required=True)
-    parser.add_argument("--base-sha", required=True)
+    parser.add_argument("--pr-head-sha", default="")
+    parser.add_argument("--base-sha", default="")
+    parser.add_argument("--integration-head", default="")
+    parser.add_argument("--parent-artifact-run-id", default="")
+    parser.add_argument("--source-commit", default="")
     parser.add_argument("--event", required=True)
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--run-attempt", required=True)
     args = parser.parse_args()
-    info = regenerate(args.app_dir, args.github_sha, args.pr_head_sha,
-                      args.base_sha, args.event, args.run_id, args.run_attempt)
+    info = regenerate(args.app_dir, args.github_sha, args.pr_head_sha or None,
+                      args.base_sha or None, args.event, args.run_id, args.run_attempt,
+                      integration_head=args.integration_head or None,
+                      parent_artifact_run_id=args.parent_artifact_run_id or None,
+                      source_commit=args.source_commit or None)
     print(json.dumps({
         "buildId": info["buildId"],
         "runtimeFiles": len(info["runtimeJs"]),

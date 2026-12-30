@@ -50,6 +50,46 @@ def expected_runtime_paths(root: Path) -> set[str]:
           if p.is_file() and not p.relative_to(root).as_posix().startswith(("data/", "assets/"))}
     return js | ROOT_RUNTIME | precache_runtime_paths(root)
 
+def verify_provenance(info: dict) -> None:
+    event = info.get("event")
+    for key in ("githubSha", "event", "runId", "runAttempt", "integrationHead",
+                "parentArtifactRunId", "sourceCommit"):
+        value = info.get(key)
+        if not isinstance(value, str) or not value:
+            fail("build-info provenance field missing: " + key)
+    sha40 = re.compile(r"[0-9a-f]{40}")
+    for key in ("githubSha", "integrationHead", "sourceCommit"):
+        if not sha40.fullmatch(info[key]):
+            fail("build-info provenance SHA invalid: " + key)
+    if not info["parentArtifactRunId"].isdigit():
+        fail("parentArtifactRunId must be a numeric workflow run id")
+
+    if event == "push":
+        if info.get("prHeadSha") is not None or info.get("baseSha") is not None:
+            fail("push event must not contain prHeadSha/baseSha")
+    elif event == "pull_request":
+        for key in ("prHeadSha", "baseSha"):
+            if not isinstance(info.get(key), str) or not sha40.fullmatch(info[key]):
+                fail("pull_request event requires valid " + key)
+
+    included = info.get("includedPrs")
+    if not isinstance(included, list) or not included:
+        fail("includedPrs must be a non-empty array")
+    numbers, commits = set(), set()
+    for item in included:
+        if not isinstance(item, dict):
+            fail("includedPrs entries must be objects")
+        number, commit = item.get("number"), item.get("headCommit")
+        if not isinstance(number, int) or number <= 0 or number in numbers:
+            fail("includedPrs contains an invalid or duplicate PR number")
+        if not isinstance(commit, str) or not sha40.fullmatch(commit) or commit in commits:
+            fail("includedPrs contains an invalid or duplicate commit")
+        numbers.add(number)
+        commits.add(commit)
+    source_run = info.get("sourceArtifactRunId")
+    if source_run is not None and str(source_run) != info["parentArtifactRunId"]:
+        fail("sourceArtifactRunId must match parentArtifactRunId")
+
 def verify(root: Path) -> dict:
     info_path = root / "data/build-info.json"
     catalog_path = root / "data/catalog.json"
@@ -155,9 +195,7 @@ def verify(root: Path) -> dict:
         if path.is_file() and not (stat.S_IMODE(path.stat().st_mode) & stat.S_IROTH):
             fail("file is not others-readable: " + path.relative_to(root).as_posix())
 
-    for key in ("githubSha", "prHeadSha", "baseSha", "event", "runId", "runAttempt"):
-        if not isinstance(info.get(key), str) or not info[key]:
-            fail("build-info provenance field missing: " + key)
+    verify_provenance(info)
 
     return {
         "buildId": build_id,

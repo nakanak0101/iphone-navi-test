@@ -10,6 +10,7 @@ from generate_runtime_build_id import generate
 from regenerate_candidate_build_info import regenerate
 from verify_build_info import verify as verify_build
 from verify_final_package import verify as verify_final
+from write_n4_candidate_provenance import apply as write_provenance
 
 class ExtraFilesBuildInfoTests(unittest.TestCase):
     def make_package(self,root):
@@ -31,8 +32,11 @@ class ExtraFilesBuildInfoTests(unittest.TestCase):
 
     def build(self,root):
         build_id=generate(root)
-        info=regenerate(root,github_sha="abc123",pr_head_sha="pr123",base_sha="base123",
-                        event="push",run_id="42",run_attempt="1")
+        info=regenerate(root,github_sha="a"*40,pr_head_sha="b"*40,base_sha="c"*40,
+                        event="push",run_id="42",run_attempt="1",
+                        integration_head="d"*40,parent_artifact_run_id="52740415122",source_commit="e"*40)
+        write_provenance(root)
+        info=json.loads((root/"data/build-info.json").read_text(encoding="utf-8"))
         return build_id,info
 
     def test_extra_file_is_recorded_and_verified_without_entering_runtime_js(self):
