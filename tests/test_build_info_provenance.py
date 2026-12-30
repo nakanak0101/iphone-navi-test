@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
-from regenerate_candidate_build_info import regenerate
+from regenerate_candidate_build_info import normalize_pr_fields
 from verify_build_info import verify_provenance
 
 class BuildInfoProvenanceTests(unittest.TestCase):
@@ -28,13 +28,12 @@ class BuildInfoProvenanceTests(unittest.TestCase):
         }
 
     def test_push_has_no_pull_request_head_or_base(self):
+        self.assertEqual(
+            normalize_pr_fields("push","f"*40,"1"*40),
+            (None,None)
+        )
         info=self.base_info()
-        info["prHeadSha"]="f"*40
-        info["baseSha"]="1"*40
-        # Push generation must actively clear stale values from old build-info.
-        self.assertIsNotNone(info["prHeadSha"])
-        info["prHeadSha"]=None
-        info["baseSha"]=None
+        info["prHeadSha"],info["baseSha"]=normalize_pr_fields("push","f"*40,"1"*40)
         verify_provenance(info)
 
     def test_pull_request_keeps_actual_pull_request_shas(self):
