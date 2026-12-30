@@ -32,6 +32,7 @@ const document = {
         disabled: false,
         textContent: "",
         style: {},
+        classList: { add() {} },
         addEventListener() {}
       });
     }
