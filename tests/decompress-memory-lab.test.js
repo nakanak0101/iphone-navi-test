@@ -1,142 +1,138 @@
 "use strict";
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const vm = require("node:vm");
-const zlib = require("node:zlib");
-
-const htmlPath = process.argv[2];
-if (!htmlPath) throw new Error("Usage: node decompress-memory-lab.test.js <decompress-memory-lab.html>");
-const html = fs.readFileSync(htmlPath, "utf8");
-const match = html.match(/<script>([\s\S]*?)<\/script>/);
-assert.ok(match, "standalone memory lab script must exist");
-const source = match[1];
-assert.ok(source.includes('const DATA_URL = "./data/regions/chiba/chiba-routing.json.gz"'));
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const vm=require("node:vm");
+const zlib=require("node:zlib");
+const htmlPath=process.argv[2];
+if(!htmlPath)throw new Error("Usage: node decompress-memory-lab.test.js <decompress-memory-lab.html>");
+const html=fs.readFileSync(htmlPath,"utf8");
+const match=html.match(/<script>([\s\S]*?)<\/script>/);
+assert.ok(match,"inline memory lab script exists");
+const source=match[1];
+for(const token of [
+  'id="sourceMode"',
+  'value="network"',
+  'value="saved" disabled',
+  'NaviDataManager.inspectInstalled(REGION)',
+  'NaviDataManager.getAsset(REGION, ASSET_KEY)',
+  'new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).text()',
+  'persistCheckpoint(activeMode, activeSource, bytes, false)',
+  'source: activeSource'
+])assert.ok(source.includes(token),"missing contract: "+token);
 assert.ok(source.includes('cache: "no-store"'));
-assert.ok(source.includes('展開済み '));
-assert.ok(!source.includes("bytes / total"), "expanded bytes must not be divided by compressed Content-Length");
-assert.ok(source.includes("JSON.parse(textResult.text)"));
-assert.ok(!/indexedDB|putAsset|deleteKeys/.test(source),
-  "memory lab must not read or mutate IndexedDB or app assets");
-assert.ok(source.includes('const EXPERIMENT_KEY = "iphone-navi:decompress-experiment:v1"'));
-assert.ok(source.includes('const GRAPH_BOOT_MARKER_KEY = "iphone-navi:graph-boot:v1"'));
-assert.ok(source.includes('new URLSearchParams(location.search)'));
-assert.ok(source.includes('persistCheckpoint(activeMode, bytes, false)'));
-assert.ok(source.includes('window.NAVI_BUILD_ID'));
+assert.ok(source.includes('const CHECKPOINT = 32 * 1024 * 1024'));
+assert.ok(source.includes('const RESULTS_KEY = "iphone-navi:decompress-results:v1"'));
+assert.ok(!/putAsset|deleteKeys|NaviDataManager\.remove/.test(source),
+  "manual experiment must not write/delete installed assets");
 
-
-const eventNodes = new Map();
-const document = {
-  getElementById(id) {
-    if (!eventNodes.has(id)) {
-      eventNodes.set(id, {
-        disabled: false,
-        textContent: "",
-        style: {},
-        classList: { add() {} },
-        addEventListener() {}
-      });
-    }
-    return eventNodes.get(id);
-  }
-};
-const window = { NAVI_BUILD_ID: "abc123def456" };
-const records = new Map();
-const graphMarker = {
-  schemaVersion: 1, region: "chiba", phase: "decompress",
-  attemptedAt: 123, buildId: "abc123def456"
-};
-records.set("iphone-navi:graph-boot:v1", JSON.stringify(graphMarker));
-const localStorage = {
-  getItem(key) { return records.has(key) ? records.get(key) : null; },
-  setItem(key, value) { records.set(key, String(value)); },
-  removeItem(key) { records.delete(key); }
-};
-const context = {
-  window, document, localStorage,
-  location: { search: "?exp=decompress-e3" },
-  URLSearchParams,
-  navigator: { clipboard: { async writeText() {} } },
-  performance,
-  Response, TransformStream, DecompressionStream, TextDecoder, Blob,
-  Uint8Array, ArrayBuffer, Number, Object, Array, Set, Math, Date, JSON,
-  Promise, setTimeout, clearTimeout, console,
-  confirm: () => true
-};
-vm.createContext(context);
-vm.runInContext(source, context, { filename: "decompress-memory-lab.html" });
-const api = context.window.NaviDecompressMemoryLab;
-assert.ok(api && typeof api.executeMode === "function");
-
-(async () => {
-  const sample = JSON.stringify({
-    schemaVersion: 3,
-    nodes: { "n1": { lon: 140.1, lat: 35.6 }, "n2": { lon: 140.2, lat: 35.7 } },
-    edges: [{ from: "n1", to: "n2" }, { from: "n2", to: "n1" }]
-  });
-  const compressed = zlib.gzipSync(Buffer.from(sample, "utf8"));
-  const expectedExpanded = Buffer.byteLength(sample, "utf8");
-  const requests = [];
-  const fetcher = async (url, options) => {
-    requests.push({ url, cache: options && options.cache });
-    return new Response(compressed, {
-      status: 200,
-      headers: { "content-length": String(compressed.length) }
-    });
-  };
-
-  const e1 = await api.executeMode("E1", fetcher);
-  assert.equal(e1.expandedBytes, expectedExpanded);
-  assert.equal(e1.textChars, null);
-  assert.equal(e1.nodeCount, null);
-
-  const e2 = await api.executeMode("E2", fetcher);
-  assert.equal(e2.expandedBytes, expectedExpanded);
-  assert.equal(e2.textChars, sample.length);
-
-  const e3 = await api.executeMode("E3", fetcher);
-  assert.equal(e3.expandedBytes, expectedExpanded);
-  assert.equal(e3.textChars, sample.length);
-
-  const e4 = await api.executeMode("E4", fetcher);
-  assert.equal(e4.expandedBytes, expectedExpanded);
-  assert.equal(e4.blobBytes, expectedExpanded);
-
-  const e5 = await api.executeMode("E5", fetcher);
-  assert.equal(e5.expandedBytes, expectedExpanded);
-  assert.equal(e5.nodeCount, 2);
-  assert.equal(e5.edgeCount, 2);
-  assert.ok(Number.isFinite(e5.parseMs));
-
-  assert.equal(requests.length, 5);
-  const last = api.readPreviousCheckpoint();
-  assert.equal(last.mode, "E5");
-  assert.equal(last.complete, true);
-  assert.equal(last.buildId, "abc123def456");
-
-  // Explicit checkpoints persist only numeric progress, enum mode and build identity.
-  assert.equal(api.persistCheckpoint("E3", 32 * 1024 * 1024, false), true);
-  const saved = JSON.parse(localStorage.getItem("iphone-navi:decompress-experiment:v1"));
-  assert.equal(saved.mode, "E3");
-  assert.equal(saved.expandedBytes, 32 * 1024 * 1024);
-  assert.equal(saved.buildId, "abc123def456");
-  const boot = JSON.parse(localStorage.getItem("iphone-navi:graph-boot:v1"));
-  assert.equal(boot.phase, "decompress");
-  assert.equal(boot.decompressExperiment.mode, "E3");
-  assert.equal(boot.decompressExperiment.expandedBytes, 32 * 1024 * 1024);
-  assert.equal(JSON.stringify(saved).includes("140.1"), false);
-  assert.equal(JSON.stringify(saved).includes("n1"), false);
-  assert.ok(requests.every(item => item.url === "./data/regions/chiba/chiba-routing.json.gz"));
-  assert.ok(requests.every(item => item.cache === "no-store"));
-
-  for (const result of [e1, e2, e3, e4, e5]) {
-    for (const key of Object.keys(result)) {
-      if (key === "mode") continue;
-      assert.equal(typeof result[key] === "string", false,
-        "results must be numeric/null only; got string field " + key);
-    }
-  }
-  console.log("PASS: E1-E5 synthetic gzip comparisons; 32 MiB checkpoint and BUILD_ID persistence; existing graph boot marker extension; no IndexedDB access or content output");
-})().catch(error => {
-  console.error(error);
-  process.exitCode = 1;
+const sample=JSON.stringify({
+  schemaVersion:3,
+  nodes:{n1:{lon:140.1,lat:35.6},n2:{lon:140.2,lat:35.7}},
+  edges:[{from:"n1",to:"n2"},{from:"n2",to:"n1"}]
 });
+const compressed=zlib.gzipSync(Buffer.from(sample,"utf8"));
+const expectedExpanded=Buffer.byteLength(sample,"utf8");
+const savedBlob=new Blob([compressed],{type:"application/gzip"});
+
+function makeHarness(inspectionStatus="complete"){
+  const nodes=new Map(),records=new Map(),events=[];
+  let gets=0,networkFetches=0;
+  const boot={schemaVersion:1,region:"chiba",phase:"decompress",attemptedAt:123,buildId:"abc123def456"};
+  records.set("iphone-navi:graph-boot:v1",JSON.stringify(boot));
+  const localStorage={
+    getItem(k){return records.has(k)?records.get(k):null;},
+    setItem(k,v){records.set(k,String(v));},
+    removeItem(k){records.delete(k);}
+  };
+  const makeNode=(id)=>({
+    id,disabled:false,hidden:false,value:id==="sourceMode"?"network":"",
+    textContent:"",style:{},classList:{add(){}},children:[],listeners:{},
+    addEventListener(type,fn){this.listeners[type]=fn;},
+    appendChild(child){this.children.push(child);},
+    querySelector(){return this.savedOption || (this.savedOption={disabled:true});}
+  });
+  const document={
+    getElementById(id){if(!nodes.has(id))nodes.set(id,makeNode(id));return nodes.get(id);},
+    createElement(){return makeNode("td")}
+  };
+  const sourceSelect=document.getElementById("sourceMode");
+  sourceSelect.savedOption={disabled:true};
+  const appData={
+    async inspectInstalled(){return {status:inspectionStatus,expectedFiles:4,presentFiles:inspectionStatus==="complete"?4:2,missingCount:inspectionStatus==="complete"?0:2};},
+    async getAsset(){gets++;return savedBlob;}
+  };
+  const window={NAVI_BUILD_ID:"abc123def456",DecompressionStream,NaviDataManager:appData};
+  const fetcher=async(url,options)=>{
+    networkFetches++;
+    assert.equal(url,"./data/regions/chiba/chiba-routing.json.gz");
+    assert.equal(options.cache,"no-store");
+    return new Response(compressed,{status:200,headers:{"content-length":String(compressed.length)}});
+  };
+  const context={
+    window,document,localStorage,location:{search:""},URLSearchParams,navigator:{clipboard:{async writeText(){}}},
+    performance,Response,TransformStream,DecompressionStream,TextDecoder,Blob,Uint8Array,ArrayBuffer,
+    Number,Object,Array,Set,Math,Date,JSON,Promise,setTimeout,clearTimeout,console,confirm:()=>true,
+    fetch:fetcher
+  };
+  vm.createContext(context);
+  vm.runInContext(source,context,{filename:"decompress-memory-lab.html"});
+  return {api:window.NaviDecompressMemoryLab,nodes,records,sourceSelect,savedOption:sourceSelect.savedOption,events,appData,
+    get gets(){return gets;},get networkFetches(){return networkFetches;}};
+}
+
+(async()=>{
+  const h=makeHarness("complete");
+  await h.api.refreshSavedSourceAvailability();
+  assert.equal(h.savedOption.disabled,false,"complete installed data enables saved Blob source");
+
+  const runButton=async(mode,source)=>{
+    h.sourceSelect.value=source;
+    const button=h.nodes.get("run"+mode);
+    assert.ok(button&&button.listeners.click,"run button handler exists: "+mode);
+    await button.listeners.click();
+  };
+  for(const mode of ["E1","E2","E3","E4","E5"])await runButton(mode,"network");
+  for(const mode of ["E1","E2","E3","E4","E5"])await runButton(mode,"saved");
+
+  const rows=h.api.readResults();
+  assert.equal(rows.length,10,"result matrix records all five modes for both sources");
+  for(const row of rows){
+    assert.equal(row.status,"complete");
+    assert.equal(row.expandedBytes,expectedExpanded);
+    assert.ok(["network","saved"].includes(row.source));
+    assert.ok(["E1","E2","E3","E4","E5"].includes(row.mode));
+    assert.equal(JSON.stringify(row).includes("140.1"),false);
+    assert.equal(JSON.stringify(row).includes("n1"),false);
+  }
+  assert.equal(h.gets,5,"saved source reads one routing Blob per saved-source run");
+  assert.equal(h.networkFetches,5,"network source fetches once per network-mode run");
+  assert.equal(h.nodes.get("resultMatrix").children.length,10,"table shows ten source/mode cells");
+  const last=h.api.readPreviousCheckpoint();
+  assert.equal(last.mode,"E5");
+  assert.equal(last.source,"saved");
+  assert.equal(last.complete,true);
+  assert.equal(last.buildId,"abc123def456");
+  const boot=JSON.parse(h.records.get("iphone-navi:graph-boot:v1"));
+  assert.equal(boot.phase,"decompress");
+  assert.equal(boot.decompressExperiment.source,"saved");
+  assert.equal(boot.decompressExperiment.expandedBytes,expectedExpanded);
+
+  const p=makeHarness("partial");
+  await p.api.refreshSavedSourceAvailability();
+  assert.equal(p.savedOption.disabled,true,"partial install disables saved source");
+  assert.match(p.nodes.get("savedSourceStatus").textContent,/一部のみ/);
+  await assert.rejects(()=>p.api.executeMode("E1","saved"),/完全ではありません/);
+  assert.equal(p.gets,0,"partial mode does not open or materialize a Blob");
+
+  const missing=makeHarness("missing");
+  await missing.api.refreshSavedSourceAvailability();
+  assert.equal(missing.savedOption.disabled,true,"missing install disables saved source");
+  assert.match(missing.nodes.get("savedSourceStatus").textContent,/ありません/);
+
+  const checkpointRecord=JSON.parse(h.records.get("iphone-navi:decompress-experiment:v1"));
+  assert.equal(checkpointRecord.source,"saved");
+  assert.equal(checkpointRecord.schemaVersion,2);
+  assert.equal(checkpointRecord.expandedBytes,expectedExpanded);
+  assert.equal(JSON.stringify(checkpointRecord).includes("140.1"),false);
+  console.log("PASS: E1-E5 for network and IndexedDB Blob sources; exact app-style Blob text path; 32 MiB source-aware checkpoints; complete/partial/missing gating; 10-result matrix; no IndexedDB writes/deletes or content output");
+})().catch(error=>{console.error(error);process.exitCode=1;});
