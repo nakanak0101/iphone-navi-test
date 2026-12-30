@@ -28,6 +28,9 @@ function makeGpsHarness({ graphRegion = null, userInteracted = false } = {}) {
     watching: false,
     safeModeGpsFollowEnabled: true,
     gpsPermissionDenied: false,
+    gpsState: "active",
+    gpsDiagnosticState: { callbacks: 0, accepted: 0, rejected: 0, state: "idle" },
+    gpsLastActivityAt: 0,
     gpsFilter: {
       reset() {},
       push(raw) { return { accepted: true, position: { ...raw } }; }
