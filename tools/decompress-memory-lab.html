@@ -23,306 +23,338 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
 </head>
 <body>
 <h1>decompress メモリ調査</h1>
-<p class="subtitle">通常のiPhone NAVIとは独立した、手動実験専用ページです。千葉県の道路gzipを使い、展開・文字列化・JSON.parseのどの段階で負荷が増えるかを比較します。</p>
+<p class="subtitle">通常のiPhone NAVIとは独立した手動実験ページです。ネットワーク取得と、アプリと同じIndexedDB保存Blob経由の2種類を比較します。各取得元についてE1〜E5を個別に実行できます。</p>
 <div class="warning">
 <strong>注意：実機Safariが終了する可能性があります。</strong><br>
 最初はE1だけを実行してください。E2〜E5はメモリを多く保持します。Safariが白画面になった場合、同じタブで再試行を繰り返さず、解析データのJetsamEventを確認してください。各モードは1回ずつ、可能ならSafariを再起動して個別に試してください。
 </div>
 <div class="card">
-<strong>対象データ</strong>
-<p class="subtitle">./data/regions/chiba/chiba-routing.json.gz<br>取得はno-store。IndexedDBへの保存・削除は行いません。座標・住所・道路名・検索語・経路内容は表示・記録しません。</p>
+<strong>データの取得元</strong>
+<label for="sourceMode" class="subtitle">展開する道路データ</label>
+<select id="sourceMode" style="width:100%;padding:12px;border-radius:8px;background:#233744;color:#fff;border:1px solid #496171;font-size:15px">
+<option value="network">ネットワーク（no-store）</option>
+<option value="saved" disabled>保存済みIndexedDBデータ</option>
+</select>
+<p class="subtitle" id="savedSourceStatus">保存済みデータの状態を確認しています…</p>
+<p class="subtitle">保存済みモードは千葉県の保存状態が「完全」の場合だけ実行できます。IndexedDBは読み取りのみで、保存・削除・更新は行いません。</p>
 <div class="progress"><div id="progressBar"></div></div>
 <div class="status" id="status">待機中</div>
+</div>
+<div class="card">
+<strong>実行前の安全確認</strong>
+<ul class="subtitle">
+<li>他のSafariタブとiPhone NAVI以外のアプリを閉じてください。</li>
+<li>低電力モードをOFF、バッテリー残量50%以上を確認してください。</li>
+<li>E1から順に1回ずつ実行し、各実験の後はSafariを完全終了してから次へ進んでください。</li>
+<li>Safariが終了した場合は連続再試行せず、解析データのJetsamEventを確認してください。</li>
+</ul>
+<a href="./index.html">iPhone NAVIへ戻る</a>
 </div>
 <div class="card">
 <strong>実験モード</strong>
 <button class="primary" id="runE1">E1 · gzip展開してバイト数だけ数え、破棄（最小保持）</button>
 <button id="runE2">E2 · Response.text()で全体を文字列化（現行方式に近い）</button>
 <button id="runE3">E3 · TextDecoderで逐次デコードし、文字列を連結</button>
-<button id="runE4">E4 · 展開チャンクを保持してBlob化（文字列化なし）</button>
-<button id="runE5">E5 · 文字列化後にJSON.parse（オブジェクト生成を追加）</button>
-<small>E2〜E5は実行のたびに確認ダイアログを表示します。</small>
-</div>
-<div class="card">
-<strong>結果（数値のみ）</strong>
-<pre id="result">まだ計測していません。</pre>
-<button id="copyResult">計測結果をコピー</button>
-</div>
-<div class="card">
-<strong>計測上の注意</strong>
-<ul class="subtitle">
-<li>heap値はperformance.memoryが提供された場合のJavaScriptヒープ推定値です。Safariでは取得できない場合があります。</li>
-<li>JavaScriptヒープはWebKitプロセス全体のRAM、GPU、Blob、ネイティブ領域、ピークRSSを表しません。</li>
-<li>progressの32MiB単位の更新は処理進捗であり、OSメモリの値ではありません。</li>
-<li>E5はJSON.parseまでで、NaviOSMGraph.toGraph()によるグラフ変換は行いません。</li>
-<li>計測値が揃うまで、原因をメモリ不足・OOMと断定しません。</li>
-</ul>
-</div>
-<script src="./js/build-id.js"></script>
-<script>
-(() => {
+<button id="runE4">E4 · 展開チャンクを保持してBlob化（文字列化なし）</but(() => {
   "use strict";
   const DATA_URL = "./data/regions/chiba/chiba-routing.json.gz";
+  const REGION = "chiba", ASSET_KEY = "chiba-routing";
   const CHECKPOINT = 32 * 1024 * 1024;
   const EXPERIMENT_KEY = "iphone-navi:decompress-experiment:v1";
+  const RESULTS_KEY = "iphone-navi:decompress-results:v1";
   const GRAPH_BOOT_MARKER_KEY = "iphone-navi:graph-boot:v1";
   const buildId = typeof window.NAVI_BUILD_ID === "string" ? window.NAVI_BUILD_ID : "unknown";
-  const queryModeMatch = /^decompress-(E[1-5])$/i.exec(
-    new URLSearchParams(location.search).get("exp") || ""
-  );
+  const queryModeMatch = /^decompress-(E[1-5])$/i.exec(new URLSearchParams(location.search).get("exp") || "");
   const requestedMode = queryModeMatch ? queryModeMatch[1].toUpperCase() : null;
-  let activeMode = null;
-  let activeExpandedBytes = 0;
-  let busy = false;
+  let activeMode = null, activeSource = "network", activeExpandedBytes = 0, busy = false, savedSourceAvailable = false;
   const statusNode = document.getElementById("status");
   const resultNode = document.getElementById("result");
   const progressNode = document.getElementById("progressBar");
+  const sourceSelect = document.getElementById("sourceMode");
+  const savedSourceStatus = document.getElementById("savedSourceStatus");
+  const savedOption = sourceSelect.querySelector('option[value="saved"]');
+  const matrixNode = document.getElementById("resultMatrix");
   const buttons = ["runE1","runE2","runE3","runE4","runE5"].map(id => document.getElementById(id));
 
   function heapBytes() {
     try {
       const value = performance && performance.memory && performance.memory.usedJSHeapSize;
       return Number.isFinite(value) ? Math.round(value) : null;
-    } catch (_) {
-      return null;
-    }
+    } catch (_) { return null; }
   }
-  function persistCheckpoint(mode, expandedBytes, complete = false) {
+  function persistCheckpoint(mode, source, expandedBytes, complete = false) {
     if (!mode || !["E1","E2","E3","E4","E5"].includes(mode) ||
-        !Number.isSafeInteger(expandedBytes) || expandedBytes < 0) return false;
-    const record = {
-      schemaVersion: 1,
-      mode,
-      expandedBytes,
-      buildId,
-      updatedAt: Date.now(),
-      complete: !!complete
-    };
+        !["network","saved"].includes(source) || !Number.isSafeInteger(expandedBytes) || expandedBytes < 0) return false;
+    const record = { schemaVersion: 2, mode, source, expandedBytes, buildId, updatedAt: Date.now(), complete: !!complete };
     try {
       localStorage.setItem(EXPERIMENT_KEY, JSON.stringify(record));
-      // When an app graph-boot marker already exists, append the checkpoint
-      // without creating or replacing a normal startup marker.
       const raw = localStorage.getItem(GRAPH_BOOT_MARKER_KEY);
       if (raw) {
         try {
           const marker = JSON.parse(raw);
-          if (marker && marker.schemaVersion === 1 &&
-              typeof marker.region === "string" &&
-              typeof marker.phase === "string" &&
-              Number.isFinite(marker.attemptedAt)) {
+          if (marker && marker.schemaVersion === 1 && typeof marker.region === "string" &&
+              typeof marker.phase === "string" && Number.isFinite(marker.attemptedAt)) {
             marker.decompressExperiment = record;
             localStorage.setItem(GRAPH_BOOT_MARKER_KEY, JSON.stringify(marker));
           }
         } catch (_) {}
       }
       return true;
-    } catch (_) {
-      return false;
-    }
+    } catch (_) { return false; }
   }
   function readPreviousCheckpoint() {
     try {
       const raw = localStorage.getItem(EXPERIMENT_KEY);
       if (!raw) return null;
       const value = JSON.parse(raw);
-      if (!value || value.schemaVersion !== 1 ||
+      if (!value || ![1,2].includes(value.schemaVersion) ||
           !["E1","E2","E3","E4","E5"].includes(value.mode) ||
           !Number.isSafeInteger(value.expandedBytes) || value.expandedBytes < 0 ||
           typeof value.buildId !== "string") return null;
-      return value;
-    } catch (_) {
-      return null;
+      return { ...value, source: value.source === "saved" ? "saved" : "network" };
+    } catch (_) { return null; }
+  }
+  function readResults() {
+    try {
+      const rows = JSON.parse(localStorage.getItem(RESULTS_KEY) || "[]");
+      if (!Array.isArray(rows)) return [];
+      return rows.filter(row => row && ["E1","E2","E3","E4","E5"].includes(row.mode) &&
+        ["network","saved"].includes(row.source) && ["complete","failed"].includes(row.status));
+    } catch (_) { return []; }
+  }
+  function renderResults() {
+    matrixNode.textContent = "";
+    const rows = readResults();
+    for (const mode of ["E1","E2","E3","E4","E5"]) {
+      for (const source of ["network","saved"]) {
+        const item = rows.find(row => row.mode === mode && row.source === source);
+        const tr = document.createElement("tr");
+        const values = [mode, source === "network" ? "ネットワーク" : "保存済み",
+          item ? (item.status === "complete" ? "完了" : "失敗") : "未実施",
+          item && Number.isSafeInteger(item.expandedBytes) ? String(item.expandedBytes) : "—",
+          item && Number.isSafeInteger(item.elapsedMs) ? String(item.elapsedMs) : "—"];
+        for (const value of values) {
+          const td = document.createElement("td"); td.textContent = value;
+          td.style.cssText = "border-bottom:1px solid #344755;padding:7px 4px;text-align:left;overflow-wrap:anywhere";
+          tr.appendChild(td);
+        }
+        matrixNode.appendChild(tr);
+      }
     }
+  }
+  function storeResult(result) {
+    const rows = readResults().filter(row => !(row.mode === result.mode && row.source === result.source));
+    rows.push(result);
+    try { localStorage.setItem(RESULTS_KEY, JSON.stringify(rows)); } catch (_) {}
+    renderResults();
   }
   function updateProgress(bytes) {
     activeExpandedBytes = bytes;
-    const mib = bytes / (1024 * 1024);
-    statusNode.textContent = "展開済み " + bytes + " bytes · " + mib.toFixed(1) + " MiB";
+    statusNode.textContent = (activeSource === "saved" ? "保存済みデータ · " : "ネットワーク · ") +
+      "展開済み " + bytes + " bytes · " + (bytes / (1024 * 1024)).toFixed(1) + " MiB";
   }
-  function publishCheckpoint(bytes, nextCheckpoint, total) {
+  function publishCheckpoint(bytes, nextCheckpoint) {
     if (bytes >= nextCheckpoint) {
       updateProgress(bytes);
-      persistCheckpoint(activeMode, bytes, false);
+      persistCheckpoint(activeMode, activeSource, bytes, false);
       return nextCheckpoint + CHECKPOINT;
     }
     return nextCheckpoint;
   }
-  async function openGzip(fetcher) {
-    if (typeof DecompressionStream !== "function") {
-      throw new Error("このブラウザーはDecompressionStreamに対応していません");
+  async function refreshSavedSourceAvailability() {
+    try {
+      const inspection = await window.NaviDataManager.inspectInstalled(REGION);
+      savedSourceAvailable = !!inspection && inspection.status === "complete";
+      savedOption.disabled = !savedSourceAvailable;
+      if (savedSourceAvailable) savedSourceStatus.textContent = "千葉県の保存記録は完全です。実行時に道路gzip Blobを読み取り専用で開きます。";
+      else if (inspection && inspection.status === "partial") savedSourceStatus.textContent = "保存済みデータは一部のみです。保存済みモードは無効です。設定から再ダウンロードしてください。";
+      else savedSourceStatus.textContent = "千葉県の保存済みデータがありません。保存済みモードは無効です。";
+    } catch (_) {
+      savedSourceAvailable = false; savedOption.disabled = true;
+      savedSourceStatus.textContent = "保存状態を確認できません。安全のため保存済みモードは無効です。";
     }
-    const response = await fetcher(DATA_URL, { cache: "no-store" });
-    if (!response || !response.ok || !response.body) {
-      throw new Error("道路データを取得できませんでした（HTTP応答または本文を確認）");
-    }
-    const header = Number(response.headers && response.headers.get("content-length"));
-    return {
-      compressedBytes: Number.isFinite(header) && header > 0 ? header : null,
-      stream: response.body.pipeThrough(new DecompressionStream("gzip"))
-    };
   }
-  async function readDiscard(stream, total, progress) {
-    const reader = stream.getReader();
-    let bytes = 0, next = CHECKPOINT;
+  async function openSource(source, fetcher = fetch) {
+    if (typeof DecompressionStream !== "function") throw new Error("このブラウザーはDecompressionStreamに対応していません");
+    if (source === "saved") {
+      const inspection = await window.NaviDataManager.inspectInstalled(REGION);
+      if (!inspection || inspection.status !== "complete") throw new Error("保存済みデータが完全ではありません。保存済みモードは実行できません");
+      const blob = await window.NaviDataManager.getAsset(REGION, ASSET_KEY);
+      if (!(blob instanceof Blob) || typeof blob.stream !== "function" || blob.size <= 0) throw new Error("保存済み道路データのBlobを読み出せません");
+      if (blob.type && !/gzip/i.test(blob.type)) throw new Error("保存済み道路データがgzip形式ではありません");
+      return { source, blob, compressedBytes: blob.size, stream: blob.stream().pipeThrough(new DecompressionStream("gzip")) };
+    }
+    if (source !== "network") throw new Error("未対応の取得元です");
+    const response = await fetcher(DATA_URL, { cache: "no-store" });
+    if (!response || !response.ok || !response.body) throw new Error("道路データを取得できませんでした（HTTP応答または本文を確認）");
+    const header = Number(response.headers && response.headers.get("content-length"));
+    return { source, blob: null, compressedBytes: Number.isFinite(header) && header > 0 ? header : null,
+      stream: response.body.pipeThrough(new DecompressionStream("gzip")) };
+  }
+  async function readDiscard(stream) {
+    const reader = stream.getReader(); let bytes = 0, next = CHECKPOINT;
     while (true) {
-      const part = await reader.read();
-      if (part.done) break;
+      const part = await reader.read(); if (part.done) break;
       bytes += part.value.byteLength;
-      const priorCheckpoint = next;
-      next = publishCheckpoint(bytes, next, total);
-      if (next !== priorCheckpoint) await new Promise(resolve => setTimeout(resolve, 0));
+      const prior = next; next = publishCheckpoint(bytes, next);
+      if (next !== prior) await new Promise(resolve => setTimeout(resolve, 0));
     }
     return { expandedBytes: bytes };
   }
-  async function readNativeText(stream, total, progress) {
+  async function readNativeText(stream) {
     let bytes = 0, next = CHECKPOINT;
     const counted = stream.pipeThrough(new TransformStream({
       async transform(chunk, controller) {
         bytes += chunk.byteLength;
-        const priorCheckpoint = next;
-        next = publishCheckpoint(bytes, next, total);
+        const prior = next; next = publishCheckpoint(bytes, next);
         controller.enqueue(chunk);
-        if (next !== priorCheckpoint) await new Promise(resolve => setTimeout(resolve, 0));
+        if (next !== prior) await new Promise(resolve => setTimeout(resolve, 0));
       }
     }));
     const text = await new Response(counted).text();
     return { expandedBytes: bytes, textChars: text.length, text };
   }
-  async function readStreamingText(stream, total) {
-    const reader = stream.getReader();
-    const decoder = new TextDecoder("utf-8");
+  async function readAppBlobText(blob) {
+    // Keep the app's Blob -> DecompressionStream -> Response.text() call shape.
+    // Count expanded output through a pass-through wrapper; it does not retain chunks.
+    let bytes = 0, next = CHECKPOINT;
+    const Native = window.DecompressionStream;
+    const DecompressionStream = class {
+      constructor(format) {
+        const native = new Native(format);
+        this.writable = native.writable;
+        this.readable = native.readable.pipeThrough(new TransformStream({
+          async transform(chunk, controller) {
+            bytes += chunk.byteLength;
+            const prior = next; next = publishCheckpoint(bytes, next);
+            controller.enqueue(chunk);
+            if (next !== prior) await new Promise(resolve => setTimeout(resolve, 0));
+          }
+        }));
+      }
+    };
+    const text = await new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).text();
+    return { expandedBytes: bytes, textChars: text.length, text };
+  }
+  async function readStreamingText(stream) {
+    const reader = stream.getReader(), decoder = new TextDecoder("utf-8");
     let bytes = 0, next = CHECKPOINT, text = "";
     while (true) {
-      const part = await reader.read();
-      if (part.done) break;
+      const part = await reader.read(); if (part.done) break;
       bytes += part.value.byteLength;
-      const priorCheckpoint = next;
-      next = publishCheckpoint(bytes, next, total);
+      const prior = next; next = publishCheckpoint(bytes, next);
       text += decoder.decode(part.value, { stream: true });
-      if (next !== priorCheckpoint) await new Promise(resolve => setTimeout(resolve, 0));
+      if (next !== prior) await new Promise(resolve => setTimeout(resolve, 0));
     }
     text += decoder.decode();
     return { expandedBytes: bytes, textChars: text.length, text };
   }
-  async function readBlobParts(stream, total) {
-    const reader = stream.getReader();
-    const parts = [];
-    let bytes = 0, next = CHECKPOINT;
+  async function readBlobParts(stream) {
+    const reader = stream.getReader(), parts = []; let bytes = 0, next = CHECKPOINT;
     while (true) {
-      const part = await reader.read();
-      if (part.done) break;
-      parts.push(part.value);
-      bytes += part.value.byteLength;
-      const priorCheckpoint = next;
-      next = publishCheckpoint(bytes, next, total);
-      if (next !== priorCheckpoint) await new Promise(resolve => setTimeout(resolve, 0));
+      const part = await reader.read(); if (part.done) break;
+      parts.push(part.value); bytes += part.value.byteLength;
+      const prior = next; next = publishCheckpoint(bytes, next);
+      if (next !== prior) await new Promise(resolve => setTimeout(resolve, 0));
     }
     const blob = new Blob(parts, { type: "application/json" });
     return { expandedBytes: bytes, blobBytes: blob.size };
   }
-  async function executeMode(mode, fetcher = fetch) {
-    const valid = ["E1","E2","E3","E4","E5"];
-    if (!valid.includes(mode)) throw new Error("未対応の実験モードです");
-    if (mode !== "E1" && typeof confirm === "function" &&
+  async function executeMode(mode, source = sourceSelect.value, fetcher = fetch) {
+    if (!["E1","E2","E3","E4","E5"].includes(mode)) throw new Error("未対応の実験モードです");
+    if (!["network","saved"].includes(source)) throw new Error("未対応の取得元です");
+    if (source === "saved" && !savedSourceAvailable) throw new Error("保存済みデータが完全ではありません。保存済みモードは実行できません");
+    if ((mode !== "E1" || source === "saved") && typeof confirm === "function" &&
         !confirm("この実験は大量のメモリを使用し、Safariが終了する可能性があります。続行しますか？")) {
-      return { cancelled: true, mode };
+      return { cancelled: true, mode, source };
     }
-    activeMode = mode;
-    activeExpandedBytes = 0;
-    persistCheckpoint(mode, 0, false);
-    const started = performance.now();
-    const beforeHeap = heapBytes();
-    const opened = await openGzip(fetcher);
-    const total = opened.compressedBytes || 0;
-    let result;
-    let parseMs = null;
-    if (mode === "E1") {
-      result = await readDiscard(opened.stream, total);
-    } else if (mode === "E2") {
-      result = await readNativeText(opened.stream, total);
+    activeMode = mode; activeSource = source; activeExpandedBytes = 0;
+    persistCheckpoint(mode, source, 0, false);
+    const started = performance.now(), beforeHeap = heapBytes();
+    const opened = await openSource(source, fetcher);
+    let result, parseMs = null;
+    if (mode === "E1") result = await readDiscard(opened.stream);
+    else if (mode === "E2") {
+      result = source === "saved" ? await readAppBlobText(opened.blob) : await readNativeText(opened.stream);
       result.text = undefined;
     } else if (mode === "E3") {
-      result = await readStreamingText(opened.stream, total);
-      result.text = undefined;
-    } else if (mode === "E4") {
-      result = await readBlobParts(opened.stream, total);
-    } else {
-      const textResult = await readNativeText(opened.stream, total);
-      const parseStarted = performance.now();
-      const parsed = JSON.parse(textResult.text);
-      const nodes = parsed && parsed.nodes;
-      let nodeCount = 0;
-      if (nodes && typeof nodes === "object") {
-        for (const key in nodes) {
-          if (Object.prototype.hasOwnProperty.call(nodes, key)) nodeCount++;
-        }
-      }
+      result = await readStreamingText(opened.stream); result.text = undefined;
+    } else if (mode === "E4") result = await readBlobParts(opened.stream);
+    else {
+      const textResult = source === "saved" ? await readAppBlobText(opened.blob) : await readNativeText(opened.stream);
+      const parseStarted = performance.now(), parsed = JSON.parse(textResult.text);
+      const nodes = parsed && parsed.nodes; let nodeCount = 0;
+      if (nodes && typeof nodes === "object") for (const key in nodes) if (Object.prototype.hasOwnProperty.call(nodes, key)) nodeCount++;
       const edgeCount = parsed && Array.isArray(parsed.edges) ? parsed.edges.length : null;
       parseMs = Math.round(performance.now() - parseStarted);
-      result = {
-        expandedBytes: textResult.expandedBytes,
-        textChars: textResult.textChars,
-        nodeCount,
-        edgeCount
-      };
+      result = { expandedBytes: textResult.expandedBytes, textChars: textResult.textChars, nodeCount, edgeCount };
     }
-    const afterHeap = heapBytes();
-    const elapsedMs = Math.round(performance.now() - started);
-    activeExpandedBytes = result.expandedBytes;
-    persistCheckpoint(mode, result.expandedBytes, true);
+    const afterHeap = heapBytes(), elapsedMs = Math.round(performance.now() - started);
+    activeExpandedBytes = result.expandedBytes; persistCheckpoint(mode, source, result.expandedBytes, true);
     return {
-      mode,
-      compressedBytes: opened.compressedBytes,
-      expandedBytes: result.expandedBytes,
-      elapsedMs,
-      parseMs,
+      mode, source, status: "complete", compressedBytes: opened.compressedBytes,
+      expandedBytes: result.expandedBytes, elapsedMs, parseMs,
       textChars: result.textChars === undefined ? null : result.textChars,
       blobBytes: result.blobBytes === undefined ? null : result.blobBytes,
       nodeCount: result.nodeCount === undefined ? null : result.nodeCount,
       edgeCount: result.edgeCount === undefined ? null : result.edgeCount,
-      heapBeforeBytes: beforeHeap,
-      heapAfterBytes: afterHeap,
+      heapBeforeBytes: beforeHeap, heapAfterBytes: afterHeap,
       heapDeltaBytes: beforeHeap !== null && afterHeap !== null ? afterHeap - beforeHeap : null
     };
   }
-
   function setBusy(value) {
     busy = value;
     for (const button of buttons) button.disabled = value;
+    sourceSelect.disabled = value || !savedSourceAvailable;
   }
   async function run(mode) {
     if (busy) return;
-    setBusy(true);
-    progressNode.style.width = "0%";
-    statusNode.textContent = "実験を開始しています…";
+    const source = sourceSelect.value;
+    setBusy(true); progressNode.style.width = "0%"; statusNode.textContent = "実験を開始しています…";
     try {
-      const result = await executeMode(mode);
-      if (result.cancelled) {
-        statusNode.textContent = "キャンセルしました";
-        return;
-      }
+      const result = await executeMode(mode, source);
+      if (result.cancelled) { statusNode.textContent = "キャンセルしました"; return; }
       resultNode.textContent = JSON.stringify(result, null, 2);
-      statusNode.textContent = "計測完了 · " + result.mode;
+      storeResult(result);
+      statusNode.textContent = "計測完了 · " + result.mode + " · " + (result.source === "saved" ? "保存済みデータ" : "ネットワーク");
       progressNode.style.width = "100%";
-    } catch (error) {
-      persistCheckpoint(mode, activeExpandedBytes, false);
+    } catch (_) {
+      persistCheckpoint(mode, source, activeExpandedBytes, false);
+      storeResult({ mode, source, status: "failed", expandedBytes: activeExpandedBytes, elapsedMs: null });
       statusNode.textContent = "計測失敗";
-      resultNode.textContent = JSON.stringify({
-        phase: "failed",
-        error: "展開実験に失敗しました。最後のチェックポイントを確認してください"
-      }, null, 2);
-    } finally {
-      activeMode = null;
-      setBusy(false);
-    }
+      resultNode.textContent = JSON.stringify({ mode, source, status: "failed", expandedBytes: activeExpandedBytes,
+        error: "展開実験に失敗しました。最後のチェックポイントを確認してください" }, null, 2);
+    } finally { activeMode = null; setBusy(false); }
   }
   buttons.forEach(button => button.addEventListener("click", () => run(button.id.slice(-2))));
+  sourceSelect.addEventListener("change", () => {
+    activeSource = sourceSelect.value;
+    statusNode.textContent = "取得元を変更しました · " + (activeSource === "saved" ? "保存済みデータ" : "ネットワーク");
+  });
   const previousCheckpoint = readPreviousCheckpoint();
   if (previousCheckpoint) {
     const mib = (previousCheckpoint.expandedBytes / (1024 * 1024)).toFixed(1);
-    resultNode.textContent = JSON.stringify({
-      previousMode: previousCheckpoint.mode,
-      expandedBytes: previousCheckpoint.expandedBytes,
+    resultNode.textContent = JSON.stringify({ previousMode: previousCheckpoint.mode, previousSource: previousCheckpoint.source,
+      expandedBytes: previousCheckpoint.expandedBytes, expandedMiB: Number(mib),
+      buildId: previousCheckpoint.buildId, complete: previousCheckpoint.complete }, null, 2);
+    statusNode.textContent = "前回記録 · " + previousCheckpoint.mode + " · " +
+      (previousCheckpoint.source === "saved" ? "保存済みデータ" : "ネットワーク") + " · " + mib + " MiB · BUILD_ID " + previousCheckpoint.buildId;
+  }
+  if (requestedMode) {
+    statusNode.textContent = "指定モード " + requestedMode + " · 実行ボタンを押すと開始します（自動実行しません）";
+    const selectedButton = document.getElementById("run" + requestedMode);
+    if (selectedButton) selectedButton.classList.add("primary");
+  }
+  document.getElementById("copyResult").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(resultNode.textContent); statusNode.textContent = "計測結果をコピーしました"; }
+    catch (_) { statusNode.textContent = "コピーできませんでした"; }
+  });
+  renderResults();
+  refreshSavedSourceAvailability();
+  window.NaviDecompressMemoryLab = Object.freeze({
+    executeMode, persistCheckpoint, readPreviousCheckpoint, readResults, refreshSavedSourceAvailability
+  });
+})();Bytes,
       expandedMiB: Number(mib),
       buildId: previousCheckpoint.buildId,
       complete: previousCheckpoint.complete
