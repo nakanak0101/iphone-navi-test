@@ -36,21 +36,17 @@ def normalized(root: Path, raw: str) -> tuple[str, Path]:
 
 def build_id(root: Path) -> str:
     source = (root / "sw.js").read_text(encoding="utf-8")
+    # BUILD_ID fingerprints the app shell and required runtime only.
+    # Region data and offline map assets have their own catalog/chunk hashes
+    # and are intentionally excluded to avoid coupling shell updates to map data.
     inputs = set(worker_array(source, "SHELL") + worker_array(source, "REQUIRED_RUNTIME"))
-    manifest_rel = "assets/protomaps/offline-assets.json"
-    manifest_path = root / manifest_rel
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if not isinstance(manifest, list) or not manifest:
-        raise ValueError("offline-assets.json must be a non-empty array")
-    inputs.add(manifest_rel)
-    for item in manifest:
-        if not isinstance(item, str):
-            raise ValueError("offline asset entries must be strings")
-        inputs.add(item)
 
     digest = hashlib.sha256()
     for raw in sorted(inputs):
-        rel, path = normalized(root, raw)
+        raw_rel = raw.removeprefix("./").replace("\\", "/")
+        if raw_rel in ("", ".") or raw_rel.startswith(("data/", "assets/")):
+            continue
+        rel, path = normalized(root, raw_rel)
         if not rel or rel in EXCLUDED:
             continue
         digest.update(rel.encode("utf-8") + b"\0")
