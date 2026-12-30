@@ -15,8 +15,14 @@ assert.ok(source.includes('cache: "no-store"'));
 assert.ok(source.includes('展開済み '));
 assert.ok(!source.includes("bytes / total"), "expanded bytes must not be divided by compressed Content-Length");
 assert.ok(source.includes("JSON.parse(textResult.text)"));
-assert.ok(!/localStorage|indexedDB|putAsset|deleteKeys/.test(source),
-  "memory lab must not read or mutate persistent app storage");
+assert.ok(!/indexedDB|putAsset|deleteKeys/.test(source),
+  "memory lab must not read or mutate IndexedDB or app assets");
+assert.ok(source.includes('const EXPERIMENT_KEY = "iphone-navi:decompress-experiment:v1"'));
+assert.ok(source.includes('const GRAPH_BOOT_MARKER_KEY = "iphone-navi:graph-boot:v1"'));
+assert.ok(source.includes('new URLSearchParams(location.search)'));
+assert.ok(source.includes('persistCheckpoint(activeMode, bytes, false)'));
+assert.ok(source.includes('window.NAVI_BUILD_ID'));
+
 
 const eventNodes = new Map();
 const document = {
@@ -32,9 +38,22 @@ const document = {
     return eventNodes.get(id);
   }
 };
-const window = {};
+const window = { NAVI_BUILD_ID: "abc123def456" };
+const records = new Map();
+const graphMarker = {
+  schemaVersion: 1, region: "chiba", phase: "decompress",
+  attemptedAt: 123, buildId: "abc123def456"
+};
+records.set("iphone-navi:graph-boot:v1", JSON.stringify(graphMarker));
+const localStorage = {
+  getItem(key) { return records.has(key) ? records.get(key) : null; },
+  setItem(key, value) { records.set(key, String(value)); },
+  removeItem(key) { records.delete(key); }
+};
 const context = {
-  window, document,
+  window, document, localStorage,
+  location: { search: "?exp=decompress-e3" },
+  URLSearchParams,
   navigator: { clipboard: { async writeText() {} } },
   performance,
   Response, TransformStream, DecompressionStream, TextDecoder, Blob,
@@ -88,6 +107,23 @@ assert.ok(api && typeof api.executeMode === "function");
   assert.ok(Number.isFinite(e5.parseMs));
 
   assert.equal(requests.length, 5);
+  const last = api.readPreviousCheckpoint();
+  assert.equal(last.mode, "E5");
+  assert.equal(last.complete, true);
+  assert.equal(last.buildId, "abc123def456");
+
+  // Explicit checkpoints persist only numeric progress, enum mode and build identity.
+  assert.equal(api.persistCheckpoint("E3", 32 * 1024 * 1024, false), true);
+  const saved = JSON.parse(localStorage.getItem("iphone-navi:decompress-experiment:v1"));
+  assert.equal(saved.mode, "E3");
+  assert.equal(saved.expandedBytes, 32 * 1024 * 1024);
+  assert.equal(saved.buildId, "abc123def456");
+  const boot = JSON.parse(localStorage.getItem("iphone-navi:graph-boot:v1"));
+  assert.equal(boot.phase, "decompress");
+  assert.equal(boot.decompressExperiment.mode, "E3");
+  assert.equal(boot.decompressExperiment.expandedBytes, 32 * 1024 * 1024);
+  assert.equal(JSON.stringify(saved).includes("140.1"), false);
+  assert.equal(JSON.stringify(saved).includes("n1"), false);
   assert.ok(requests.every(item => item.url === "./data/regions/chiba/chiba-routing.json.gz"));
   assert.ok(requests.every(item => item.cache === "no-store"));
 
@@ -98,7 +134,7 @@ assert.ok(api && typeof api.executeMode === "function");
         "results must be numeric/null only; got string field " + key);
     }
   }
-  console.log("PASS: E1 discard, E2 native text, E3 streaming TextDecoder, E4 Blob parts and E5 JSON.parse produce matching byte counts on synthetic gzip; no storage writes or content output");
+  console.log("PASS: E1-E5 synthetic gzip comparisons; 32 MiB checkpoint and BUILD_ID persistence; existing graph boot marker extension; no IndexedDB access or content output");
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
