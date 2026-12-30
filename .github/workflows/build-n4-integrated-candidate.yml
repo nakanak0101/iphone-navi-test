@@ -9,6 +9,8 @@ on:
         default: "52740415122"
         type: string
   push:
+    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/n4-decompress-lab-idb-source-20261231]
+  pull_request:
     branches: [integration/run169-n4-cumulative-device-candidate-20261231]
     paths:
       - "tools/apply_installed_asset_integrity_patch.py"
