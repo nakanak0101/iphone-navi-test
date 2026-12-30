@@ -130,7 +130,7 @@ DIAG_DEFAULT_NEW = '''      markerOnScreen: null, markerRendered: null, distance
       followHeading: false, cameraFollow: "off" },'''
 
 DIAG_TEXT_OLD = '" · followHeading=" + s.map.followHeading + " · lastSetGpsAgeMs=" + s.map.lastSetGpsAgeMs,'
-DIAG_TEXT_NEW = '" · followHeading=" + s.map.followHeading + " · cameraFollow=" + s.map.cameraFollow + + "\\n         " + " · lastSetGpsAgeMs=" + s.map.lastSetGpsAgeMs,'
+DIAG_TEXT_NEW = '" · followHeading=" + s.map.followHeading + " · cameraFollow=" + s.map.cameraFollow +\n         " · lastSetGpsAgeMs=" + s.map.lastSetGpsAgeMs,'
 
 DIAG_REFRESH_OLD = '''        "lastSetGpsAgeMs", "markerOnScreen", "markerRendered", "distanceBucket", "zoom", "followHeading"]) {'''
 DIAG_REFRESH_NEW = '''        "lastSetGpsAgeMs", "markerOnScreen", "markerRendered", "distanceBucket", "zoom", "followHeading", "cameraFollow"]) {'''
