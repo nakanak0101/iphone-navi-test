@@ -44,7 +44,7 @@ class SafeModeGpsCameraFollowPatchTests(unittest.TestCase):
     def test_partial_state_migrations_fail_closed(self):
         app=patch_app(self.app)
         with self.assertRaises(ValueError):
-            patch_app(app.replace("safeModeGpsFollowEnabled = true;","safeModeGpsFollowEnabled = false;"))
+            patch_app(app.replace("NaviMapLibre.setGpsFollowEnabled(true);","NaviMapLibre.setGpsFollowEnabled(false);"))
         adapter=patch_adapter(self.adapter)
         with self.assertRaises(ValueError):
             patch_adapter(adapter.replace('cameraFollow: !gpsFollowEnabled ?', 'cameraFollowBROKEN: !gpsFollowEnabled ?'))
