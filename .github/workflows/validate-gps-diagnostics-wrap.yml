@@ -13,12 +13,24 @@ on:
     paths:
       - "tools/apply_gps_diagnostics_wrap.py"
       - "tests/test_gps_diagnostics_wrap.py"
+      - "tools/apply_gps_startup_init_order.py"
+      - "tests/test_gps_startup_init_order.py"
+      - "tests/startup-environments.test.js"
+      - "tools/apply_gps_permission_observed_state.py"
+      - "tests/test_gps_permission_observed_state.py"
+      - "tests/gps-permission-observed-state.test.js"
       - ".github/workflows/validate-gps-diagnostics-wrap.yml"
   pull_request:
     branches: [fix/gps-permission-observed-state-20261230]
     paths:
       - "tools/apply_gps_diagnostics_wrap.py"
       - "tests/test_gps_diagnostics_wrap.py"
+      - "tools/apply_gps_startup_init_order.py"
+      - "tests/test_gps_startup_init_order.py"
+      - "tests/startup-environments.test.js"
+      - "tools/apply_gps_permission_observed_state.py"
+      - "tests/test_gps_permission_observed_state.py"
+      - "tests/gps-permission-observed-state.test.js"
       - ".github/workflows/validate-gps-diagnostics-wrap.yml"
 
 permissions:
