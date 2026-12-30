@@ -141,7 +141,7 @@ def verify(root: Path) -> dict:
     for name, record in sorted(extra_files.items()):
         if not isinstance(name, str) or not isinstance(record, dict):
             fail("invalid extraFiles entry")
-        relative = name.removeprefix("./").replace("\\\\", "/")
+        relative = name.removeprefix("./").replace(chr(92), "/")
         path = safe_child(root, relative)
         if not path.is_file():
             fail(relative + ": listed in extraFiles but missing")
