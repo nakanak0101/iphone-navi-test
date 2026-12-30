@@ -90,6 +90,14 @@ def regenerate(root: Path, github_sha: str, pr_head_sha: str, base_sha: str,
         runtime[rel] = {"bytes": len(data), "sha256": sha256(data)}
 
     catalog_data = (root / "data/catalog.json").read_bytes()
+    extra_files = {}
+    lab_path = root / "decompress-memory-lab.html"
+    if lab_path.is_file():
+        lab_data = lab_path.read_bytes()
+        extra_files["decompress-memory-lab.html"] = {
+            "bytes": len(lab_data),
+            "sha256": sha256(lab_data)
+        }
     info.update({
         "schemaVersion": int(info.get("schemaVersion", 1)),
         "createdAtUtc": dt.datetime.now(dt.timezone.utc).isoformat(),
@@ -101,6 +109,7 @@ def regenerate(root: Path, github_sha: str, pr_head_sha: str, base_sha: str,
         "runId": str(run_id),
         "runAttempt": str(run_attempt),
         "runtimeJs": runtime,
+        "extraFiles": extra_files,
         "catalog": {
             "path": "data/catalog.json",
             "bytes": len(catalog_data),

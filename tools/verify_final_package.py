@@ -92,6 +92,19 @@ def verify(root: Path) -> dict:
         if record.get("sha256") != sha256(data):
             fail("runtime SHA-256 mismatch: " + rel)
 
+    extra_files = info.get("extraFiles", {})
+    if not isinstance(extra_files, dict):
+        fail("extraFiles must be an object")
+    for rel, record in sorted(extra_files.items()):
+        if not isinstance(rel, str) or not isinstance(record, dict):
+            fail("invalid extraFiles entry")
+        path = safe_child(root, rel.removeprefix("./").replace(chr(92), "/"))
+        if not path.is_file():
+            fail("extra file missing: " + rel)
+        data = path.read_bytes()
+        if record.get("bytes") != len(data) or record.get("sha256") != sha256(data):
+            fail("extra file size/hash mismatch: " + rel)
+
     catalog_data = catalog_path.read_bytes()
     catalog_record = info.get("catalog")
     if not isinstance(catalog_record, dict):

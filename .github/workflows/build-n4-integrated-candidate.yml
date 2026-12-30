@@ -9,6 +9,8 @@ on:
         default: "52740415122"
         type: string
   push:
+    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/n4-decompress-lab-idb-source-20261231]
+  pull_request:
     branches: [integration/run169-n4-cumulative-device-candidate-20261231]
     paths:
       - "tools/apply_installed_asset_integrity_patch.py"
@@ -25,6 +27,10 @@ on:
       - "tools/write_n4_candidate_provenance.py"
       - "tools/assert_deployable_package.py"
       - "tools/decompress-memory-lab.html"
+      - "tools/apply_lab_entry_patch.py"
+      - "tests/test_lab_entry_patch.py"
+      - "tests/decompress-memory-lab.test.js"
+      - "tests/test_extra_files_build_info.py"
       - "tests/app-gps-state-machine.test.js"
       - "tests/app-safe-mode-camera-follow.test.js"
       - "tests/app-safe-mode-locate.test.js"
@@ -181,7 +187,11 @@ jobs:
           cp tools/decompress-memory-lab.html "$PACKAGE_DIR/decompress-memory-lab.html"
           chmod 0644 "$PACKAGE_DIR/decompress-memory-lab.html"
           test -s "$PACKAGE_DIR/decompress-memory-lab.html"
-          ! grep -Fq 'decompress-memory-lab' "$PACKAGE_DIR/index.html"
+          python tools/apply_lab_entry_patch.py --app-dir "$PACKAGE_DIR"
+          cp "$PACKAGE_DIR/index.html" "$RUNNER_TEMP/lab-entry-first.html"
+          python tools/apply_lab_entry_patch.py --app-dir "$PACKAGE_DIR"
+          cmp "$RUNNER_TEMP/lab-entry-first.html" "$PACKAGE_DIR/index.html"
+          python tests/test_lab_entry_patch.py "$PACKAGE_DIR" -v
           python tests/test_decompress_checkpoint_patch.py "$PACKAGE_DIR" -v
           node tests/decompress-memory-lab.test.js "$PACKAGE_DIR/decompress-memory-lab.html"
 
@@ -218,6 +228,7 @@ jobs:
           python tests/test_verify_build_info.py
           python tests/test_deployable_package_guard.py
           python tests/test_n4_candidate_provenance.py
+          python tests/test_extra_files_build_info.py
 
       - name: Check every runtime JavaScript file
         shell: bash

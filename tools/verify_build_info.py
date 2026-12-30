@@ -135,6 +135,19 @@ def verify(root: Path) -> dict:
         if record.get("bytes") != data_size or record.get("sha256") != data_hash:
             fail(relative + ": differs from build-info")
 
+    extra_files = info.get("extraFiles", {})
+    if not isinstance(extra_files, dict):
+        fail("extraFiles must be an object")
+    for name, record in sorted(extra_files.items()):
+        if not isinstance(name, str) or not isinstance(record, dict):
+            fail("invalid extraFiles entry")
+        relative = name.removeprefix("./").replace(chr(92), "/")
+        path = safe_child(root, relative)
+        if not path.is_file():
+            fail(relative + ": listed in extraFiles but missing")
+        if record.get("bytes") != path.stat().st_size or record.get("sha256") != sha256_file(path):
+            fail(relative + ": differs from build-info extraFiles")
+
     js_files = {
         path.relative_to(root).as_posix()
         for path in (root / "js").glob("*.js")
