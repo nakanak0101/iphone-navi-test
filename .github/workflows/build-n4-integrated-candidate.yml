@@ -9,12 +9,13 @@ on:
         default: "52740415122"
         type: string
   push:
-    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/n4-decompress-lab-idb-source-20261231, fix/n4-build-info-provenance-20261231]
+    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/n4-decompress-lab-idb-source-20261231, fix/n4-build-info-provenance-20261231, fix/n4-installed-deep-check-20261231]
   pull_request:
     branches: [integration/run169-n4-cumulative-device-candidate-20261231]
     paths:
       - "tools/apply_installed_asset_integrity_patch.py"
       - "tools/apply_installed_status_ui_patch.py"
+      - "tools/apply_installed_asset_deep_inspection_patch.py"
       - "tools/apply_gps_state_machine.py"
       - "tools/apply_gps_startup_init_order.py"
       - "tools/apply_gps_permission_observed_state.py"
@@ -36,6 +37,8 @@ on:
       - "tests/app-safe-mode-locate.test.js"
       - "tests/app-gps-probe-branch.test.js"
       - "tests/app-gps-state-machine.test.js"
+      - "tests/test_installed_asset_deep_inspection_patch.py"
+      - "tests/data-manager-deep-inspect.test.js"
       - "tests/test_n4_candidate_provenance.py"
       - "tests/test_build_info_provenance.py"
       - "tests/test_verify_build_info.py"
@@ -136,6 +139,22 @@ jobs:
           python tools/apply_installed_status_ui_patch.py --app-dir "$PACKAGE_DIR"
           cmp "$RUNNER_TEMP/pr83-first-app.js" "$PACKAGE_DIR/js/app.js"
           python tests/test_installed_status_ui_patch.py "$PACKAGE_DIR" -v
+
+      - name: Apply PR-L3 deep installed asset size inspection
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_installed_asset_deep_inspection_patch.py --app-dir "$PACKAGE_DIR"
+          for rel in js/data-manager.js js/app.js index.html; do
+            mkdir -p "$RUNNER_TEMP/l3-first/$(dirname "$rel")"
+            cp "$PACKAGE_DIR/$rel" "$RUNNER_TEMP/l3-first/$rel"
+          done
+          python tools/apply_installed_asset_deep_inspection_patch.py --app-dir "$PACKAGE_DIR"
+          for rel in js/data-manager.js js/app.js index.html; do
+            cmp "$RUNNER_TEMP/l3-first/$rel" "$PACKAGE_DIR/$rel"
+          done
+          python tests/test_installed_asset_deep_inspection_patch.py -v
+          node tests/data-manager-deep-inspect.test.js "$PACKAGE_DIR"
 
       - name: Verify PR #81 state machine already present in Run #169 candidate
         shell: bash
