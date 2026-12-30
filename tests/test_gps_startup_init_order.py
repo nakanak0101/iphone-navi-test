@@ -19,8 +19,9 @@ class GpsStartupInitOrderPatchTests(unittest.TestCase):
         patched=patch_app(self.original)
         call=patched.index("refreshGpsPermissionDiagnostic().catch(() =>")
         for name in ("gpsPermissionApiState","gpsPermissionObject","gpsPermissionChangeHandler",
-                     "userWantsGps","watching","gpsState"):
+                     "userWantsGps","gpsState"):
             self.assertLess(patched.index("let "+name),call,name+" must be declared before invocation")
+        self.assertIn("watching=false",patched[:call])
         self.assertNotIn("\n  refreshGpsPermissionDiagnostic();",patched)
 
     def test_patch_is_idempotent(self):
