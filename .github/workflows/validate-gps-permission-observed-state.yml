@@ -1,0 +1,89 @@
+name: Validate GPS permission observed-state policy
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Verified Run #169 map-first candidate"
+        required: true
+        default: "52740415122"
+        type: string
+  push:
+    branches: [fix/gps-permission-observed-state-20261230]
+    paths:
+      - "tools/apply_gps_permission_observed_state.py"
+      - "tests/test_gps_permission_observed_state.py"
+      - "tests/gps-permission-observed-state.test.js"
+      - "tests/startup-environments.test.js"
+      - "tests/test_gps_startup_init_order.py"
+      - "tools/apply_gps_startup_init_order.py"
+      - ".github/workflows/validate-gps-permission-observed-state.yml"
+  pull_request:
+    branches: [fix/gps-startup-init-order-20261230]
+    paths:
+      - "tools/apply_gps_permission_observed_state.py"
+      - "tests/test_gps_permission_observed_state.py"
+      - "tests/gps-permission-observed-state.test.js"
+      - "tests/startup-environments.test.js"
+      - "tools/apply_gps_startup_init_order.py"
+      - ".github/workflows/validate-gps-permission-observed-state.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  validate-observed-gps-permission:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download map-first candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: run169-map-first-viewport-candidate
+          path: .tmp/source
+          run-id: ${{ github.event.inputs.source_run_id || '52740415122' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .tmp/package
+          ZIP=$(find .tmp/source -maxdepth 1 -type f -name '*.zip' -print -quit)
+          test -n "$ZIP"
+          unzip -tq "$ZIP"
+          unzip -q "$ZIP" -d .tmp/package
+          test -s .tmp/package/js/app.js
+      - name: Apply N1 startup fix
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_gps_startup_init_order.py --app-dir .tmp/package
+          (cd .tmp/package && node "$GITHUB_WORKSPACE/tests/startup-environments.test.js")
+      - name: Apply N2 real-observation permission policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_gps_permission_observed_state.py --app-dir .tmp/package
+          cp .tmp/package/js/app.js "$RUNNER_TEMP/app.after-first"
+          cp .tmp/package/js/stage-diagnostics.js "$RUNNER_TEMP/diag.after-first"
+          python tools/apply_gps_permission_observed_state.py --app-dir .tmp/package
+          cmp "$RUNNER_TEMP/app.after-first" .tmp/package/js/app.js
+          cmp "$RUNNER_TEMP/diag.after-first" .tmp/package/js/stage-diagnostics.js
+      - name: Run permission authority and privacy tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_gps_permission_observed_state.py .tmp/package -v
+          node tests/gps-permission-observed-state.test.js .tmp/package/js/app.js
+          node --check .tmp/package/js/app.js
+          node --check .tmp/package/js/stage-diagnostics.js
