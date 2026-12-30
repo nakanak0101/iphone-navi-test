@@ -98,7 +98,7 @@ def verify(root: Path) -> dict:
     for rel, record in sorted(extra_files.items()):
         if not isinstance(rel, str) or not isinstance(record, dict):
             fail("invalid extraFiles entry")
-        path = safe_child(root, rel.removeprefix("./").replace("\\\\", "/"))
+        path = safe_child(root, rel.removeprefix("./").replace(chr(92), "/"))
         if not path.is_file():
             fail("extra file missing: " + rel)
         data = path.read_bytes()
