@@ -43,8 +43,8 @@ jobs:
       SOURCE_DIR: ${{ github.workspace }}/.tmp/source
       OUTER_DIR: ${{ github.workspace }}/.tmp/outer
       PACKAGE_DIR: ${{ github.workspace }}/.tmp/package
-      PR_HEAD_SHA: ${{ github.sha }}
-      BASE_SHA: "2dd82148fcfb3ac4df286d6b32fc0483c91b3d77"
+      PR_HEAD_SHA: "2dd82148fcfb3ac4df286d6b32fc0483c91b3d77"
+      BASE_SHA: "3e1c0dd5516b9a106b5f6027eba86bdf792e3d8e"
       SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id || '52740415122' }}
     steps:
       - uses: actions/checkout@v4
