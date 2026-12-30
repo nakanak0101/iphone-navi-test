@@ -63,7 +63,9 @@ jobs:
         run: |
           set -euo pipefail
           set +e
-          node tests/startup-environments.test.js .tmp/package > "$RUNNER_TEMP/startup-before.log" 2>&1
+          cd .tmp/package
+          node "$GITHUB_WORKSPACE/tests/startup-environments.test.js" > "$RUNNER_TEMP/startup-before.log" 2>&1
+          cd "$GITHUB_WORKSPACE"
           result=$?
           set -e
           test "$result" -eq 1
@@ -77,7 +79,7 @@ jobs:
           python tools/apply_gps_startup_init_order.py --app-dir .tmp/package
           cmp "$RUNNER_TEMP/app.after-first" .tmp/package/js/app.js
       - name: Run three startup environment simulations
-        run: node tests/startup-environments.test.js .tmp/package
+        run: cd .tmp/package && node "$GITHUB_WORKSPACE/tests/startup-environments.test.js"
       - name: Run patch contract and JavaScript syntax checks
         shell: bash
         run: |
