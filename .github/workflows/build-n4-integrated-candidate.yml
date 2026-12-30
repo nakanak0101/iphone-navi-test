@@ -28,6 +28,7 @@ on:
       - "tests/app-gps-state-machine.test.js"
       - "tests/app-safe-mode-camera-follow.test.js"
       - "tests/app-safe-mode-locate.test.js"
+      - "tests/app-gps-probe-branch.test.js"
       - "tests/test_n4_candidate_provenance.py"
       - ".github/workflows/build-n4-integrated-candidate.yml"
 
