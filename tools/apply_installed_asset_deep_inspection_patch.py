@@ -153,6 +153,19 @@ DEEP_HELPER = r'''  function createInspectionAbortError(){
 '''
 
 APP_HELPER = r'''  let storedDataInspectionController=null;
+  const lastDeepInspectionByRegion=Object.create(null);
+  function formatDeepInspectionStatus(region,result){
+    const name=regionName[region]||region;
+    if(result.status==="complete")return name+" 保存済み · "+result.checkedFiles+"/"+result.expectedFiles+"件のサイズ確認済み";
+    const details=[];
+    if(result.mismatchCount)details.push("サイズ不一致 "+result.mismatchCount+"件");
+    if(result.missingCount)details.push("不足 "+result.missingCount+"件");
+    if(result.unverifiableCount)details.push("サイズ未確認 "+result.unverifiableCount+"件");
+    if(!details.length)details.push("一部の保存記録に不整合");
+    return name+" 一部のみ保存（"+details.join("・")+"）· 再ダウンロードが必要";
+  }
+  $("downloadRegion").addEventListener("click",()=>{delete lastDeepInspectionByRegion[selectedRegion()];},true);
+  $("deleteRegion").addEventListener("click",()=>{delete lastDeepInspectionByRegion[selectedRegion()];},true);
   async function runStoredDataDeepInspection(){
     const start=$("inspectStoredDataBtn");
     const cancel=$("cancelStoredDataInspectionBtn");
@@ -190,6 +203,7 @@ APP_HELPER = r'''  let storedDataInspectionController=null;
         message.textContent="詳細検査を中断しました · "+result.checkedFiles+"/"+result.expectedFiles+"件を確認";
         return;
       }
+      lastDeepInspectionByRegion[region]=result;
       if(result.status==="complete"){
         $("downloadStatus").textContent=(regionName[region]||region)+" 保存済み · "+result.checkedFiles+"/"+result.expectedFiles+"件のサイズ確認済み";
         message.textContent="詳細検査完了 · サイズ不一致なし";
@@ -272,7 +286,16 @@ def patch_app(source: str) -> str:
   });
 
 """
-    return source.replace(anchor,block+anchor,1)
+    source=source.replace(anchor,block+anchor,1)
+    const statusAnchor="const message=formatInstalledStatus(region,inspection);"
+    if(source.count(statusAnchor)!=1):
+        raise ValueError("expected one installed-status message selection")
+    statusReplacement="""const deep=lastDeepInspectionByRegion[region];
+      const message=deep&&deep.version===inspection.version
+        ?formatDeepInspectionStatus(region,deep)
+        :formatInstalledStatus(region,inspection);"""
+    source=source.replace(statusAnchor,statusReplacement,1)
+    return source
 
 def patch_index(source: str) -> str:
     return replace_once(source,OLD_STATUS_HTML,NEW_STATUS_HTML,"detailed inspection controls")
