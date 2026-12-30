@@ -53,7 +53,8 @@ const sample={lon:140.1,lat:35.6,accuracy:6,speed:8,heading:90,timestamp:Date.no
 // Safe Mode follows every accepted fix until a user-originated map gesture.
 {
   const x=harness();
-  x.context.watching=true;
+  assert.equal(x.context.startGpsWatch(), true);
+  assert.equal(x.h.followEnabled, true);
   x.context.handleGpsPosition(sample);
   x.context.handleGpsPosition({...sample,timestamp:sample.timestamp+1000});
   assert.equal(x.calls.length,2);
@@ -77,14 +78,14 @@ const sample={lon:140.1,lat:35.6,accuracy:6,speed:8,heading:90,timestamp:Date.no
 // Explicit stop and permission denial must turn Safe Mode follow off.
 {
   const x=harness();
-  x.context.watching=true;
+  x.context.startGpsWatch();
   x.context.stopGpsWatch(false);
   assert.equal(x.h.followEnabled,false);
   assert.equal(x.context.safeModeGpsFollowEnabled,false);
 }
 {
   const x=harness();
-  x.context.watching=true;
+  x.context.startGpsWatch();
   x.context.handleGpsWatchError({code:1});
   assert.equal(x.h.followEnabled,false);
   assert.equal(x.context.safeModeGpsFollowEnabled,false);
@@ -93,7 +94,7 @@ const sample={lon:140.1,lat:35.6,accuracy:6,speed:8,heading:90,timestamp:Date.no
 // Normal regional route mode keeps its original four-argument setGps call.
 {
   const x=harness("chiba");
-  x.context.watching=true;
+  x.context.startGpsWatch();
   x.context.handleGpsPosition(sample);
   assert.equal(x.calls.length,1);
   assert.equal(x.calls[0].length,4);
