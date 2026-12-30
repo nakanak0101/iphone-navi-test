@@ -11,7 +11,7 @@ function extractBetween(startMarker, endMarker) {
   return source.slice(start, end).trim();
 }
 const handler = extractBetween("  function handleGpsPosition(raw){", "  function startDemo(){");
-const gpsHelpers = extractBetween("  function updateGpsControls() {", "  function handleGpsPosition(raw){");
+const gpsHelpers = extractBetween("  function setGpsState(nextState)", "  function handleGpsPosition(raw){");
 
 function makeGpsHarness({ graphRegion = null, userInteracted = false } = {}) {
   const calls = [];
