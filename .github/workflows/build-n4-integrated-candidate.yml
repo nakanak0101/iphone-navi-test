@@ -65,25 +65,34 @@ jobs:
           run-id: ${{ github.event.inputs.source_run_id || '52740415122' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract artifact wrapper and source package
+      - name: Extract Artifact and locate the packaged app root
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$OUTER_DIR" "$PACKAGE_DIR"
-          OUTER_ZIP=$(find "$SOURCE_DIR" -maxdepth 1 -type f -name '*.zip' -print -quit)
+          echo "Downloaded artifact files:"
+          find "$SOURCE_DIR" -maxdepth 4 -type f -printf '%p (%s bytes)\\n'
+          OUTER_ZIP=$(find "$SOURCE_DIR" -maxdepth 4 -type f -name '*.zip' -print -quit)
           test -n "$OUTER_ZIP"
           unzip -tq "$OUTER_ZIP"
           unzip -q "$OUTER_ZIP" -d "$OUTER_DIR"
-          PACKAGE_ZIP=$(find "$OUTER_DIR" -maxdepth 3 -type f -name 'run169-map-first-viewport-candidate.zip' -print -quit)
-          test -n "$PACKAGE_ZIP"
+          PACKAGE_ZIP=$(find "$OUTER_DIR" -maxdepth 6 -type f -name '*.zip' -print -quit)
+          if [ -z "$PACKAGE_ZIP" ]; then
+            PACKAGE_ZIP="$OUTER_ZIP"
+          fi
           unzip -tq "$PACKAGE_ZIP"
-          unzip -q "$PACKAGE_ZIP" -d "$PACKAGE_DIR"
-          test -s "$PACKAGE_DIR/index.html"
-          test -s "$PACKAGE_DIR/js/app.js"
-          test -s "$PACKAGE_DIR/js/data-manager.js"
-          test -s "$PACKAGE_DIR/vendor/maplibre-gl.css"
-          test -s "$PACKAGE_DIR/data/build-info.json"
-
+          UNPACK_DIR="$GITHUB_WORKSPACE/.tmp/package-unpacked"
+          mkdir -p "$UNPACK_DIR"
+          unzip -q "$PACKAGE_ZIP" -d "$UNPACK_DIR"
+          APP_JS=$(find "$UNPACK_DIR" -maxdepth 7 -type f -path '*/js/app.js' -print -quit)
+          test -n "$APP_JS"
+          APP_ROOT=$(dirname "$(dirname "$APP_JS")")
+          test -s "$APP_ROOT/index.html"
+          test -s "$APP_ROOT/js/data-manager.js"
+          test -s "$APP_ROOT/vendor/maplibre-gl.css"
+          test -s "$APP_ROOT/data/build-info.json"
+          echo "Located app root: $APP_ROOT"
+          echo "PACKAGE_DIR=$APP_ROOT" >> "$GITHUB_ENV"
       - name: Apply PR #78 installed-asset integrity patch twice
         shell: bash
         run: |
