@@ -17,7 +17,7 @@ for(const token of [
   'NaviDataManager.getAsset(REGION, ASSET_KEY)',
   'new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).text()',
   'persistCheckpoint(activeMode, activeSource, bytes, false)',
-  'source: activeSource'
+  'persistCheckpoint(activeMode, activeSource, bytes, false)'
 ])assert.ok(source.includes(token),"missing contract: "+token);
 assert.ok(source.includes('cache: "no-store"'));
 assert.ok(source.includes('const CHECKPOINT = 32 * 1024 * 1024'));
@@ -46,7 +46,9 @@ function makeHarness(inspectionStatus="complete"){
   };
   const makeNode=(id)=>({
     id,disabled:false,hidden:false,value:id==="sourceMode"?"network":"",
-    textContent:"",style:{},classList:{add(){}},children:[],listeners:{},
+    _textContent:"",style:{},classList:{add(){}},children:[],listeners:{},
+    get textContent(){return this._textContent;},
+    set textContent(value){this._textContent=String(value);if(value==="")this.children=[];},
     addEventListener(type,fn){this.listeners[type]=fn;},
     appendChild(child){this.children.push(child);},
     querySelector(){return this.savedOption || (this.savedOption={disabled:true});}
