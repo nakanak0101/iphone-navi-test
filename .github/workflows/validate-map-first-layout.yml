@@ -1,0 +1,116 @@
+name: Validate map-first iPhone viewport layout
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Run containing the verified continuous GPS camera-follow candidate"
+        required: true
+        default: "52684100610"
+        type: string
+  push:
+    branches: [layout/map-first-viewport-20261230]
+    paths:
+      - "tools/apply_map_first_layout.py"
+      - "tests/test_map_first_layout.py"
+      - "docs/MAP_FIRST_LAYOUT.md"
+      - ".github/workflows/validate-map-first-layout.yml"
+  pull_request:
+    branches: [fix/safe-mode-gps-camera-follow-20261230]
+    paths:
+      - "tools/apply_map_first_layout.py"
+      - "tests/test_map_first_layout.py"
+      - "docs/MAP_FIRST_LAYOUT.md"
+      - ".github/workflows/validate-map-first-layout.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: map-first-layout-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-map-first-layout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SOURCE_DIR: ${{ github.workspace }}/.tmp/source
+      PACKAGE_DIR: ${{ github.workspace }}/.tmp/package
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download verified continuous GPS follow candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: run169-safe-mode-gps-camera-follow-candidate
+          path: ${{ github.workspace }}/.tmp/source
+          run-id: ${{ github.event.inputs.source_run_id || '52684100610' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract candidate package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$PACKAGE_DIR"
+          PACKAGE_ZIP=$(find "$SOURCE_DIR" -maxdepth 1 -type f -name '*.zip' -print -quit)
+          test -n "$PACKAGE_ZIP"
+          unzip -tq "$PACKAGE_ZIP"
+          unzip -q "$PACKAGE_ZIP" -d "$PACKAGE_DIR"
+          test -s "$PACKAGE_DIR/index.html"
+          test -s "$PACKAGE_DIR/css/navi.css"
+          test -s "$PACKAGE_DIR/js/app.js"
+      - name: Apply map-first CSS and HTML patch twice
+        shell: bash
+        run: |
+          set -euo pipefail
+          find "$PACKAGE_DIR/js" -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/js.before.sha256"
+          python tools/apply_map_first_layout.py --app-dir "$PACKAGE_DIR"
+          cp "$PACKAGE_DIR/index.html" "$RUNNER_TEMP/index.after-first"
+          cp "$PACKAGE_DIR/css/navi.css" "$RUNNER_TEMP/css.after-first"
+          python tools/apply_map_first_layout.py --app-dir "$PACKAGE_DIR"
+          cmp "$RUNNER_TEMP/index.after-first" "$PACKAGE_DIR/index.html"
+          cmp "$RUNNER_TEMP/css.after-first" "$PACKAGE_DIR/css/navi.css"
+          find "$PACKAGE_DIR/js" -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/js.after.sha256"
+          cmp "$RUNNER_TEMP/js.before.sha256" "$RUNNER_TEMP/js.after.sha256"
+      - name: Run layout tests against the full candidate
+        run: python tests/test_map_first_layout.py "$PACKAGE_DIR" -v
+      - name: Regenerate BUILD_ID and build-info for CSS/HTML changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/generate_runtime_build_id.py --app-dir "$PACKAGE_DIR"
+          echo 'TEST CANDIDATE ONLY — NOT A RELEASE. Map-first viewport layout; no Pages/Firebase deployment.' > "$PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          chmod 0644 "$PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          python tools/regenerate_candidate_build_info.py \
+            --app-dir "$PACKAGE_DIR" \
+            --github-sha "$GITHUB_SHA" \
+            --pr-head-sha "$PR_HEAD_SHA" \
+            --base-sha "$BASE_SHA" \
+            --event "$GITHUB_EVENT_NAME" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
+          python tools/verify_final_package.py "$PACKAGE_DIR"
+      - name: Package and verify final extracted ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PACKAGE_DIR"
+          zip -qr "$RUNNER_TEMP/run169-map-first-viewport-candidate.zip" .
+          unzip -tq "$RUNNER_TEMP/run169-map-first-viewport-candidate.zip"
+          mkdir -p "$RUNNER_TEMP/final-extracted"
+          unzip -q "$RUNNER_TEMP/run169-map-first-viewport-candidate.zip" -d "$RUNNER_TEMP/final-extracted"
+          python "$GITHUB_WORKSPACE/tools/verify_final_package.py" "$RUNNER_TEMP/final-extracted"
+          sha256sum "$RUNNER_TEMP/run169-map-first-viewport-candidate.zip" | tee "$RUNNER_TEMP/map-first-layout.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: run169-map-first-viewport-candidate
+          path: ${{ runner.temp }}/run169-map-first-viewport-candidate.zip
+          if-no-files-found: error
+          retention-days: 14
