@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Move GPS permission diagnostics startup after state initialization and catch rejection."""
 from __future__ import annotations
-import argparse, os, stat, tempfile
+import argparse, os, re, stat, tempfile
 from pathlib import Path
 
 CALL = "  refreshGpsPermissionDiagnostic();"
@@ -19,7 +19,7 @@ def patch_app(source: str) -> str:
     if "refreshGpsPermissionDiagnostic().catch(() =>" in source:
         if source.count("refreshGpsPermissionDiagnostic().catch(() =>") != 1:
             raise ValueError("duplicate caught GPS permission startup call")
-        if source.count(CALL) != 0:
+        if source.splitlines().count(CALL) != 0:
             raise ValueError("uncaught GPS permission startup call remains")
         marker=source.find(NEW_AFTER)
         if marker < 0:
@@ -28,7 +28,7 @@ def patch_app(source: str) -> str:
         if declarations < 0 or declarations > marker:
             raise ValueError("GPS permission state is declared after startup call")
         return source
-    if source.count(CALL) != 1:
+    if source.splitlines().count(CALL) != 1:
         raise ValueError("expected exactly one startup refreshGpsPermissionDiagnostic() call")
     if source.count(OLD_AFTER) != 1:
         raise ValueError("expected exactly one gpsWatchdogTimer declaration")
@@ -36,10 +36,12 @@ def patch_app(source: str) -> str:
     source=source.replace(OLD_AFTER,NEW_AFTER,1)
     call_index=source.index("refreshGpsPermissionDiagnostic().catch(() =>")
     for name in ("gpsPermissionApiState","gpsPermissionObject","gpsPermissionChangeHandler",
-                 "userWantsGps","watching","gpsState"):
+                 "userWantsGps","gpsState"):
         declaration=source.find("let "+name)
         if declaration < 0 or declaration > call_index:
             raise ValueError(name+" is not initialized before permission diagnostics startup")
+    if not re.search(r"\bwatching\s*=\s*false", source[:call_index]):
+        raise ValueError("watching is not initialized before permission diagnostics startup")
     return source
 
 def write_atomic(path: Path, content: str):
