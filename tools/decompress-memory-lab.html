@@ -305,7 +305,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
   function setBusy(value) {
     busy = value;
     for (const button of buttons) button.disabled = value;
-    sourceSelect.disabled = value || !savedSourceAvailable;
+    sourceSelect.disabled = value;
   }
   async function run(mode) {
     if (busy) return;
