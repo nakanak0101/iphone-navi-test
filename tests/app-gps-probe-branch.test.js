@@ -26,6 +26,8 @@ function createHarness(accepted) {
       lastErrorCode: null, permission: "prompt", branch: "none"
     },
     recordGpsWatchSignal() {},
+    recordGpsEvent() {},
+    refreshGpsPermissionMismatch() {},
     publishGpsProbeState() {},
     graph: { region: null },
     safeModeGpsFollowEnabled: true,

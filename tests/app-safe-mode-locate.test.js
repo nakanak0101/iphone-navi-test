@@ -55,6 +55,7 @@ function makeGpsHarness({ graphRegion = null, userInteracted = false } = {}) {
     NaviNavigation: { createProgressMonitor() { return {}; } },
     NaviVoice: { speak() {} },
     NaviGPS: { start() { return true; }, stop() {} },
+    recordGpsEvent() {},
     recordGpsDiagnostic() {},
     recordGpsDiagnosticError() {},
     refreshGpsPermissionDiagnostic() {},

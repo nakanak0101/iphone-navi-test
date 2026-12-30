@@ -1,0 +1,126 @@
+name: Verify BUILD_ID and complete precache inventory
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Run containing the verified Run #169 Safe Mode GPS candidate package"
+        required: true
+        default: "52314874508"
+        type: string
+  push:
+    branches: [fix/build-info-precache-coverage-20261230]
+    paths:
+      - "tools/generate_runtime_build_id.py"
+      - "tools/regenerate_candidate_build_info.py"
+      - "tools/verify_build_info.py"
+      - "tools/verify_final_package.py"
+      - "tools/assert_deployable_package.py"
+      - "tests/test_verify_build_info.py"
+      - "tests/test_deployable_package_guard.py"
+      - ".github/workflows/validate-build-info-precache-coverage.yml"
+  pull_request:
+    branches: [fix/safe-mode-gps-follow-locate-20261228]
+    paths:
+      - "tools/generate_runtime_build_id.py"
+      - "tools/regenerate_candidate_build_info.py"
+      - "tools/verify_build_info.py"
+      - "tools/verify_final_package.py"
+      - "tools/assert_deployable_package.py"
+      - "tests/test_verify_build_info.py"
+      - "tests/test_deployable_package_guard.py"
+      - ".github/workflows/validate-build-info-precache-coverage.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: build-info-precache-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-precache-coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SOURCE_PACKAGE_DIR: ${{ github.workspace }}/.tmp/source-package
+      NAVI_PACKAGE_DIR: ${{ github.workspace }}/.tmp/run169-package
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test complete precache inventory, CSS fingerprint and deploy guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_verify_build_info.py
+          python tests/test_deployable_package_guard.py
+      - name: Download verified Run #169 PR-D candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: run169-safe-mode-gps-follow-candidate-package
+          path: ${{ github.workspace }}/.tmp/source-package
+          run-id: ${{ github.event.inputs.source_run_id || '52314874508' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract and fingerprint package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$NAVI_PACKAGE_DIR"
+          test -s "$SOURCE_PACKAGE_DIR/run169-safe-mode-gps-follow-candidate.zip"
+          unzip -tq "$SOURCE_PACKAGE_DIR/run169-safe-mode-gps-follow-candidate.zip"
+          unzip -q "$SOURCE_PACKAGE_DIR/run169-safe-mode-gps-follow-candidate.zip" -d "$NAVI_PACKAGE_DIR"
+          python tools/generate_runtime_build_id.py --app-dir "$NAVI_PACKAGE_DIR"
+      - name: Regenerate build-info after BUILD_ID update
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'TEST CANDIDATE ONLY — NOT A RELEASE. BUILD_ID precache coverage; no Pages/Firebase deployment.' > "$NAVI_PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          chmod 0644 "$NAVI_PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          python tools/regenerate_candidate_build_info.py \
+            --app-dir "$NAVI_PACKAGE_DIR" \
+            --github-sha "$GITHUB_SHA" \
+            --pr-head-sha "$PR_HEAD_SHA" \
+            --base-sha "$BASE_SHA" \
+            --event "$GITHUB_EVENT_NAME" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
+      - name: Verify precache inventory, catalog and final package
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/verify_build_info.py "$NAVI_PACKAGE_DIR"
+          python tools/verify_final_package.py "$NAVI_PACKAGE_DIR"
+          if python tools/assert_deployable_package.py "$NAVI_PACKAGE_DIR"; then
+            echo "ERROR: test candidate was unexpectedly marked deployable" >&2
+            exit 1
+          else
+            echo "PASS: deployment guard rejects test-only candidate"
+          fi
+      - name: Package and verify final extracted ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$NAVI_PACKAGE_DIR"
+          zip -qr "$RUNNER_TEMP/run169-build-info-precache-coverage.zip" .
+          unzip -tq "$RUNNER_TEMP/run169-build-info-precache-coverage.zip"
+          mkdir -p "$RUNNER_TEMP/final-extracted"
+          unzip -q "$RUNNER_TEMP/run169-build-info-precache-coverage.zip" -d "$RUNNER_TEMP/final-extracted"
+          python "$GITHUB_WORKSPACE/tools/verify_build_info.py" "$RUNNER_TEMP/final-extracted"
+          python "$GITHUB_WORKSPACE/tools/verify_final_package.py" "$RUNNER_TEMP/final-extracted"
+          sha256sum "$RUNNER_TEMP/run169-build-info-precache-coverage.zip" | tee "$RUNNER_TEMP/build-info-precache.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: run169-build-info-precache-coverage-candidate
+          path: ${{ runner.temp }}/run169-build-info-precache-coverage.zip
+          if-no-files-found: error
+          retention-days: 14
