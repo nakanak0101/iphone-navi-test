@@ -8,7 +8,14 @@ import re
 import stat
 from pathlib import Path
 
+from generate_runtime_build_id import build_id as calculate_build_id
+
 ROOT_RUNTIME = {"sw.js", "index.html", "css/navi.css", "manifest.webmanifest"}
+ARRAY_RE = {
+    "SHELL": re.compile(r"const\s+SHELL\s*=\s*\[(.*?)\];", re.S),
+    "REQUIRED_RUNTIME": re.compile(r"const\s+REQUIRED_RUNTIME\s*=\s*\[(.*?)\];", re.S),
+}
+STRING_RE = re.compile(r'"([^"]+)"')
 
 def fail(message: str) -> None:
     raise ValueError(message)
@@ -22,8 +29,26 @@ def safe_child(root: Path, relative: str) -> Path:
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
+def precache_runtime_paths(root: Path) -> set[str]:
+    sw = (root / "sw.js").read_text(encoding="utf-8")
+    paths = set()
+    for name, pattern in ARRAY_RE.items():
+        match = pattern.search(sw)
+        if not match:
+            fail("Could not find " + name + " in sw.js")
+        for raw in STRING_RE.findall(match.group(1)):
+            rel = raw.removeprefix("./").replace("\\", "/")
+            if rel in ("", ".") or rel.startswith(("data/", "assets/")):
+                continue
+            if not safe_child(root, rel).is_file():
+                fail("precache runtime asset missing: " + rel)
+            paths.add(rel)
+    return paths
+
 def expected_runtime_paths(root: Path) -> set[str]:
-    return {p.relative_to(root).as_posix() for p in root.rglob("*.js") if p.is_file()} | ROOT_RUNTIME
+    js = {p.relative_to(root).as_posix() for p in root.rglob("*.js")
+          if p.is_file() and not p.relative_to(root).as_posix().startswith(("data/", "assets/"))}
+    return js | ROOT_RUNTIME | precache_runtime_paths(root)
 
 def verify(root: Path) -> dict:
     info_path = root / "data/build-info.json"
@@ -45,6 +70,8 @@ def verify(root: Path) -> dict:
         fail("BUILD_ID mismatch between build-info, sw.js and js/build-id.js")
     if 'const CACHE = "iphone-navi-shell-" + (BUILD_ID' not in sw:
         fail("SW cache name is not derived from BUILD_ID")
+    if calculate_build_id(root) != build_id:
+        fail("BUILD_ID does not match current SHELL/REQUIRED_RUNTIME content")
 
     runtime = info.get("runtimeJs")
     if not isinstance(runtime, dict):
