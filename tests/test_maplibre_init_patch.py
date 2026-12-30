@@ -33,8 +33,10 @@ class MapLibreInitSerializationPatchTests(unittest.TestCase):
         self.assertEqual(patch_adapter(patched),patched)
 
     def test_unknown_partial_patch_fails_closed(self):
-        partial=self.original.replace("let map = null, protocol = null, ready = false;",
-            "let map = null, protocol = null, ready = false;\n  let initPromise = null, initKey = null;")
+        partial=self.original.replace(
+            "async function performMapInit(region, source, requestKey)",
+            "async function performMapInit_PARTIAL(region, source, requestKey)"
+        )
         with self.assertRaises(ValueError):
             patch_adapter(partial)
 
