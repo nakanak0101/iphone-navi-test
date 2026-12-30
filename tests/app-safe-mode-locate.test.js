@@ -58,7 +58,7 @@ function makeGpsHarness({ graphRegion = null, userInteracted = false } = {}) {
     Date, Math, Number, String, Object, Array, JSON
   };
   vm.createContext(context);
-  vm.runInContext(handler, context);
+  vm.runInContext(gpsHelpers + "\n" + handler, context);
   return { context, calls, statuses };
 }
 
