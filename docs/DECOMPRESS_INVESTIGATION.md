@@ -6,7 +6,7 @@ Status: standalone, manual-only diagnostic page added to a test candidate. The p
 The Run #169 Chiba routing payload is approximately 77.4 MB compressed and approximately 937.7 MB after gzip expansion. A previous iPhone test showed repeated incomplete startup at phase “decompress” followed by a white page/restart. A WebKit process termination is possible, but no JetsamEvent has been collected; the cause is not confirmed.
 
 ## Manual modes
-Open decompress-memory-lab.html directly from the extracted test package. The page fetches only ./data/regions/chiba/chiba-routing.json.gz using cache:no-store. It never reads/writes IndexedDB and does not display route contents, coordinates, addresses, road names or search/destination strings.
+Open decompress-memory-lab.html directly from the extracted test package. The page fetches only ./data/regions/chiba/chiba-routing.json.gz using cache:no-store. It never reads/writes IndexedDB and does not display route contents, coordinates, addresses, road names or search/destination strings. Optional URL flags such as ?exp=decompress-e1 select/highlight a mode but do not auto-run it; the user must still press the corresponding button. BUILD_ID is read from the packaged js/build-id.js.
 
 - E1: DecompressStream; count output bytes and discard each chunk immediately.
 - E2: DecompressStream then Response.text(), approximating the current production gzip-to-string path.
@@ -19,7 +19,7 @@ Each mode performs a fresh fetch and is strictly manual. E2–E5 display a risk 
 ## Reported fields
 Mode, compressed bytes when Content-Length is present, expanded bytes, elapsed milliseconds, parse milliseconds (E5), text character count (E2/E3/E5), Blob bytes (E4), node/edge counts (E5), and performance.memory heap before/after/delta only when the browser exposes that non-standard metric.
 
-The page reports no heap metric on browsers without performance.memory. That API is only a JS heap estimate; it is not WebKit process RSS, GPU/native memory, Blob memory or peak process memory. Progress updates every 32 MiB are expanded-byte progress, not memory measurements.
+The page reports no heap metric on browsers without performance.memory. That API is only a JS heap estimate; it is not WebKit process RSS, GPU/native memory, Blob memory or peak process memory. Progress updates every 32 MiB are expanded-byte progress, not memory measurements. Each checkpoint persists only mode enum, expanded bytes, BUILD_ID, update time and completion boolean under iphone-navi:decompress-experiment:v1. If a valid app graph-boot marker already exists, the same numeric checkpoint is appended under its decompressExperiment field. No coordinates, road records, search terms or route content are stored. The lab displays the previous checkpoint after reopening; when the app sees an interrupted graph-boot marker it displays a constrained numeric summary.
 
 ## Device data to collect
 Record the iPhone model, iOS version, Safari/PWA context, installed region version, selected experiment, elapsed time, last displayed expanded-byte checkpoint, whether the page remained responsive, and whether Safari/WebContent exited. Keep all coordinates and route data out of the record.
@@ -35,8 +35,9 @@ If a white screen/process exit occurs, inspect Settings → Privacy & Security �
 The thresholds above are diagnostic heuristics only. Conclusions require repeatable device evidence and, ideally, JetsamEvent or Web Inspector measurements. No experiment result has been assumed or filled in.
 
 ## Tests
-- tests/decompress-memory-lab.test.js: synthetic gzip fixture runs E1–E5 and checks equal expanded byte counts, text length, Blob length and JSON node/edge counts.
-- Candidate is based on the verified Run #169 PR-D package. The standalone page is packaged under the root path but is not wired into normal navigation.
+- tests/decompress-memory-lab.test.js: synthetic gzip fixture runs E1–E5 and checks equal expanded byte counts, text length, Blob length, JSON node/edge counts, 32 MiB checkpoint persistence, BUILD_ID capture and graph-boot marker extension.
+- tests/test_decompress_checkpoint_patch.py: verifies the app renders only an allow-listed mode, numeric expanded-byte count and short BUILD_ID from a prior marker; patch application is idempotent.
+- Candidate is based on the verified Run #169 PR-D2 GPS state-machine package. The standalone page is packaged under the root path but is not linked from index.html or wired into normal navigation. The production decompress algorithm and default startup path are unchanged.
 - ZIP integrity and fresh-extraction final-package verification are required.
 
 ## Not verified
