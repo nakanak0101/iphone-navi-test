@@ -21,7 +21,7 @@ class GpsObservedPermissionPatchTests(unittest.TestCase):
         self.assertIn("// Permissions API is advisory.",patched)
         self.assertNotIn('if (gpsPermissionApiState === "denied") return false;',patched)
         locate_start=patched.index("function locateCurrentPosition")
-        locate_end=patched.find("\\n  function ",locate_start+len("function locateCurrentPosition"))
+        locate_end=patched.find("function handleGpsPosition",locate_start+len("function locateCurrentPosition"))
         self.assertGreater(locate_end,locate_start)
         locate_block=patched[locate_start:locate_end]
         self.assertNotIn('gpsPermissionApiState === "denied"',locate_block)
