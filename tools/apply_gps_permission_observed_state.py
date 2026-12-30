@@ -213,7 +213,7 @@ def patch_app(source: str) -> str:
     if "permissionApi" in source and "gpsLastActualPermissionState" in source:
         required=("Permissions API is advisory", "gpsLastAcceptedAt = Date.now()",
                   "gpsLastPermissionAttemptAt < 10000", 'recordGpsEvent("fix")',
-                  "gpsDiagnosticState.permission = \\"granted\\"")
+                  'gpsDiagnosticState.permission = "granted"')
         missing=[item for item in required if item not in source]
         if missing: raise ValueError("partial GPS observed-permission patch: "+", ".join(missing))
         # Normalize older partial candidates as a single deterministic migration.
