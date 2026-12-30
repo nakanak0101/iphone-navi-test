@@ -26,7 +26,7 @@ function createHarness(accepted) {
       lastErrorCode: null, permission: "prompt", branch: "none"
     },
     graph: { region: null },
-    safeModeFirstGpsFixPending: true,
+    safeModeGpsFollowEnabled: true,
     gpsFilter: { push(raw) { return accepted
       ? { accepted: true, position: { ...raw } }
       : { accepted: false, reason: "poor-accuracy" }; } },
@@ -37,6 +37,7 @@ function createHarness(accepted) {
     NaviMapLibre: {
       isReady() { return true; },
       hasUserInteractedWithMap() { return false; },
+      setGpsFollowEnabled() {},
       setGps(...args) { mapCalls.push(args); }
     },
     NaviMap: { setPosition() {} },
@@ -61,6 +62,7 @@ const gps = { lon: 140.1, lat: 35.6, accuracy: 9, speed: 0, heading: null, times
   assert.equal(h.probes.gps.rejected, 0);
   assert.equal(h.probes.gps.branch, "maplibre");
   assert.equal(h.mapCalls.length, 1, "Safe Mode GPS fix must use visible MapLibre");
+  assert.equal(h.mapCalls[0][4].center, true, "Safe Mode GPS fix must center while follow is enabled");
   const serialized = JSON.stringify(h.probes);
   assert.equal(serialized.includes("140.1"), false);
   assert.equal(serialized.includes("35.6"), false);
