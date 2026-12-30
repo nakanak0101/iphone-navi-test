@@ -1,0 +1,274 @@
+name: Build N4 cumulative Run #169 iPhone device-test candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Verified Run #169 map-first candidate workflow run"
+        required: true
+        default: "52740415122"
+        type: string
+  push:
+    branches: [integration/run169-n4-cumulative-device-candidate-20261231]
+    paths:
+      - "tools/apply_installed_asset_integrity_patch.py"
+      - "tools/apply_installed_status_ui_patch.py"
+      - "tools/apply_gps_state_machine.py"
+      - "tools/apply_gps_startup_init_order.py"
+      - "tools/apply_gps_permission_observed_state.py"
+      - "tools/apply_gps_diagnostics_wrap.py"
+      - "tools/apply_decompress_checkpoint_patch.py"
+      - "tools/generate_runtime_build_id.py"
+      - "tools/regenerate_candidate_build_info.py"
+      - "tools/verify_build_info.py"
+      - "tools/verify_final_package.py"
+      - "tools/write_n4_candidate_provenance.py"
+      - "tools/assert_deployable_package.py"
+      - "tools/decompress-memory-lab.html"
+      - ".github/workflows/build-n4-integrated-candidate.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: n4-cumulative-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      SOURCE_DIR: ${{ github.workspace }}/.tmp/source
+      OUTER_DIR: ${{ github.workspace }}/.tmp/outer
+      PACKAGE_DIR: ${{ github.workspace }}/.tmp/package
+      PR_HEAD_SHA: ${{ github.sha }}
+      BASE_SHA: "2dd82148fcfb3ac4df286d6b32fc0483c91b3d77"
+      SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id || '52740415122' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download the verified PR #86 map-first candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: run169-map-first-viewport-candidate
+          path: ${{ github.workspace }}/.tmp/source
+          run-id: ${{ github.event.inputs.source_run_id || '52740415122' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract artifact wrapper and source package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUTER_DIR" "$PACKAGE_DIR"
+          OUTER_ZIP=$(find "$SOURCE_DIR" -maxdepth 1 -type f -name '*.zip' -print -quit)
+          test -n "$OUTER_ZIP"
+          unzip -tq "$OUTER_ZIP"
+          unzip -q "$OUTER_ZIP" -d "$OUTER_DIR"
+          PACKAGE_ZIP=$(find "$OUTER_DIR" -maxdepth 3 -type f -name 'run169-map-first-viewport-candidate.zip' -print -quit)
+          test -n "$PACKAGE_ZIP"
+          unzip -tq "$PACKAGE_ZIP"
+          unzip -q "$PACKAGE_ZIP" -d "$PACKAGE_DIR"
+          test -s "$PACKAGE_DIR/index.html"
+          test -s "$PACKAGE_DIR/js/app.js"
+          test -s "$PACKAGE_DIR/js/data-manager.js"
+          test -s "$PACKAGE_DIR/vendor/maplibre-gl.css"
+          test -s "$PACKAGE_DIR/data/build-info.json"
+
+      - name: Apply PR #78 installed-asset integrity patch twice
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_installed_asset_integrity_patch.py --app-dir "$PACKAGE_DIR"
+          for rel in js/data-manager.js js/app.js index.html; do
+            mkdir -p "$RUNNER_TEMP/pr78-first/$(dirname "$rel")"
+            cp "$PACKAGE_DIR/$rel" "$RUNNER_TEMP/pr78-first/$rel"
+          done
+          python tools/apply_installed_asset_integrity_patch.py --app-dir "$PACKAGE_DIR"
+          for rel in js/data-manager.js js/app.js index.html; do
+            cmp "$RUNNER_TEMP/pr78-first/$rel" "$PACKAGE_DIR/$rel"
+          done
+          python tests/test_installed_asset_integrity_patch.py -v
+          node tests/installed-asset-integrity.test.js "$PACKAGE_DIR"
+
+      - name: Apply PR #83 installed-status UI patch twice
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_installed_status_ui_patch.py --app-dir "$PACKAGE_DIR"
+          cp "$PACKAGE_DIR/js/app.js" "$RUNNER_TEMP/pr83-first-app.js"
+          python tools/apply_installed_status_ui_patch.py --app-dir "$PACKAGE_DIR"
+          cmp "$RUNNER_TEMP/pr83-first-app.js" "$PACKAGE_DIR/js/app.js"
+          python tests/test_installed_status_ui_patch.py "$PACKAGE_DIR" -v
+
+      - name: Verify PR #81 state machine already present in Run #169 candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp "$PACKAGE_DIR/js/app.js" "$RUNNER_TEMP/pr81-before.js"
+          cp "$PACKAGE_DIR/js/stage-diagnostics.js" "$RUNNER_TEMP/pr81-before-diagnostics.js"
+          python tools/apply_gps_state_machine.py --app-dir "$PACKAGE_DIR"
+          cmp "$RUNNER_TEMP/pr81-before.js" "$PACKAGE_DIR/js/app.js"
+          cmp "$RUNNER_TEMP/pr81-before-diagnostics.js" "$PACKAGE_DIR/js/stage-diagnostics.js"
+          python tests/test_gps_state_machine_patch.py -v
+          node tests/app-gps-state-machine.test.js "$PACKAGE_DIR/js/app.js"
+
+      - name: Apply PR #87 GPS startup initialization fix
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_gps_startup_init_order.py --app-dir "$PACKAGE_DIR"
+          cp "$PACKAGE_DIR/js/app.js" "$RUNNER_TEMP/n1-first.js"
+          python tools/apply_gps_startup_init_order.py --app-dir "$PACKAGE_DIR"
+          cmp "$RUNNER_TEMP/n1-first.js" "$PACKAGE_DIR/js/app.js"
+          (cd "$PACKAGE_DIR" && node "$GITHUB_WORKSPACE/tests/startup-environments.test.js")
+          python tests/test_gps_startup_init_order.py "$PACKAGE_DIR" -v
+
+      - name: Apply PR #88 observed-permission GPS policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_gps_permission_observed_state.py --app-dir "$PACKAGE_DIR"
+          cp "$PACKAGE_DIR/js/app.js" "$RUNNER_TEMP/n2-first-app.js"
+          cp "$PACKAGE_DIR/js/stage-diagnostics.js" "$RUNNER_TEMP/n2-first-diagnostics.js"
+          python tools/apply_gps_permission_observed_state.py --app-dir "$PACKAGE_DIR"
+          cmp "$RUNNER_TEMP/n2-first-app.js" "$PACKAGE_DIR/js/app.js"
+          cmp "$RUNNER_TEMP/n2-first-diagnostics.js" "$PACKAGE_DIR/js/stage-diagnostics.js"
+          python tests/test_gps_permission_observed_state.py "$PACKAGE_DIR" -v
+          node tests/gps-permission-observed-state.test.js "$PACKAGE_DIR/js/app.js"
+
+      - name: Apply PR #89 narrow-screen diagnostics wrapping
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_gps_diagnostics_wrap.py --app-dir "$PACKAGE_DIR"
+          cp "$PACKAGE_DIR/css/navi.css" "$RUNNER_TEMP/n3-first-css.css"
+          cp "$PACKAGE_DIR/js/stage-diagnostics.js" "$RUNNER_TEMP/n3-first-diagnostics.js"
+          python tools/apply_gps_diagnostics_wrap.py --app-dir "$PACKAGE_DIR"
+          cmp "$RUNNER_TEMP/n3-first-css.css" "$PACKAGE_DIR/css/navi.css"
+          cmp "$RUNNER_TEMP/n3-first-diagnostics.js" "$PACKAGE_DIR/js/stage-diagnostics.js"
+          python tests/test_gps_diagnostics_wrap.py "$PACKAGE_DIR" -v
+
+      - name: Apply PR #79 decompression checkpoint summary and add standalone lab
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_decompress_checkpoint_patch.py --app-dir "$PACKAGE_DIR"
+          cp tools/decompress-memory-lab.html "$PACKAGE_DIR/decompress-memory-lab.html"
+          chmod 0644 "$PACKAGE_DIR/decompress-memory-lab.html"
+          test -s "$PACKAGE_DIR/decompress-memory-lab.html"
+          ! grep -Fq 'decompress-memory-lab' "$PACKAGE_DIR/index.html"
+          python tests/test_decompress_checkpoint_patch.py "$PACKAGE_DIR" -v
+          node tests/decompress-memory-lab.test.js "$PACKAGE_DIR/decompress-memory-lab.html"
+
+      - name: Run MapLibre, camera-follow and map-first regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_maplibre_init_patch.py "$PACKAGE_DIR" -v
+          node tests/maplibre-init-serialization.test.js "$PACKAGE_DIR/js/maplibre-adapter.js"
+          node tests/app-safe-mode-camera-follow.test.js "$PACKAGE_DIR/js/app.js"
+          node tests/app-safe-mode-locate.test.js "$PACKAGE_DIR/js/app.js"
+          node tests/app-gps-probe-branch.test.js "$PACKAGE_DIR/js/app.js"
+          node tests/maplibre-safe-mode-gps-follow.test.js "$PACKAGE_DIR/js/maplibre-adapter.js"
+          node tests/maplibre-gps-diagnostics.test.js "$PACKAGE_DIR/js/maplibre-adapter.js"
+          node tests/gps-diagnostics-probe.test.js "$PACKAGE_DIR/js/stage-diagnostics.js"
+          python tests/test_map_first_layout.py "$PACKAGE_DIR" -v
+
+      - name: Run navigation and storage regression contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/address-search-regression.test.js
+          node tests/navigation-lifecycle-contracts.test.js
+          node tests/navigation-ux-contracts.test.js
+          node tests/track-storage-contracts.test.js
+          node tests/storage-persistence.test.js
+          node tests/storage-preflight.test.js
+          node tests/service-worker-build-id.test.js "$PACKAGE_DIR/sw.js"
+
+      - name: Run BUILD_ID, verifier and provenance unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_verify_build_info.py
+          python tests/test_deployable_package_guard.py
+          python tests/test_n4_candidate_provenance.py
+
+      - name: Check every runtime JavaScript file
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in "$PACKAGE_DIR"/js/*.js "$PACKAGE_DIR"/vendor/*.js "$PACKAGE_DIR"/sw.js; do
+            node --check "$file"
+          done
+
+      - name: Generate BUILD_ID, build-info and N4 provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/generate_runtime_build_id.py --app-dir "$PACKAGE_DIR"
+          python tools/regenerate_candidate_build_info.py \
+            --app-dir "$PACKAGE_DIR" \
+            --github-sha "$GITHUB_SHA" \
+            --pr-head-sha "$PR_HEAD_SHA" \
+            --base-sha "$BASE_SHA" \
+            --event "$GITHUB_EVENT_NAME" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
+          python tools/write_n4_candidate_provenance.py --app-dir "$PACKAGE_DIR"
+          python tools/verify_build_info.py "$PACKAGE_DIR"
+          python tools/verify_final_package.py "$PACKAGE_DIR"
+          python tools/write_n4_candidate_provenance.py --app-dir "$PACKAGE_DIR" --verify-only
+
+      - name: Confirm the deploy guard intentionally rejects this test candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          if python tools/assert_deployable_package.py "$PACKAGE_DIR" > "$RUNNER_TEMP/deploy-guard.log" 2>&1; then
+            cat "$RUNNER_TEMP/deploy-guard.log"
+            echo "FAIL: deploy guard accepted a derived test candidate"
+            exit 1
+          fi
+          grep -Eq 'TEST_CANDIDATE_NOT_RELEASE.txt|derivedCandidate is true' "$RUNNER_TEMP/deploy-guard.log"
+          echo "PASS: deploy guard rejected the N4 test candidate; no deploy was invoked"
+
+      - name: Create, CRC-check and freshly extract the final ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PACKAGE_DIR"
+          zip -qr "$RUNNER_TEMP/run169-n4-cumulative-device-candidate.zip" .
+          unzip -tq "$RUNNER_TEMP/run169-n4-cumulative-device-candidate.zip"
+          mkdir -p "$RUNNER_TEMP/final-extracted"
+          unzip -q "$RUNNER_TEMP/run169-n4-cumulative-device-candidate.zip" -d "$RUNNER_TEMP/final-extracted"
+          python "$GITHUB_WORKSPACE/tools/verify_build_info.py" "$RUNNER_TEMP/final-extracted"
+          python "$GITHUB_WORKSPACE/tools/verify_final_package.py" "$RUNNER_TEMP/final-extracted"
+          python "$GITHUB_WORKSPACE/tools/write_n4_candidate_provenance.py" \
+            --app-dir "$RUNNER_TEMP/final-extracted" --verify-only
+          sha256sum "$RUNNER_TEMP/run169-n4-cumulative-device-candidate.zip" | tee "$RUNNER_TEMP/n4-candidate.sha256"
+          {
+            echo "## N4 cumulative candidate"
+            echo ""
+            echo "- Source Run: #$SOURCE_RUN_ID"
+            echo "- Included Draft PRs: #78, #79, #81–#89 (excluding exploratory #80)"
+            echo "- Build ID: $(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["buildId"])' "$RUNNER_TEMP/final-extracted/data/build-info.json")"
+            echo "- ZIP SHA-256: $(cut -d ' ' -f 1 "$RUNNER_TEMP/n4-candidate.sha256")"
+            echo "- Deploy guard: intentionally rejected the test candidate"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: run169-n4-cumulative-device-candidate
+          path: ${{ runner.temp }}/run169-n4-cumulative-device-candidate.zip
+          if-no-files-found: error
+          retention-days: 14
