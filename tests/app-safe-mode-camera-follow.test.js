@@ -41,7 +41,7 @@ function harness(graphRegion=null){
     NaviMap:{setPosition(){}},
     NaviNavigation:{createProgressMonitor(){return {};}},
     NaviGPS:{start(){return true;},stop(){}},
-    recordGpsDiagnostic(){},recordGpsDiagnosticError(){},refreshGpsPermissionDiagnostic(){},
+    recordGpsEvent(){},recordGpsDiagnostic(){},recordGpsDiagnosticError(){},refreshGpsPermissionDiagnostic(){},
     publishGpsProbeState(){},updateGpsControls(){},
     $:id=>elements[id]||(elements[id]={textContent:"",disabled:false}),
     status(message){statuses.push(message);},
