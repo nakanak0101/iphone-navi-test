@@ -13,9 +13,19 @@ class MockMap {
     this.debug = { projectCalls: 0, containerCalls: 0, queryCalls: 0, dimensionsPresent: false };
   }
   addControl() {}
+  on(name, fn) {
+    const list = this.handlers[name] || [];
+    list.push(fn);
+    this.handlers[name] = list;
+  }
   once(name, fn) {
     if (name === "load") queueMicrotask(fn);
     else this.handlers[name] = fn;
+  }
+  fire(name, event) {
+    const handlers = this.handlers[name];
+    if (Array.isArray(handlers)) handlers.forEach(fn => fn(event));
+    else if (typeof handlers === "function") handlers(event);
   }
   off(name, fn) { if (this.handlers[name] === fn) delete this.handlers[name]; }
   getStyle() { return { layers: [] }; }
@@ -89,6 +99,10 @@ vm.runInNewContext(source, context, { filename: "maplibre-adapter.js" });
   assert.equal(before.markerOnScreen, null);
   assert.equal(before.markerRendered, null);
 
+  assert.equal(before.cameraFollow, "off");
+  window.NaviMapLibre.setGpsFollowEnabled(true);
+  assert.equal(window.NaviMapLibre.getGpsDiagnostics().cameraFollow, "following");
+
   window.NaviMapLibre.setGps(140.1, 35.6, null, 0);
   await new Promise(resolve => setTimeout(resolve, 5));
   const after = window.NaviMapLibre.getGpsDiagnostics();
@@ -101,6 +115,13 @@ vm.runInNewContext(source, context, { filename: "maplibre-adapter.js" });
   assert.equal(after.markerRendered, true);
   assert.equal(after.zoom, 12.3);
   assert.equal(Number.isSafeInteger(after.lastSetGpsAgeMs), true);
+  assert.equal(after.cameraFollow, "following");
+  lastMap.fire("dragstart", { originalEvent: { type: "touch" } });
+  assert.equal(window.NaviMapLibre.getGpsDiagnostics().cameraFollow, "paused");
+  window.NaviMapLibre.resetUserInteraction();
+  assert.equal(window.NaviMapLibre.getGpsDiagnostics().cameraFollow, "following");
+  window.NaviMapLibre.setGpsFollowEnabled(false);
+  assert.equal(window.NaviMapLibre.getGpsDiagnostics().cameraFollow, "off");
   for (const forbidden of ["lon", "lat", "longitude", "latitude"])
     assert.equal(Object.keys(after).join(",").includes(forbidden), false);
   console.log("PASS: read-only MapLibre GPS diagnostics report layer/onscreen/rendered state without coordinates");

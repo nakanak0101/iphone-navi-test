@@ -53,6 +53,10 @@ assert.equal(api.setProbe("gps", "branch", "maplibre"), true);
 assert.equal(api.setProbe("map", "ready", true), true);
 assert.equal(api.setProbe("map", "gpsLayer", false), true);
 assert.equal(api.setProbe("map", "markerRendered", false), true);
+assert.equal(api.setProbe("map", "cameraFollow", "following"), true);
+assert.equal(api.setProbe("map", "cameraFollow", "paused"), true);
+assert.equal(api.setProbe("map", "cameraFollow", "off"), true);
+assert.equal(api.setProbe("map", "cameraFollow", "center=140.1,35.6"), false);
 assert.equal(api.setProbe("build", "runtimeBuildId", "fd391ef48934"), true);
 assert.equal(api.setProbe("boot", "lastPhase", "decompress"), true);
 assert.equal(api.setProbe("boot", "startupKind", "safe"), true);
@@ -71,6 +75,7 @@ assert.equal(snap.gps.callbacks, 1);
 assert.equal(snap.map.gpsLayer, false);
 assert.equal(output.textContent.includes("GPS取得: OK"), true);
 assert.equal(output.textContent.includes("reason=layer-missing"), true);
+assert.equal(output.textContent.includes("cameraFollow=off"), true);
 
 (async () => {
   assert.equal(await api.copyProbes(), true);

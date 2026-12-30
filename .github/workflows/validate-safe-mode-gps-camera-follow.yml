@@ -1,0 +1,148 @@
+name: Validate continuous Safe Mode GPS camera follow
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Run containing the verified PR-M MapLibre serialization candidate"
+        required: true
+        default: "52650724901"
+        type: string
+  push:
+    branches: [fix/safe-mode-gps-camera-follow-20261230]
+    paths:
+      - "tools/apply_safe_mode_gps_camera_follow.py"
+      - "tests/test_safe_mode_gps_camera_follow_patch.py"
+      - "tests/app-safe-mode-camera-follow.test.js"
+      - "tests/app-safe-mode-locate.test.js"
+      - "tests/app-gps-probe-branch.test.js"
+      - "tests/maplibre-gps-diagnostics.test.js"
+      - "tests/gps-diagnostics-probe.test.js"
+      - "docs/SAFE_MODE_GPS_CAMERA_FOLLOW.md"
+      - ".github/workflows/validate-safe-mode-gps-camera-follow.yml"
+  pull_request:
+    branches: [fix/maplibre-init-serialization-20261230]
+    paths:
+      - "tools/apply_safe_mode_gps_camera_follow.py"
+      - "tests/test_safe_mode_gps_camera_follow_patch.py"
+      - "tests/app-safe-mode-camera-follow.test.js"
+      - "tests/app-safe-mode-locate.test.js"
+      - "tests/app-gps-probe-branch.test.js"
+      - "tests/maplibre-gps-diagnostics.test.js"
+      - "tests/gps-diagnostics-probe.test.js"
+      - "docs/SAFE_MODE_GPS_CAMERA_FOLLOW.md"
+      - ".github/workflows/validate-safe-mode-gps-camera-follow.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: safe-mode-gps-camera-follow-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-safe-mode-gps-camera-follow:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SOURCE_DIR: ${{ github.workspace }}/.tmp/source
+      PACKAGE_DIR: ${{ github.workspace }}/.tmp/package
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Download verified PR-M MapLibre candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: run169-maplibre-init-serialization-candidate
+          path: ${{ github.workspace }}/.tmp/source
+          run-id: ${{ github.event.inputs.source_run_id || '52650724901' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract candidate package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$PACKAGE_DIR"
+          PACKAGE_ZIP=$(find "$SOURCE_DIR" -maxdepth 1 -type f -name '*.zip' -print -quit)
+          test -n "$PACKAGE_ZIP"
+          unzip -tq "$PACKAGE_ZIP"
+          unzip -q "$PACKAGE_ZIP" -d "$PACKAGE_DIR"
+          test -s "$PACKAGE_DIR/js/app.js"
+          test -s "$PACKAGE_DIR/js/maplibre-adapter.js"
+          test -s "$PACKAGE_DIR/js/stage-diagnostics.js"
+      - name: Apply continuous-follow patch twice and verify idempotency
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_safe_mode_gps_camera_follow.py --app-dir "$PACKAGE_DIR"
+          cp "$PACKAGE_DIR/js/app.js" "$RUNNER_TEMP/app.after-first"
+          cp "$PACKAGE_DIR/js/maplibre-adapter.js" "$RUNNER_TEMP/adapter.after-first"
+          cp "$PACKAGE_DIR/js/stage-diagnostics.js" "$RUNNER_TEMP/diagnostics.after-first"
+          python tools/apply_safe_mode_gps_camera_follow.py --app-dir "$PACKAGE_DIR"
+          cmp "$RUNNER_TEMP/app.after-first" "$PACKAGE_DIR/js/app.js"
+          cmp "$RUNNER_TEMP/adapter.after-first" "$PACKAGE_DIR/js/maplibre-adapter.js"
+          cmp "$RUNNER_TEMP/diagnostics.after-first" "$PACKAGE_DIR/js/stage-diagnostics.js"
+      - name: Run source contract and Safe Mode follow simulation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_safe_mode_gps_camera_follow_patch.py "$PACKAGE_DIR" -v
+          node tests/app-safe-mode-camera-follow.test.js "$PACKAGE_DIR/js/app.js"
+          node tests/app-safe-mode-locate.test.js "$PACKAGE_DIR/js/app.js"
+          node tests/app-gps-probe-branch.test.js "$PACKAGE_DIR/js/app.js"
+      - name: Run MapLibre and diagnostics regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/maplibre-safe-mode-gps-follow.test.js "$PACKAGE_DIR/js/maplibre-adapter.js"
+          node tests/maplibre-gps-diagnostics.test.js "$PACKAGE_DIR/js/maplibre-adapter.js"
+          node tests/gps-diagnostics-probe.test.js "$PACKAGE_DIR/js/stage-diagnostics.js"
+      - name: Check runtime JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in "$PACKAGE_DIR"/js/*.js "$PACKAGE_DIR"/vendor/*.js "$PACKAGE_DIR"/sw.js; do
+            node --check "$file"
+          done
+      - name: Regenerate BUILD_ID and candidate provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/generate_runtime_build_id.py --app-dir "$PACKAGE_DIR"
+          echo 'TEST CANDIDATE ONLY — NOT A RELEASE. Safe Mode continuous GPS camera follow; no Pages/Firebase deployment.' > "$PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          chmod 0644 "$PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          python tools/regenerate_candidate_build_info.py \
+            --app-dir "$PACKAGE_DIR" \
+            --github-sha "$GITHUB_SHA" \
+            --pr-head-sha "$PR_HEAD_SHA" \
+            --base-sha "$BASE_SHA" \
+            --event "$GITHUB_EVENT_NAME" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
+          python tools/verify_final_package.py "$PACKAGE_DIR"
+      - name: Package and verify final extracted ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PACKAGE_DIR"
+          zip -qr "$RUNNER_TEMP/run169-safe-mode-gps-camera-follow-candidate.zip" .
+          unzip -tq "$RUNNER_TEMP/run169-safe-mode-gps-camera-follow-candidate.zip"
+          mkdir -p "$RUNNER_TEMP/final-extracted"
+          unzip -q "$RUNNER_TEMP/run169-safe-mode-gps-camera-follow-candidate.zip" -d "$RUNNER_TEMP/final-extracted"
+          python "$GITHUB_WORKSPACE/tools/verify_final_package.py" "$RUNNER_TEMP/final-extracted"
+          sha256sum "$RUNNER_TEMP/run169-safe-mode-gps-camera-follow-candidate.zip" | tee "$RUNNER_TEMP/safe-mode-gps-camera-follow.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: run169-safe-mode-gps-camera-follow-candidate
+          path: ${{ runner.temp }}/run169-safe-mode-gps-camera-follow-candidate.zip
+          if-no-files-found: error
+          retention-days: 14
