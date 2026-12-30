@@ -15,6 +15,7 @@ on:
       - "tests/test_gps_permission_observed_state.py"
       - "tests/gps-permission-observed-state.test.js"
       - "tests/startup-environments.test.js"
+      - "tests/test_gps_startup_init_order.py"
       - "tools/apply_gps_startup_init_order.py"
       - ".github/workflows/validate-gps-permission-observed-state.yml"
   pull_request:
