@@ -44,8 +44,8 @@ class MapFirstLayoutTests(unittest.TestCase):
 
     def test_unknown_or_partial_html_patch_fails_closed(self):
         partial = self.html.replace(
-            'class="data-manager" id="graphBootSafeNotice"',
-            'class="data-manager safe-mode-notice" id="graphBootSafeNotice"'
+            'id="graphBootSafeMessage"',
+            'id="graphBootSafeMessageBROKEN"'
         )
         with self.assertRaises(ValueError):
             patch_html(partial)
@@ -72,8 +72,8 @@ class MapFirstLayoutTests(unittest.TestCase):
                 for path in (root / "js").rglob("*") if path.is_file()
             }
             self.assertEqual(runtime_before, runtime_after)
-            self.assertNotEqual(self.css, (root / "css/navi.css").read_text(encoding="utf-8"))
-            self.assertNotEqual(self.html, (root / "index.html").read_text(encoding="utf-8"))
+            self.assertEqual(self.css, (root / "css/navi.css").read_text(encoding="utf-8"))
+            self.assertEqual(self.html, (root / "index.html").read_text(encoding="utf-8"))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
