@@ -132,6 +132,8 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
     return source.replace(old,new,1)
 
 def patch_adapter(source: str) -> str:
+    if "let initPromise = null, initKey = null;" in source and "async function performMapInit(region, source, requestKey)" not in source:
+        raise ValueError("partial MapLibre init serialization found; refusing to stack another patch")
     if "async function performMapInit(region, source, requestKey)" in source:
         required=("let initPromise = null, initKey = null;",
                   "if (initKey === requestKey) return initPromise;",
