@@ -59,20 +59,16 @@ jobs:
           path: ${{ github.workspace }}/.tmp/source
           run-id: ${{ github.event.inputs.source_run_id || '52628625493' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Extract nested candidate ZIP
+      - name: Extract verified candidate ZIP
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$PACKAGE_DIR"
-          OUTER=$(find "$SOURCE_DIR" -maxdepth 1 -type f -name '*.zip' -print -quit)
-          test -n "$OUTER"
-          unzip -tq "$OUTER"
-          INNER=$(unzip -Z1 "$OUTER" | grep -E '\.zip$' | head -1)
-          test -n "$INNER"
-          unzip -p "$OUTER" "$INNER" > "$RUNNER_TEMP/inner.zip"
-          unzip -tq "$RUNNER_TEMP/inner.zip"
-          unzip -q "$RUNNER_TEMP/inner.zip" -d "$PACKAGE_DIR"
-          test -s "$PACKAGE_DIR/js/maplibre-adapter.js"
+          PACKAGE_ZIP=$(find "$SOURCE_DIR" -maxdepth 1 -type f -name '*.zip' -print -quit)
+          test -n "$PACKAGE_ZIP"
+          unzip -tq "$PACKAGE_ZIP"
+          unzip -q "$PACKAGE_ZIP" -d "$PACKAGE_DIR"
+          test -s "$PACKAGE_DIR/js/app.js"
       - name: Apply MapLibre serialization patch twice
         shell: bash
         run: |
