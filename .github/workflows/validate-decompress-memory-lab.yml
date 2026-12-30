@@ -4,15 +4,17 @@ on:
   workflow_dispatch:
     inputs:
       source_run_id:
-        description: "Run containing the verified PR-D Safe Mode GPS candidate package"
+        description: "Run containing the verified PR-D2 GPS state-machine candidate package"
         required: true
-        default: "52314874508"
+        default: "52628625493"
         type: string
   push:
     branches: [investigate/decompress-memory-lab-20261228]
     paths:
+      - "tools/apply_decompress_checkpoint_patch.py"
       - "tools/decompress-memory-lab.html"
       - "tests/decompress-memory-lab.test.js"
+      - "tests/test_decompress_checkpoint_patch.py"
       - "docs/DECOMPRESS_INVESTIGATION.md"
       - ".github/workflows/validate-decompress-memory-lab.yml"
   pull_request:
@@ -38,7 +40,7 @@ jobs:
     env:
       SOURCE_PACKAGE_DIR: ${{ github.workspace }}/.tmp/source-package
       NAVI_PACKAGE_DIR: ${{ github.workspace }}/.tmp/run169-package
-      SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id || '52314874508' }}
+      SOURCE_RUN_ID: ${{ github.event.inputs.source_run_id || '52628625493' }}
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
     steps:
@@ -54,24 +56,33 @@ jobs:
       - name: Download the verified PR-D Safe Mode GPS candidate
         uses: actions/download-artifact@v4
         with:
-          name: run169-safe-mode-gps-follow-candidate-package
+          name: run169-gps-state-machine-candidate-package
           path: ${{ github.workspace }}/.tmp/source-package
-          run-id: ${{ github.event.inputs.source_run_id || '52314874508' }}
+          run-id: ${{ github.event.inputs.source_run_id || '52628625493' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Extract candidate and add the standalone diagnostic page
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$NAVI_PACKAGE_DIR"
-          test -s "$SOURCE_PACKAGE_DIR/run169-safe-mode-gps-follow-candidate.zip"
-          unzip -tq "$SOURCE_PACKAGE_DIR/run169-safe-mode-gps-follow-candidate.zip"
-          unzip -q "$SOURCE_PACKAGE_DIR/run169-safe-mode-gps-follow-candidate.zip" -d "$NAVI_PACKAGE_DIR"
+          test -s "$SOURCE_PACKAGE_DIR/run169-gps-state-machine-candidate.zip"
+          unzip -tq "$SOURCE_PACKAGE_DIR/run169-gps-state-machine-candidate.zip"
+          unzip -q "$SOURCE_PACKAGE_DIR/run169-gps-state-machine-candidate.zip" -d "$NAVI_PACKAGE_DIR"
+          python tools/apply_decompress_checkpoint_patch.py --app-dir "$NAVI_PACKAGE_DIR"
           cp tools/decompress-memory-lab.html "$NAVI_PACKAGE_DIR/decompress-memory-lab.html"
           chmod 0644 "$NAVI_PACKAGE_DIR/decompress-memory-lab.html"
           grep -Fq 'NaviDecompressMemoryLab' "$NAVI_PACKAGE_DIR/decompress-memory-lab.html"
           ! grep -Fq 'decompress-memory-lab' "$NAVI_PACKAGE_DIR/index.html"
       - name: Run synthetic gzip mode comparison
         run: node tests/decompress-memory-lab.test.js "$NAVI_PACKAGE_DIR/decompress-memory-lab.html"
+      - name: Test app checkpoint summary and runtime syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_decompress_checkpoint_patch.py "$NAVI_PACKAGE_DIR" -v
+          for file in "$NAVI_PACKAGE_DIR"/js/*.js "$NAVI_PACKAGE_DIR"/vendor/*.js "$NAVI_PACKAGE_DIR"/sw.js; do
+            node --check "$file"
+          done
       - name: Regenerate build-info for the candidate package
         shell: bash
         run: |
