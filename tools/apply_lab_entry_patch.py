@@ -11,11 +11,14 @@ def patch(source: str) -> str:
     if 'id="openDecompressMemoryLab"' in source:
         if source.count('id="openDecompressMemoryLab"') != 1:
             raise ValueError("duplicate decompression lab link")
+        if source.count(ANCHOR) != 1:
+            raise ValueError("GPS diagnostics copy button anchor is missing or duplicated")
         start=source.find('<details id="diagnosticsPanel">')
         end=source.find("</details>",start)
         pos=source.find('id="openDecompressMemoryLab"',start,end)
-        if start<0 or end<0 or pos<0:
-            raise ValueError("decompression link is outside diagnostics panel")
+        anchor_pos=source.find(ANCHOR,start,end)
+        if start<0 or end<0 or pos<0 or anchor_pos<0:
+            raise ValueError("decompression link and copy button must remain inside diagnostics panel")
         return source
     if source.count(ANCHOR)!=1:
         raise ValueError("expected one exact GPS diagnostics copy button anchor")
