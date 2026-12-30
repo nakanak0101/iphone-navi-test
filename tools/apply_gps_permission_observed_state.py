@@ -216,6 +216,9 @@ def patch_app(source: str) -> str:
                   "gpsDiagnosticState.permission = \"granted\"")
         missing=[item for item in required if item not in source]
         if missing: raise ValueError("partial GPS observed-permission patch: "+", ".join(missing))
+        # Older partial candidates may have diagnostics fields but retain API-only stop gates.
+        source=source.replace(OLD_RESTART_DENIED,"")
+        source=source.replace(OLD_LOCATE_DENIED,"")
         return source
     source=replace_once(source,OLD_DIAG_STATE,NEW_DIAG_STATE,"GPS diagnostic state")
     source=replace_once(source,OLD_PUBLISH,NEW_PUBLISH,"GPS diagnostic publishing")
