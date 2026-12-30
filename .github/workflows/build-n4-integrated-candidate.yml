@@ -37,6 +37,10 @@ on:
       - "tests/app-gps-probe-branch.test.js"
       - "tests/app-gps-state-machine.test.js"
       - "tests/test_n4_candidate_provenance.py"
+      - "tests/test_build_info_provenance.py"
+      - "tests/test_verify_build_info.py"
+      - "tests/test_extra_files_build_info.py"
+      - "docs/BUILD_INFO_FIELDS.md"
       - ".github/workflows/build-n4-integrated-candidate.yml"
 
 permissions:
@@ -231,6 +235,7 @@ jobs:
           python tests/test_deployable_package_guard.py
           python tests/test_n4_candidate_provenance.py
           python tests/test_extra_files_build_info.py
+          python tests/test_build_info_provenance.py -v
 
       - name: Check every runtime JavaScript file
         shell: bash
