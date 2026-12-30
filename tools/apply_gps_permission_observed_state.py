@@ -203,6 +203,12 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
         raise ValueError(f"{label}: expected one exact anchor, found {count}")
     return source.replace(old, new, 1)
 
+def replace_expected(source: str, old: str, new: str, expected: int, label: str) -> str:
+    count=source.count(old)
+    if count!=expected:
+        raise ValueError(f"{label}: expected {expected} exact anchors, found {count}")
+    return source.replace(old,new)
+
 def patch_app(source: str) -> str:
     if "permissionApi" in source and "gpsLastActualPermissionState" in source:
         required=("Permissions API is advisory", "gpsLastAcceptedAt = Date.now()",
@@ -217,7 +223,7 @@ def patch_app(source: str) -> str:
     source=replace_once(source,OLD_RECORD_ERROR,NEW_RECORD_ERROR,"record actual GPS permission error")
     source=replace_once(source,OLD_APPLY_PERMISSION,NEW_APPLY_PERMISSION,"Permissions API advisory behavior")
     source=replace_once(source,OLD_NO_GEO,NEW_NO_GEO,"no-Geolocation diagnostics")
-    source=replace_once(source,OLD_NO_PERMISSIONS,NEW_NO_PERMISSIONS,"no-Permissions diagnostics")
+    source=replace_expected(source,OLD_NO_PERMISSIONS,NEW_NO_PERMISSIONS,2,"no-Permissions diagnostics")
     source=replace_once(source,OLD_RESTART_DENIED,"","remove Permissions API watchdog denial gate")
     source=replace_once(source,OLD_START_DENIED,NEW_START_DENIED,"rate-limit real GPS retry requests")
     source=replace_once(source,OLD_LOCATE_DENIED,"","allow locate to make an actual GPS request")
