@@ -212,13 +212,16 @@ def replace_expected(source: str, old: str, new: str, expected: int, label: str)
 def patch_app(source: str) -> str:
     if "permissionApi" in source and "gpsLastActualPermissionState" in source:
         required=("Permissions API is advisory", "gpsLastAcceptedAt = Date.now()",
-                  "gpsLastPermissionAttemptAt < 10000", "recordGpsEvent(\"fix\")",
-                  "gpsDiagnosticState.permission = \"granted\"")
+                  "gpsLastPermissionAttemptAt < 10000", "recordGpsEvent(\\"fix\\")",
+                  "gpsDiagnosticState.permission = \\"granted\\"")
         missing=[item for item in required if item not in source]
         if missing: raise ValueError("partial GPS observed-permission patch: "+", ".join(missing))
-        # Older partial candidates may have diagnostics fields but retain API-only stop gates.
+        # Normalize older partial candidates as a single deterministic migration.
         source=source.replace(OLD_RESTART_DENIED,"")
         source=source.replace(OLD_LOCATE_DENIED,"")
+        source=source.replace(OLD_START_DENIED,NEW_START_DENIED)
+        if OLD_RESTART_DENIED in source or OLD_LOCATE_DENIED in source or OLD_START_DENIED in source:
+            raise ValueError("legacy Permissions API denial gate remains after normalization")
         return source
     source=replace_once(source,OLD_DIAG_STATE,NEW_DIAG_STATE,"GPS diagnostic state")
     source=replace_once(source,OLD_PUBLISH,NEW_PUBLISH,"GPS diagnostic publishing")
