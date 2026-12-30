@@ -266,7 +266,7 @@ def stage_environment_code() -> str:
     const nav = typeof navigator !== "undefined" ? navigator : {};
     const ua = typeof nav.userAgent === "string" ? nav.userAgent : "";
     const deviceClass = /iPad/i.test(ua) ? "ipad" : (/iPhone|iPod/i.test(ua) ? "iphone" : "other");
-    const match = ua.match(/(?:CPU (?:iPhone )?OS|iPhone OS)\\\\s+([0-9]+(?:[_\\\\.][0-9]+){0,2})/i);
+    const match = ua.match(/(?:CPU (?:iPhone )?OS|iPhone OS)\\s+([0-9]+(?:[_\\.][0-9]+){0,2})/i);
     const iosVersion = match ? match[1].replace(/_/g, ".") : "unknown";
     let standalone = nav.standalone === true;
     try { standalone = standalone || !!(window.matchMedia &&
