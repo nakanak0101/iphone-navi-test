@@ -9,14 +9,13 @@ const html=fs.readFileSync(htmlPath,"utf8");
 const match=html.match(/<script>([\s\S]*?)<\/script>/);
 assert.ok(match,"inline memory lab script exists");
 const source=match[1];
+for(const token of ['id="sourceMode"','value="network"','value="saved" disabled','id="resultMatrix"']) {
+  assert.ok(html.includes(token),"missing UI: "+token);
+}
 for(const token of [
-  'id="sourceMode"',
-  'value="network"',
-  'value="saved" disabled',
   'NaviDataManager.inspectInstalled(REGION)',
   'NaviDataManager.getAsset(REGION, ASSET_KEY)',
   'new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).text()',
-  'persistCheckpoint(activeMode, activeSource, bytes, false)',
   'persistCheckpoint(activeMode, activeSource, bytes, false)'
 ])assert.ok(source.includes(token),"missing contract: "+token);
 assert.ok(source.includes('cache: "no-store"'));
