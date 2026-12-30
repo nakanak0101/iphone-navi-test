@@ -63,6 +63,17 @@ def make_package(root: Path, root_relative: bool = True):
     info = {
         "schemaVersion": 1,
         "buildId": build_id,
+        "githubSha": "a" * 40,
+        "prHeadSha": None,
+        "baseSha": None,
+        "integrationHead": "b" * 40,
+        "parentArtifactRunId": "42",
+        "sourceArtifactRunId": "42",
+        "sourceCommit": "c" * 40,
+        "event": "push",
+        "runId": "43",
+        "runAttempt": "1",
+        "includedPrs": [{"number": 1, "headCommit": "d" * 40}],
         "runtimeJs": runtime,
         "catalog": {"path": "data/catalog.json", "bytes": len(catalog_data), "sha256": sha(catalog_data)},
     }
