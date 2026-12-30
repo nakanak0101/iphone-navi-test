@@ -9,7 +9,8 @@ sys.path.insert(0,str(ROOT/"tools"))
 from generate_runtime_build_id import generate
 from regenerate_candidate_build_info import regenerate
 from verify_build_info import verify as verify_build
-from verify_final_package import verify as verify_final\nfrom write_n4_candidate_provenance import apply as write_provenance
+from verify_final_package import verify as verify_final
+from write_n4_candidate_provenance import apply as write_provenance
 
 class ExtraFilesBuildInfoTests(unittest.TestCase):
     def make_package(self,root):
