@@ -145,8 +145,15 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
     return source.replace(old,new,1)
 
 def patch_app(source: str) -> str:
-    if "safeModeGpsFollowEnabled" in source and "safeModeFirstGpsFixPending" in source:
-        raise ValueError("partial Safe Mode camera-follow state migration")
+    if "safeModeGpsFollowEnabled" in source:
+        required=("const shouldCenter = safeModeGpsFollowEnabled &&",
+                  "NaviMapLibre.setGpsFollowEnabled(true)",
+                  "NaviMapLibre.setGpsFollowEnabled(false)")
+        missing=[x for x in required if x not in source]
+        if missing: raise ValueError("partial Safe Mode camera-follow state migration: "+", ".join(missing))
+        if "safeModeFirstGpsFixPending" in source:
+            raise ValueError("legacy first-fix state remains in migrated app")
+        return source
     source=replace_once(source,APP_OLD_STATE,APP_NEW_STATE,"Safe Mode follow state")
     source=replace_once(source,APP_START_OLD,APP_START_NEW,"enable Safe Mode follow on watch start")
     source=replace_once(source,APP_LOCATE_OLD,APP_LOCATE_NEW,"◎ resumes Safe Mode follow")
@@ -174,6 +181,12 @@ def patch_adapter(source: str) -> str:
     return source
 
 def patch_diagnostics(source: str) -> str:
+    if 'cameraFollow: ["off", "following", "paused"]' in source:
+        required=('cameraFollow: "off"', '" · cameraFollow=" + s.map.cameraFollow',
+                  '"followHeading", "cameraFollow"')
+        missing=[x for x in required if x not in source]
+        if missing: raise ValueError("partial camera-follow diagnostics schema: "+", ".join(missing))
+        return source
     source=replace_once(source,DIAG_RULE_OLD,DIAG_RULE_NEW,"camera follow allow-list")
     source=replace_once(source,DIAG_DEFAULT_OLD,DIAG_DEFAULT_NEW,"camera follow default")
     source=replace_once(source,DIAG_TEXT_OLD,DIAG_TEXT_NEW,"camera follow display")
