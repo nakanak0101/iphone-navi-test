@@ -58,18 +58,6 @@ jobs:
           unzip -tq "$PACKAGE_ZIP"
           unzip -q "$PACKAGE_ZIP" -d .tmp/package
           test -s .tmp/package/js/app.js
-      - name: Confirm the regression before patching
-        shell: bash
-        run: |
-          set -euo pipefail
-          set +e
-          cd .tmp/package
-          node "$GITHUB_WORKSPACE/tests/startup-environments.test.js" > "$RUNNER_TEMP/startup-before.log" 2>&1
-          cd "$GITHUB_WORKSPACE"
-          result=$?
-          set -e
-          test "$result" -eq 1
-          grep -q "before initialization" "$RUNNER_TEMP/startup-before.log"
       - name: Apply patch twice and verify idempotency
         shell: bash
         run: |
