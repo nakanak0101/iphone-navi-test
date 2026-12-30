@@ -75,11 +75,7 @@ jobs:
           PACKAGE_ZIP=$(find "$SOURCE_DIR" -maxdepth 1 -type f -name '*.zip' -print -quit)
           test -n "$PACKAGE_ZIP"
           unzip -tq "$PACKAGE_ZIP"
-          unzip -q "$PACKAGE_ZIP" -d "$RUNNER_TEMP/source-artifact"
-          INNER=$(find "$RUNNER_TEMP/source-artifact" -maxdepth 1 -type f -name '*.zip' -print -quit)
-          test -n "$INNER"
-          unzip -tq "$INNER"
-          unzip -q "$INNER" -d "$PACKAGE_DIR"
+          unzip -q "$PACKAGE_ZIP" -d "$PACKAGE_DIR"
           test -s "$PACKAGE_DIR/js/app.js"
           test -s "$PACKAGE_DIR/js/maplibre-adapter.js"
           test -s "$PACKAGE_DIR/js/stage-diagnostics.js"
