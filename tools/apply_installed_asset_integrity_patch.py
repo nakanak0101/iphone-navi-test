@@ -1,0 +1,434 @@
+#!/usr/bin/env python3
+"""Verify every locally installed regional asset before reporting a region as complete."""
+from __future__ import annotations
+import argparse, os, stat, tempfile
+from pathlib import Path
+
+OLD_INSTALLED = """  async function installed(region){
+    const db=await openDB();
+    return new Promise((resolve,reject)=>{
+      const req=db.transaction(STORE).objectStore(STORE).get("region:"+region+":manifest");
+      req.onsuccess=()=>resolve(req.result||null);req.onerror=()=>reject(req.error);
+    });
+  }"""
+
+NEW_INSTALLED = r'''  async function readManifest(region){
+    if(!REGION_KEYS.includes(region))throw new Error("未対応の地域です");
+    const db=await openDB();
+    return new Promise((resolve,reject)=>{
+      const req=db.transaction(STORE).objectStore(STORE).get("region:"+region+":manifest");
+      req.onsuccess=()=>resolve(req.result||null);
+      req.onerror=()=>reject(req.error);
+    });
+  }
+
+  async function inspectInstalled(region){
+    const manifest=await readManifest(region);
+    if(!manifest)return {status:"missing",region,version:null,expectedFiles:0,presentFiles:0,missingCount:0,manifest:null};
+    const files=Array.isArray(manifest.files)?manifest.files:[];
+    const assets=manifest.assets&&typeof manifest.assets==="object"?manifest.assets:{};
+    const values=Object.values(assets);
+    const unique=new Set(files);
+    const structureValid=manifest.region===region&&typeof manifest.version==="string"&&!!manifest.version&&
+      files.length>0&&unique.size===files.length&&files.every(key=>typeof key==="string"&&key.length>0)&&
+      values.length===files.length&&values.every(key=>unique.has(key))&&new Set(values).size===values.length;
+    if(!structureValid){
+      return {status:"partial",region,version:manifest.version||null,expectedFiles:files.length,
+        presentFiles:0,missingCount:Math.max(1,files.length),manifest};
+    }
+
+    const db=await openDB();
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction(STORE);
+      const store=tx.objectStore(STORE);
+      let presentFiles=0,missingFiles=0,finished=false;
+      const finish=()=>{
+        if(finished)return;
+        finished=true;
+        const missingCount=Math.max(0,files.length-presentFiles);
+        resolve({
+          status:missingCount===0&&missingFiles===0?"complete":"partial",
+          region,version:manifest.version,expectedFiles:files.length,presentFiles,
+          missingCount:Math.max(missingCount,missingFiles),manifest
+        });
+      };
+      for(const key of files){
+        let keyDone=false,metaDone=false,recordDone=true,chunkPending=0,valid=true,settled=false;
+        let keyExists=false,metaValue=null,recordValue=null;
+        const finalize=()=>{
+          if(settled||!keyDone||!metaDone||!recordDone||chunkPending!==0)return;
+          if(!keyExists||!metaValue)valid=false;
+          if(metaValue&&metaValue.region!==region)valid=false;
+          if(metaValue&&metaValue.version!==manifest.version)valid=false;
+          if(metaValue&&(typeof metaValue.name!=="string"||!metaValue.name))valid=false;
+
+          if(metaValue&&metaValue.kind==="pmtiles-chunks"){
+            const bytes=Number(recordValue&&recordValue.bytes);
+            const chunkBytes=Number(recordValue&&recordValue.chunkBytes);
+            const chunkCount=Number(recordValue&&recordValue.chunkCount);
+            if(!recordValue||recordValue.kind!=="pmtiles-chunks"||
+                recordValue.region!==region||recordValue.version!==manifest.version||
+                typeof recordValue.name!=="string"||recordValue.name!==metaValue.name||
+                !Number.isSafeInteger(bytes)||bytes<=0||
+                !Number.isSafeInteger(chunkBytes)||chunkBytes<65536||chunkBytes>16777216||
+                !Number.isSafeInteger(chunkCount)||chunkCount!==Math.ceil(bytes/chunkBytes)||
+                recordValue.storedBytes!==bytes||
+                !Array.isArray(recordValue.sha256Chunks)||recordValue.sha256Chunks.length!==chunkCount||
+                recordValue.sha256Chunks.some(hash=>typeof hash!=="string"||! /^[a-f0-9]{64}$/i.test(hash)))valid=false;
+          }else if(metaValue&&recordValue&&recordValue.kind==="pmtiles-chunks"){
+            valid=false;
+          }else if(metaValue){
+            if(metaValue.bytes!=null&&(!Number.isSafeInteger(metaValue.bytes)||metaValue.bytes<=0))valid=false;
+            if(metaValue.sha256!=null&&!/^[a-f0-9]{64}$/i.test(metaValue.sha256))valid=false;
+          }
+          settled=true;
+          if(valid)presentFiles++;else missingFiles++;
+        };
+
+        // getKey() confirms presence without cloning a potentially large Blob or Uint8Array.
+        const keyRequest=store.getKey(key);
+        const metaRequest=store.get(key+":meta");
+        keyRequest.onsuccess=()=>{
+          keyDone=true;
+          keyExists=keyRequest.result!==undefined;
+          finalize();
+        };
+        keyRequest.onerror=()=>{keyDone=true;keyExists=false;valid=false;finalize();};
+        metaRequest.onsuccess=()=>{
+          metaDone=true;
+          metaValue=metaRequest.result||null;
+          if(metaValue&&metaValue.kind==="pmtiles-chunks"){
+            // The record at key is a small PMTiles index, not a tile payload.
+            recordDone=false;
+            const recordRequest=store.get(key);
+            recordRequest.onsuccess=()=>{
+              recordValue=recordRequest.result||null;
+              recordDone=true;
+              const count=Number(recordValue&&recordValue.chunkCount);
+              const bytes=Number(recordValue&&recordValue.bytes);
+              const chunkBytes=Number(recordValue&&recordValue.chunkBytes);
+              const expectedCount=Number.isSafeInteger(bytes)&&bytes>0&&
+                Number.isSafeInteger(chunkBytes)&&chunkBytes>=65536&&chunkBytes<=16777216
+                ?Math.ceil(bytes/chunkBytes):0;
+              if(recordValue&&recordValue.kind==="pmtiles-chunks"&&
+                  recordValue.region===region&&recordValue.version===manifest.version&&
+                  recordValue.name===metaValue?.name&&recordValue.storedBytes===bytes&&
+                  Number.isSafeInteger(count)&&count>0&&count===expectedCount&&count<=100000&&
+                  Array.isArray(recordValue.sha256Chunks)&&recordValue.sha256Chunks.length===count&&
+                  recordValue.sha256Chunks.every(hash=>typeof hash==="string"&&/^[a-f0-9]{64}$/i.test(hash))){
+                for(let index=0;index<count;index++){
+                  chunkPending++;
+                  const chunkKey=key+":chunk:"+index;
+                  const chunkRequest=store.getKey(chunkKey);
+                  chunkRequest.onsuccess=()=>{
+                    if(chunkRequest.result===undefined)valid=false;
+                    chunkPending--;
+                    finalize();
+                  };
+                  chunkRequest.onerror=()=>{valid=false;chunkPending--;finalize();};
+                }
+              }else{
+                valid=false;
+              }
+              finalize();
+            };
+            recordRequest.onerror=()=>{recordDone=true;recordValue=null;valid=false;finalize();};
+          }else{
+            // Normal assets are checked by key and lightweight metadata only.
+            // Existing Blob bytes remain on disk and are not materialized here.
+            recordDone=true;
+            finalize();
+          }
+        };
+        metaRequest.onerror=()=>{metaDone=true;metaValue=null;valid=false;finalize();};
+      }
+      tx.oncomplete=finish;
+      tx.onerror=()=>reject(tx.error||new Error("保存状態の確認に失敗しました"));
+      tx.onabort=()=>reject(tx.error||new Error("保存状態の確認が中断されました"));
+    });
+  }
+
+  async function installed(region){
+    const inspection=await inspectInstalled(region);
+    return inspection.status==="complete"?inspection.manifest:null;
+  }'''
+
+def replace_once(source: str, old: str, new: str, label: str) -> str:
+    if new in source:return source
+    count=source.count(old)
+    if count!=1:raise ValueError(f"{label}: expected one exact anchor, found {count}")
+    return source.replace(old,new,1)
+
+PMTILES_PREFLIGHT_HELPER = r'''  async function verifyStoredPMTiles(region,storageKey,record){
+    if(!record)return false;
+    if(typeof Blob!=="undefined"&&record instanceof Blob){
+      const legacyMeta=await getStoredValue(storageKey+":meta");
+      return !!legacyMeta&&legacyMeta.region===region&&typeof legacyMeta.version==="string"&&
+        typeof legacyMeta.name==="string"&&!!legacyMeta.name;
+    }
+    if(record.kind!=="pmtiles-chunks")return false;
+    const meta=await getStoredValue(storageKey+":meta");
+    const bytes=Number(record.bytes),chunkBytes=Number(record.chunkBytes),chunkCount=Number(record.chunkCount);
+    if(record.region!==region||!record.version||typeof record.name!=="string"||!record.name||
+        !meta||meta.kind!=="pmtiles-chunks"||meta.region!==region||
+        meta.version!==record.version||meta.name!==record.name||
+        !Number.isSafeInteger(bytes)||bytes<=0||
+        !Number.isSafeInteger(chunkBytes)||chunkBytes<65536||chunkBytes>16777216||
+        !Number.isSafeInteger(chunkCount)||chunkCount!==Math.ceil(bytes/chunkBytes)||chunkCount>100000||
+        record.storedBytes!==bytes||!Array.isArray(record.sha256Chunks)||
+        record.sha256Chunks.length!==chunkCount||
+        record.sha256Chunks.some(hash=>typeof hash!=="string"||! /^[a-f0-9]{64}$/i.test(hash)))return false;
+    const db=await openDB();
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction(STORE),store=tx.objectStore(STORE);
+      let pending=chunkCount,valid=true,finished=false;
+      const finish=()=>{
+        if(finished||pending!==0)return;
+        finished=true;
+        resolve(valid);
+      };
+      for(let index=0;index<chunkCount;index++){
+        const request=store.getKey(storageKey+":chunk:"+index);
+        request.onsuccess=()=>{
+          if(request.result===undefined)valid=false;
+          pending--;
+          finish();
+        };
+        request.onerror=()=>{valid=false;pending--;finish();};
+      }
+      tx.onerror=()=>reject(tx.error||new Error("PMTiles保存状態の確認に失敗しました"));
+      tx.onabort=()=>reject(tx.error||new Error("PMTiles保存状態の確認が中断されました"));
+    });
+  }
+'''
+
+OLD_PM_GETTER = '''  async function getPMTilesSource(region,key){
+    if(!REGION_KEYS.includes(region))throw new Error("未対応の地域です");
+    const manifest=await installed(region);
+    const storageKey=manifest?.assets?.[key]||("region:"+region+":"+key);
+    const record=await getStoredValue(storageKey);
+    return createPMTilesSourceFromRecord(region,storageKey,record);
+  }'''
+
+NEW_PM_GETTER = '''  async function getPMTilesSource(region,key){
+    if(!REGION_KEYS.includes(region))throw new Error("未対応の地域です");
+    // Map tiles remain usable even when another regional asset (e.g. routing JSON) is partial.
+    const manifest=await readManifest(region);
+    const storageKey=manifest?.assets?.[key]||("region:"+region+":"+key);
+    const record=await getStoredValue(storageKey);
+    if(!await verifyStoredPMTiles(region,storageKey,record))return null;
+    return createPMTilesSourceFromRecord(region,storageKey,record);
+  }'''
+
+def patch_data_manager(source: str) -> str:
+    if "async function inspectInstalled(region)" not in source:
+        source=replace_once(source,OLD_INSTALLED,NEW_INSTALLED,"installed inspection")
+    else:
+        required=("async function readManifest(region)","async function inspectInstalled(region)",
+                  'status==="complete"?inspection.manifest:null')
+        missing=[item for item in required if item not in source]
+        if missing:raise ValueError("Existing installed inspection is incomplete: "+", ".join(missing))
+    source=replace_once(source,
+        "previousManifest=await installed(region);",
+        "previousManifest=await readManifest(region);",
+        "preserve cleanup of prior partial manifest")
+    source=replace_once(source,
+        "const manifest=await installed(region);\n      for(const key of manifest?.files||[])referenced.add(key);",
+        "const manifest=await readManifest(region);\n      for(const key of manifest?.files||[])referenced.add(key);",
+        "keep partial manifest referenced during stage cleanup")
+    source=replace_once(source,
+        "await putAsset(key,blob,{name:file.name,type:file.type||blob.type,region,version:pkg.version});",
+        "await putAsset(key,blob,{name:file.name,type:file.type||blob.type,region,version:pkg.version,bytes:file.bytes,sha256:file.sha256||null});",
+        "record expected blob byte count and source hash")
+    source=replace_once(source,
+        '    const manifest=await installed(region);\n    if(manifest?.files)await deleteKeys(manifest.files);',
+        '    const manifest=await readManifest(region);\n    if(manifest?.files)await deleteKeys(manifest.files);',
+        "remove partial installed assets")
+    source=replace_once(source,
+        OLD_PM_GETTER,
+        PMTILES_PREFLIGHT_HELPER+NEW_PM_GETTER,
+        "keep PMTiles map usable with partial regional data")
+    source=replace_once(source,
+        "return {download,cancel,remove,installed,getAsset,getPMTilesSource,storageEstimate,formatBytes,getCatalog};",
+        "return {download,cancel,remove,installed,inspectInstalled,getAsset,getPMTilesSource,storageEstimate,formatBytes,getCatalog};",
+        "export inspectInstalled API")
+    required=('status:"missing"','?"complete":"partial"','status:"partial"',
+        'store.getKey(chunkKey)','const keyRequest=store.getKey(key)','async function verifyStoredPMTiles(region,storageKey,record)', 'const manifest=await readManifest(region);','previousManifest=await readManifest(region);',
+        'const manifest=await readManifest(region);','inspectInstalled,getAsset')
+    missing=[item for item in required if item not in source]
+    if missing:raise ValueError("Data manager installed verification patch incomplete: "+", ".join(missing))
+    return source
+
+APP_STATUS_HELPER = r'''  let installedStatusRevision=0;
+  async function refreshInstalledStatus(){
+    const revision=++installedStatusRevision;
+    const button=$("downloadRegion");
+    if(button&&button.disabled)return;
+    const region=selectedRegion();
+    try{
+      const inspection=await NaviDataManager.inspectInstalled(region);
+      if(revision!==installedStatusRevision||(button&&button.disabled)||region!==selectedRegion())return;
+      const name=regionName[region]||region;
+      if(inspection.status==="complete"){
+        $("downloadStatus").textContent=name+" 保存済み · "+inspection.presentFiles+"/"+inspection.expectedFiles+"ファイル確認 · "+inspection.version;
+      }else if(inspection.status==="partial"){
+        $("downloadStatus").textContent=name+" 一部のみ保存（"+inspection.presentFiles+"/"+inspection.expectedFiles+"ファイル確認）· 再ダウンロードが必要";
+      }else{
+        $("downloadStatus").textContent=name+" は未保存です";
+      }
+    }catch(error){
+      if(revision===installedStatusRevision&&!(button&&button.disabled))
+        $("downloadStatus").textContent="保存状態を確認できません: "+(error&&error.message?error.message:"ストレージエラー");
+    }
+  }
+'''
+
+
+OLD_RETRY_APP = """      const saved = await NaviDataManager.installed("chiba");
+      if (!saved) {
+        throw new Error("千葉県のオフラインデータが見つかりません。先に地域データをダウンロードしてください");
+      }"""
+
+NEW_RETRY_APP = """      const inspection = await NaviDataManager.inspectInstalled("chiba");
+      if (inspection.status === "partial") {
+        await loadOfflineMapOnly("chiba");
+        $("turnInstruction").textContent = "道路データ Safe Mode";
+        status("道路データが一部欠損しています。地図のみ表示中です。設定から地域データを再ダウンロードしてください");
+        return;
+      }
+      if (inspection.status !== "complete") {
+        throw new Error("千葉県のオフラインデータが見つかりません。先に地域データをダウンロードしてください");
+      }"""
+
+OLD_STARTUP_APP = """        const saved=await NaviDataManager.installed("chiba");
+        if(saved){
+          status("保存済みの千葉県データを読み込み中…");
+          await loadOfflineRegion("chiba");
+          $("turnInstruction").textContent="目的地を入力してください";
+          status("千葉県の保存済みオフラインデータを読み込みました。GPS測位後に目的地を検索できます");
+        }else{
+          routeTo("千葉駅");
+        }"""
+
+NEW_STARTUP_APP = """        const inspection=await NaviDataManager.inspectInstalled("chiba");
+        if(inspection.status==="complete"){
+          status("保存済みの千葉県データを読み込み中…");
+          await loadOfflineRegion("chiba");
+          $("turnInstruction").textContent="目的地を入力してください";
+          status("千葉県の保存済みオフラインデータを読み込みました。GPS測位後に目的地を検索できます");
+        }else if(inspection.status==="partial"){
+          showGraphBootSafeMode("千葉県の保存データが一部欠損しています。道路データは読み込まず、地図のみで起動します");
+          try{
+            await loadOfflineMapOnly("chiba");
+          }catch(tileError){
+            status("道路データ Safe Mode · オフライン地図も読み込めません: "+tileError.message);
+          }
+        }else{
+          routeTo("千葉駅");
+        }"""
+
+OLD_RETRY_CATCH = """      console.warn("Manual offline region retry failed", error);
+      showGraphBootSafeMode("道路データの再読み込みに失敗しました。Safe Modeを維持します: " + error.message);"""
+
+NEW_RETRY_CATCH = """      console.warn("Manual offline region retry failed", error);
+      showGraphBootSafeMode("道路データの再読み込みに失敗しました。Safe Modeを維持します: " + error.message);
+      if(!NaviMapLibre.isReady())loadOfflineMapOnly("chiba").catch(tileError=>{
+        status("道路データ Safe Mode · オフライン地図を表示できません: "+tileError.message);
+      });"""
+
+OLD_STARTUP_CATCH = """        console.warn("Offline region restore failed",error);
+        showGraphBootSafeMode("保存データの読み込みに失敗しました。自動再試行を停止しました: " + error.message);"""
+
+NEW_STARTUP_CATCH = """        console.warn("Offline region restore failed",error);
+        showGraphBootSafeMode("保存データの読み込みに失敗しました。自動再試行を停止しました: " + error.message);
+        if(!NaviMapLibre.isReady())loadOfflineMapOnly("chiba").catch(tileError=>{
+          status("道路データ Safe Mode · オフライン地図を表示できません: "+tileError.message);
+        });"""
+
+def patch_app(source: str) -> str:
+    if "async function refreshInstalledStatus()" not in source:
+        source=replace_once(source,
+            """  const selectedRegion=()=>document.querySelector('input[name="region"]:checked')?.value||"chiba";""",
+            """  const selectedRegion=()=>document.querySelector('input[name="region"]:checked')?.value||"chiba";
+"""+APP_STATUS_HELPER,
+            "insert installed status refresh")
+    source=replace_once(source,
+        '$("settingsBtn").addEventListener("click",()=>$("settingsDialog").showModal());',
+        '$("settingsBtn").addEventListener("click",()=>{refreshInstalledStatus();$("settingsDialog").showModal()});',
+        "refresh installed state when settings opens")
+    old_radio_start='''  document.querySelectorAll('input[name="region"]').forEach(el=>el.addEventListener("change",async()=>{'''
+    new_radio='''  document.querySelectorAll('input[name="region"]').forEach(el=>el.addEventListener("change",refreshInstalledStatus));'''
+    if new_radio not in source:
+        start_count=source.count(old_radio_start)
+        if start_count!=1:raise ValueError("region status event: expected one start anchor")
+        end_marker="  }));"
+        start=source.index(old_radio_start)
+        end=source.index(end_marker,start)
+        source=source[:start]+new_radio+source[end+len(end_marker):]
+    source=replace_once(source,
+        '    }finally{btn.disabled=false;$("cancelDownload").disabled=true;refreshStorage()}',
+        '    }finally{btn.disabled=false;$("cancelDownload").disabled=true;refreshStorage();refreshInstalledStatus()}',
+        "refresh complete asset status after download")
+    source=replace_once(source,
+        """    refreshStorage();
+  });
+  document.querySelectorAll('input[name="region"]')""",
+        """    refreshStorage();refreshInstalledStatus();
+  });
+  document.querySelectorAll('input[name="region"]')""",
+        "refresh complete asset status after delete")
+    source=replace_once(source,
+        '  refreshStorage();\n  $("closeSettings")',
+        '  refreshStorage();\n  refreshInstalledStatus();\n  $("closeSettings")',
+        "initial installed state check")
+    source=replace_once(source,OLD_RETRY_APP,NEW_RETRY_APP,"partial region retry goes to map-only Safe Mode")
+    source=replace_once(source,OLD_STARTUP_APP,NEW_STARTUP_APP,"partial region startup goes to map-only Safe Mode")
+    source=replace_once(source,OLD_RETRY_CATCH,NEW_RETRY_CATCH,"retry failure preserves map-only fallback")
+    source=replace_once(source,OLD_STARTUP_CATCH,NEW_STARTUP_CATCH,"startup failure preserves map-only fallback")
+    if "button&&button.disabled" not in source or "一部のみ保存" not in source or 'NaviDataManager.inspectInstalled("chiba")' not in source or 'loadOfflineMapOnly("chiba")' not in source:
+        raise ValueError("App installed status UI patch incomplete")
+    return source
+
+def patch_index(source: str) -> str:
+    return replace_once(source,
+        'id="downloadStatus" class="download-status" role="status">地域データはまだ保存されていません。</div>',
+        'id="downloadStatus" class="download-status" role="status">地域データの保存状態を確認中…</div>',
+        "replace fixed false download status")
+
+def write_atomic(path: Path, content: str) -> None:
+    mode=stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644
+    fd,temp=tempfile.mkstemp(prefix=path.name+".",suffix=".tmp",dir=path.parent)
+    try:
+        with os.fdopen(fd,"w",encoding="utf-8",newline="") as stream:stream.write(content)
+        os.chmod(temp,mode);os.replace(temp,path)
+    except Exception:
+        try:os.unlink(temp)
+        except OSError:pass
+        raise
+
+def patch_app_dir(root: Path) -> bool:
+    targets={
+        "js/data-manager.js":(patch_data_manager,root/"js/data-manager.js"),
+        "js/app.js":(patch_app,root/"js/app.js"),
+        "index.html":(patch_index,root/"index.html")
+    }
+    updated={}
+    for label,(transform,path) in targets.items():
+        if not path.is_file():raise FileNotFoundError("Missing "+label)
+        before=path.read_text(encoding="utf-8")
+        after=transform(before)
+        updated[path]=(before,after)
+    changed=any(before!=after for before,after in updated.values())
+    for path,(before,after) in updated.items():
+        if before!=after:write_atomic(path,after)
+    return changed
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--app-dir",required=True,type=Path)
+    args=parser.parse_args()
+    changed=patch_app_dir(args.app_dir)
+    print("Installed asset integrity status patch "+("applied" if changed else "already applied"))
+
+if __name__=="__main__":
+    main()
