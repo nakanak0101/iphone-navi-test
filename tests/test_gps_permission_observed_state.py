@@ -19,18 +19,18 @@ class GpsObservedPermissionPatchTests(unittest.TestCase):
     def test_permissions_api_denied_does_not_stop_active_gps(self):
         patched=patch_app(self.app)
         self.assertIn("// Permissions API is advisory.",patched)
-        self.assertNotIn("if (gpsPermissionApiState === \\"denied\\") return false;",patched)
-        self.assertNotIn("gpsPermissionApiState === \\"denied\\") {\n      userWantsGps",patched)
+        self.assertNotIn('if (gpsPermissionApiState === "denied") return false;',patched)
+        self.assertNotIn('gpsPermissionApiState === "denied") {\n      userWantsGps',patched)
 
     def test_real_geolocation_success_restores_observed_permission_and_mismatch(self):
         patched=patch_app(self.app)
         self.assertIn('gpsDiagnosticState.permission = "granted";',patched)
-        self.assertIn("gpsLastActualPermissionState = \\"granted\\";",patched)
+        self.assertIn('gpsLastActualPermissionState = "granted";',patched)
         self.assertIn("refreshGpsPermissionMismatch();",patched)
 
     def test_code_one_is_the_only_actual_permission_denial(self):
         patched=patch_app(self.app)
-        self.assertIn("if (code === 1) {\n      gpsDiagnosticState.permission = \\"denied\\";",patched)
+        self.assertIn('if (code === 1) {\n      gpsDiagnosticState.permission = "denied";',patched)
 
     def test_permission_retry_is_rate_limited_and_events_are_bounded(self):
         patched=patch_app(self.app)
