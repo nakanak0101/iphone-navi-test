@@ -377,28 +377,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
   window.NaviDecompressMemoryLab = Object.freeze({
     executeMode, persistCheckpoint, readPreviousCheckpoint, readResults, refreshSavedSourceAvailability
   });
-})();Bytes,
-      expandedMiB: Number(mib),
-      buildId: previousCheckpoint.buildId,
-      complete: previousCheckpoint.complete
-    }, null, 2);
-    statusNode.textContent = "前回記録 · " + previousCheckpoint.mode + " · " + mib + " MiB · BUILD_ID " + previousCheckpoint.buildId;
-  }
-  if (requestedMode) {
-    statusNode.textContent = "指定モード " + requestedMode + " · 実行ボタンを押すと開始します（自動実行しません）";
-    const selectedButton = document.getElementById("run" + requestedMode);
-    if (selectedButton) selectedButton.classList.add("primary");
-  }
-  document.getElementById("copyResult").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(resultNode.textContent);
-      statusNode.textContent = "数値結果をコピーしました";
-    } catch (_) {
-      statusNode.textContent = "コピーできませんでした";
-    }
-  });
-
-  window.NaviDecompressMemoryLab = Object.freeze({ executeMode, persistCheckpoint, readPreviousCheckpoint });
 })();
 </script>
 </body>
