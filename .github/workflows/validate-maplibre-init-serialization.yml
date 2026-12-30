@@ -1,0 +1,128 @@
+name: Validate serialized MapLibre initialization
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Run containing the verified PR-D2 GPS state-machine candidate"
+        required: true
+        default: "52628625493"
+        type: string
+  push:
+    branches: [fix/maplibre-init-serialization-20261230]
+    paths:
+      - "tools/apply_maplibre_init_serialization.py"
+      - "tests/maplibre-init-serialization.test.js"
+      - "tests/test_maplibre_init_patch.py"
+      - "docs/MAPLIBRE_INIT_SERIALIZATION.md"
+      - ".github/workflows/validate-maplibre-init-serialization.yml"
+  pull_request:
+    branches: [fix/safe-mode-gps-follow-locate-20261228]
+    paths:
+      - "tools/apply_maplibre_init_serialization.py"
+      - "tests/maplibre-init-serialization.test.js"
+      - "tests/test_maplibre_init_patch.py"
+      - "docs/MAPLIBRE_INIT_SERIALIZATION.md"
+      - ".github/workflows/validate-maplibre-init-serialization.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: maplibre-init-serialization-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-maplibre-init-serialization:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SOURCE_DIR: ${{ github.workspace }}/.tmp/source
+      PACKAGE_DIR: ${{ github.workspace }}/.tmp/package
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Download the verified GPS state-machine candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: run169-gps-state-machine-candidate-package
+          path: ${{ github.workspace }}/.tmp/source
+          run-id: ${{ github.event.inputs.source_run_id || '52628625493' }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract verified candidate ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$PACKAGE_DIR"
+          PACKAGE_ZIP=$(find "$SOURCE_DIR" -maxdepth 1 -type f -name '*.zip' -print -quit)
+          test -n "$PACKAGE_ZIP"
+          unzip -tq "$PACKAGE_ZIP"
+          unzip -q "$PACKAGE_ZIP" -d "$PACKAGE_DIR"
+          test -s "$PACKAGE_DIR/js/app.js"
+      - name: Apply MapLibre serialization patch twice
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_maplibre_init_serialization.py --app-dir "$PACKAGE_DIR"
+          cp "$PACKAGE_DIR/js/maplibre-adapter.js" "$RUNNER_TEMP/adapter.after-first"
+          python tools/apply_maplibre_init_serialization.py --app-dir "$PACKAGE_DIR"
+          cmp "$RUNNER_TEMP/adapter.after-first" "$PACKAGE_DIR/js/maplibre-adapter.js"
+      - name: Test duplicate, replacement and failed initialization races
+        run: node tests/maplibre-init-serialization.test.js "$PACKAGE_DIR/js/maplibre-adapter.js"
+      - name: Test patch contract and existing MapLibre GPS behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tests/test_maplibre_init_patch.py "$PACKAGE_DIR" -v
+          node tests/maplibre-safe-mode-gps-follow.test.js "$PACKAGE_DIR/js/maplibre-adapter.js"
+          node tests/maplibre-gps-diagnostics.test.js "$PACKAGE_DIR/js/maplibre-adapter.js"
+      - name: Check runtime JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in "$PACKAGE_DIR"/js/*.js "$PACKAGE_DIR"/vendor/*.js "$PACKAGE_DIR"/sw.js; do
+            node --check "$file"
+          done
+      - name: Regenerate build fingerprint and candidate provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/generate_runtime_build_id.py --app-dir "$PACKAGE_DIR"
+          echo 'TEST CANDIDATE ONLY — NOT A RELEASE. MapLibre init serialization; no Pages/Firebase deployment.' > "$PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          chmod 0644 "$PACKAGE_DIR/TEST_CANDIDATE_NOT_RELEASE.txt"
+          python tools/regenerate_candidate_build_info.py \
+            --app-dir "$PACKAGE_DIR" \
+            --github-sha "$GITHUB_SHA" \
+            --pr-head-sha "$PR_HEAD_SHA" \
+            --base-sha "$BASE_SHA" \
+            --event "$GITHUB_EVENT_NAME" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
+          python tools/verify_final_package.py "$PACKAGE_DIR"
+      - name: Package and verify final extracted ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PACKAGE_DIR"
+          zip -qr "$RUNNER_TEMP/run169-maplibre-init-serialization.zip" .
+          unzip -tq "$RUNNER_TEMP/run169-maplibre-init-serialization.zip"
+          mkdir -p "$RUNNER_TEMP/extracted"
+          unzip -q "$RUNNER_TEMP/run169-maplibre-init-serialization.zip" -d "$RUNNER_TEMP/extracted"
+          python "$GITHUB_WORKSPACE/tools/verify_final_package.py" "$RUNNER_TEMP/extracted"
+          sha256sum "$RUNNER_TEMP/run169-maplibre-init-serialization.zip" | tee "$RUNNER_TEMP/maplibre-init.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: run169-maplibre-init-serialization-candidate
+          path: ${{ runner.temp }}/run169-maplibre-init-serialization.zip
+          if-no-files-found: error
+          retention-days: 14
