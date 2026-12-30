@@ -58,11 +58,21 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
 <li>計測値が揃うまで、原因をメモリ不足・OOMと断定しません。</li>
 </ul>
 </div>
+<script src="./js/build-id.js"></script>
 <script>
 (() => {
   "use strict";
   const DATA_URL = "./data/regions/chiba/chiba-routing.json.gz";
   const CHECKPOINT = 32 * 1024 * 1024;
+  const EXPERIMENT_KEY = "iphone-navi:decompress-experiment:v1";
+  const GRAPH_BOOT_MARKER_KEY = "iphone-navi:graph-boot:v1";
+  const buildId = typeof window.NAVI_BUILD_ID === "string" ? window.NAVI_BUILD_ID : "unknown";
+  const queryModeMatch = /^decompress-(E[1-5])$/i.exec(
+    new URLSearchParams(location.search).get("exp") || ""
+  );
+  const requestedMode = queryModeMatch ? queryModeMatch[1].toUpperCase() : null;
+  let activeMode = null;
+  let activeExpandedBytes = 0;
   let busy = false;
   const statusNode = document.getElementById("status");
   const resultNode = document.getElementById("result");
@@ -77,13 +87,62 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       return null;
     }
   }
+  function persistCheckpoint(mode, expandedBytes, complete = false) {
+    if (!mode || !["E1","E2","E3","E4","E5"].includes(mode) ||
+        !Number.isSafeInteger(expandedBytes) || expandedBytes < 0) return false;
+    const record = {
+      schemaVersion: 1,
+      mode,
+      expandedBytes,
+      buildId,
+      updatedAt: Date.now(),
+      complete: !!complete
+    };
+    try {
+      localStorage.setItem(EXPERIMENT_KEY, JSON.stringify(record));
+      // When an app graph-boot marker already exists, append the checkpoint
+      // without creating or replacing a normal startup marker.
+      const raw = localStorage.getItem(GRAPH_BOOT_MARKER_KEY);
+      if (raw) {
+        try {
+          const marker = JSON.parse(raw);
+          if (marker && marker.schemaVersion === 1 &&
+              typeof marker.region === "string" &&
+              typeof marker.phase === "string" &&
+              Number.isFinite(marker.attemptedAt)) {
+            marker.decompressExperiment = record;
+            localStorage.setItem(GRAPH_BOOT_MARKER_KEY, JSON.stringify(marker));
+          }
+        } catch (_) {}
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+  function readPreviousCheckpoint() {
+    try {
+      const raw = localStorage.getItem(EXPERIMENT_KEY);
+      if (!raw) return null;
+      const value = JSON.parse(raw);
+      if (!value || value.schemaVersion !== 1 ||
+          !["E1","E2","E3","E4","E5"].includes(value.mode) ||
+          !Number.isSafeInteger(value.expandedBytes) || value.expandedBytes < 0 ||
+          typeof value.buildId !== "string") return null;
+      return value;
+    } catch (_) {
+      return null;
+    }
+  }
   function updateProgress(bytes) {
+    activeExpandedBytes = bytes;
     const mib = bytes / (1024 * 1024);
     statusNode.textContent = "展開済み " + bytes + " bytes · " + mib.toFixed(1) + " MiB";
   }
   function publishCheckpoint(bytes, nextCheckpoint, total) {
     if (bytes >= nextCheckpoint) {
       updateProgress(bytes);
+      persistCheckpoint(activeMode, bytes, false);
       return nextCheckpoint + CHECKPOINT;
     }
     return nextCheckpoint;
@@ -168,6 +227,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
         !confirm("この実験は大量のメモリを使用し、Safariが終了する可能性があります。続行しますか？")) {
       return { cancelled: true, mode };
     }
+    activeMode = mode;
+    activeExpandedBytes = 0;
+    persistCheckpoint(mode, 0, false);
     const started = performance.now();
     const beforeHeap = heapBytes();
     const opened = await openGzip(fetcher);
@@ -206,6 +268,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     }
     const afterHeap = heapBytes();
     const elapsedMs = Math.round(performance.now() - started);
+    activeExpandedBytes = result.expandedBytes;
+    persistCheckpoint(mode, result.expandedBytes, true);
     return {
       mode,
       compressedBytes: opened.compressedBytes,
@@ -241,16 +305,35 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       statusNode.textContent = "計測完了 · " + result.mode;
       progressNode.style.width = "100%";
     } catch (error) {
+      persistCheckpoint(mode, activeExpandedBytes, false);
       statusNode.textContent = "計測失敗";
       resultNode.textContent = JSON.stringify({
         phase: "failed",
-        error: error && error.message ? error.message : "unknown"
+        error: "展開実験に失敗しました。最後のチェックポイントを確認してください"
       }, null, 2);
     } finally {
+      activeMode = null;
       setBusy(false);
     }
   }
   buttons.forEach(button => button.addEventListener("click", () => run(button.id.slice(-2))));
+  const previousCheckpoint = readPreviousCheckpoint();
+  if (previousCheckpoint) {
+    const mib = (previousCheckpoint.expandedBytes / (1024 * 1024)).toFixed(1);
+    resultNode.textContent = JSON.stringify({
+      previousMode: previousCheckpoint.mode,
+      expandedBytes: previousCheckpoint.expandedBytes,
+      expandedMiB: Number(mib),
+      buildId: previousCheckpoint.buildId,
+      complete: previousCheckpoint.complete
+    }, null, 2);
+    statusNode.textContent = "前回記録 · " + previousCheckpoint.mode + " · " + mib + " MiB · BUILD_ID " + previousCheckpoint.buildId;
+  }
+  if (requestedMode) {
+    statusNode.textContent = "指定モード " + requestedMode + " · 実行ボタンを押すと開始します（自動実行しません）";
+    const selectedButton = document.getElementById("run" + requestedMode);
+    if (selectedButton) selectedButton.classList.add("primary");
+  }
   document.getElementById("copyResult").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(resultNode.textContent);
@@ -260,7 +343,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     }
   });
 
-  window.NaviDecompressMemoryLab = Object.freeze({ executeMode });
+  window.NaviDecompressMemoryLab = Object.freeze({ executeMode, persistCheckpoint, readPreviousCheckpoint });
 })();
 </script>
 </body>
