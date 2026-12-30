@@ -23,8 +23,10 @@ function makeGpsHarness({ graphRegion = null, userInteracted = false } = {}) {
     locateBtn: { setAttribute(name, value) { this[name] = value; } }
   };
   const context = {
+    mapInteracted: !!userInteracted,
+    cameraFollowEnabled: false,
     watching: false,
-    safeModeFirstGpsFixPending: true,
+    safeModeGpsFollowEnabled: true,
     gpsPermissionDenied: false,
     gpsFilter: {
       reset() {},
@@ -37,10 +39,11 @@ function makeGpsHarness({ graphRegion = null, userInteracted = false } = {}) {
     NaviOSMGraph: { nearestSegments() { return []; } },
     NaviMapLibre: {
       isReady() { return true; },
-      hasUserInteractedWithMap() { return userInteracted; },
+      hasUserInteractedWithMap() { return context.mapInteracted; },
+      setGpsFollowEnabled(value) { context.cameraFollowEnabled = !!value; },
       setGps(...args) { calls.push(args); },
       centerOnGps() { return true; },
-      resetUserInteraction() {}
+      resetUserInteraction() { context.mapInteracted = false; }
     },
     NaviMap: { setPosition() {} },
     NaviNavigation: { createProgressMonitor() { return {}; } },
@@ -61,7 +64,7 @@ function makeGpsHarness({ graphRegion = null, userInteracted = false } = {}) {
 
 const sample = { lon: 140.1, lat: 35.6, accuracy: 9, speed: 0, heading: null, timestamp: Date.now() };
 
-// Safe Mode first accepted fix centers once; later fixes update marker only.
+// Safe Mode follows every accepted position until a user map gesture.
 {
   const h = makeGpsHarness();
   h.context.handleGpsPosition(sample);
@@ -71,7 +74,7 @@ const sample = { lon: 140.1, lat: 35.6, accuracy: 9, speed: 0, heading: null, ti
   assert.equal(h.context.safeModeFirstGpsFixPending, false);
   h.context.handleGpsPosition({ ...sample, timestamp: Date.now() + 1 });
   assert.equal(h.calls.length, 2);
-  assert.equal(h.calls[1][4].center, false);
+  assert.equal(h.calls[1][4].center, true);
 }
 
 // A user gesture before the first fix suppresses automatic recentering.
