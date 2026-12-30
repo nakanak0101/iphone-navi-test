@@ -29,3 +29,11 @@
 - The manual lab is optional, standalone and default-off. It fetches the regional routing gzip with cache:no-store, reads no IndexedDB and does not print route records or coordinates.
 - No iPhone physical test is claimed by CI. Real iPhone Safari must verify GPS, installed status, camera behavior, and E1-E5 memory/termination.
 - This branch is disposable test integration only. Keep Draft; do not merge, publish GitHub Pages or deploy Firebase.
+
+
+## Build provenance semantics (L2)
+- `githubSha` is the exact commit checked out by the workflow that built the package.
+- For a push event, `prHeadSha` and `baseSha` are null. They are populated only for a real pull_request event.
+- `integrationHead` identifies the N4 cumulative integration baseline; `sourceCommit` identifies the source PR #86 package commit; `parentArtifactRunId` identifies the workflow run that produced the source ZIP.
+- `sourceArtifactRunId` remains as a compatibility alias of `parentArtifactRunId`.
+- Field definitions and verification rules are in `docs/BUILD_INFO_FIELDS.md`.
