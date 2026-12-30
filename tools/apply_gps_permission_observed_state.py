@@ -192,7 +192,7 @@ NEW_STOP = '''  function stopGpsWatch(announce = true) {
     recordGpsEvent("stop");
     NaviGPS.stop();'''
 OLD_START_REQUEST = '''    const started = NaviGPS.start(handleGpsPosition, handleGpsWatchError);'''
-NEW_START_REQUEST = '''    recordGpsEvent(gpsPermissionApiState === "denied" ? "watchdog" : "request");
+NEW_START_REQUEST = '''    recordGpsEvent("request");
     const started = NaviGPS.start(handleGpsPosition, handleGpsWatchError);'''
 
 def replace_once(source: str, old: str, new: str, label: str) -> str:
