@@ -31,6 +31,7 @@ function makeGpsHarness({ graphRegion = null, userInteracted = false } = {}) {
     gpsState: "active",
     gpsDiagnosticState: { callbacks: 0, accepted: 0, rejected: 0, state: "idle" },
     gpsLastActivityAt: 0,
+    publishGpsProbeState() {},
     gpsFilter: {
       reset() {},
       push(raw) { return { accepted: true, position: { ...raw } }; }
