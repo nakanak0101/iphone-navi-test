@@ -55,7 +55,30 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
 <button class="primary" id="runE1">E1 · gzip展開してバイト数だけ数え、破棄（最小保持）</button>
 <button id="runE2">E2 · Response.text()で全体を文字列化（現行方式に近い）</button>
 <button id="runE3">E3 · TextDecoderで逐次デコードし、文字列を連結</button>
-<button id="runE4">E4 · 展開チャンクを保持してBlob化（文字列化なし）</but(() => {
+<button id="runE4">E4 · 展開チャンクを保持してBlob化（文字列化なし）</button>
+<button id="runE5">E5 · 文字列化後にJSON.parse（オブジェクト生成を追加）</button>
+<small>E2〜E5は実行のたびに確認ダイアログを表示します。</small>
+</div>
+<div class="card">
+<strong>結果（数値のみ）</strong>
+<pre id="result">まだ計測していません。</pre>
+<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>モード</th><th>取得元</th><th>結果</th><th>展開bytes</th><th>時間ms</th></tr></thead><tbody id="resultMatrix"></tbody></table>
+<button id="copyResult">計測結果をコピー</button>
+</div>
+<div class="card">
+<strong>計測上の注意</strong>
+<ul class="subtitle">
+<li>heap値はperformance.memoryが提供された場合のJavaScriptヒープ推定値です。Safariでは取得できない場合があります。</li>
+<li>JavaScriptヒープはWebKitプロセス全体のRAM、GPU、Blob、ネイティブ領域、ピークRSSを表しません。</li>
+<li>progressの32MiB単位の更新は処理進捗であり、OSメモリの値ではありません。</li>
+<li>E5はJSON.parseまでで、NaviOSMGraph.toGraph()によるグラフ変換は行いません。</li>
+<li>計測値が揃うまで、原因をメモリ不足・OOMと断定しません。</li>
+</ul>
+</div>
+<script src="./js/build-id.js"></script>
+<script src="./js/data-manager.js"></script>
+<script>
+(() => {
   "use strict";
   const DATA_URL = "./data/regions/chiba/chiba-routing.json.gz";
   const REGION = "chiba", ASSET_KEY = "chiba-routing";
