@@ -259,7 +259,7 @@ def patch_data_manager(source: str) -> str:
         missing=[item for item in required if item not in source]
         if missing:raise ValueError("deep inspection API is incomplete: "+", ".join(missing))
     else:
-        source=replace_once(source,"  async function installed(region){",DEEP_HELPER+"\\n  async function installed(region){",
+        source=replace_once(source,"  async function installed(region){",DEEP_HELPER+"\n  async function installed(region){",
                             "deep inspection insertion")
     source=replace_once(source,
         "inspectInstalled,getAsset",
@@ -287,14 +287,14 @@ def patch_app(source: str) -> str:
 
 """
     source=source.replace(anchor,block+anchor,1)
-    const statusAnchor="const message=formatInstalledStatus(region,inspection);"
-    if(source.count(statusAnchor)!=1):
+    status_anchor="const message=formatInstalledStatus(region,inspection);"
+    if source.count(status_anchor)!=1:
         raise ValueError("expected one installed-status message selection")
-    statusReplacement="""const deep=lastDeepInspectionByRegion[region];
+    status_replacement="""const deep=lastDeepInspectionByRegion[region];
       const message=deep&&deep.version===inspection.version
         ?formatDeepInspectionStatus(region,deep)
         :formatInstalledStatus(region,inspection);"""
-    source=source.replace(statusAnchor,statusReplacement,1)
+    source=source.replace(status_anchor,status_replacement,1)
     return source
 
 def patch_index(source: str) -> str:
