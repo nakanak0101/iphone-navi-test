@@ -203,12 +203,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node tests/address-search-regression.test.js
+          (cd "$PACKAGE_DIR" && node "$GITHUB_WORKSPACE/tests/address-search-regression.test.js")
           node tests/navigation-lifecycle-contracts.test.js
           node tests/navigation-ux-contracts.test.js
           node tests/track-storage-contracts.test.js
-          node tests/storage-persistence.test.js
-          node tests/storage-preflight.test.js
+          node tests/storage-persistence.test.js "$PACKAGE_DIR"
+          node tests/storage-preflight.test.js "$PACKAGE_DIR"
           node tests/service-worker-build-id.test.js "$PACKAGE_DIR/sw.js"
 
       - name: Run BUILD_ID, verifier and provenance unit tests
