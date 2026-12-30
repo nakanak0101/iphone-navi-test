@@ -231,8 +231,8 @@ def patch_app(source: str) -> str:
     source=replace_once(source,OLD_NO_GEO,NEW_NO_GEO,"no-Geolocation diagnostics")
     source=replace_expected(source,OLD_NO_PERMISSIONS,NEW_NO_PERMISSIONS,2,"no-Permissions diagnostics")
     source=source.replace(OLD_RESTART_DENIED,"")  # every API-only watchdog denial gate is removed; real retries are rate-limited in startGpsWatch
-    source=replace_once(source,OLD_START_DENIED,NEW_START_DENIED,"rate-limit real GPS retry requests")
-    source=replace_once(source,OLD_LOCATE_DENIED,"","allow locate to make an actual GPS request")
+    source=source.replace(OLD_START_DENIED,NEW_START_DENIED)
+    source=source.replace(OLD_LOCATE_DENIED,"")
     source=replace_once(source,OLD_STOP,NEW_STOP,"record explicit GPS stop")
     source=replace_once(source,OLD_START_REQUEST,NEW_START_REQUEST,"record GPS start request")
     return source
