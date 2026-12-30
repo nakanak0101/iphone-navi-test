@@ -10,6 +10,8 @@ from pathlib import Path
 
 INTEGRATION_BRANCH = "integration/run169-n4-cumulative-device-candidate-20261231"
 SOURCE_RUN_ID = "52740415122"
+INTEGRATION_HEAD = "1dd8699a8f0d6601426382dceabdccae0bcef0a9"
+SOURCE_COMMIT = "2dd82148fcfb3ac4df286d6b32fc0483c91b3d77"
 INCLUDED_PRS = [
     {"number": 78, "headCommit": "7398b244575083cb935745389c3d6b4848e9c443"},
     {"number": 79, "headCommit": "d740cf5dde4c870b7b7aa740eeca15a464770e2b"},
@@ -64,6 +66,10 @@ def apply(root: Path) -> dict:
     if not isinstance(info, dict):
         raise ValueError("build-info.json must contain an object")
     info["integrationBranch"] = INTEGRATION_BRANCH
+    info["integrationHead"] = INTEGRATION_HEAD
+    info["parentArtifactRunId"] = SOURCE_RUN_ID
+    info["sourceCommit"] = SOURCE_COMMIT
+    # Retained as a compatibility alias for earlier candidate reports.
     info["sourceArtifactRunId"] = SOURCE_RUN_ID
     info["includedPrs"] = INCLUDED_PRS
     info["derivedCandidate"] = True
@@ -75,6 +81,9 @@ def verify(root: Path) -> dict:
     info = json.loads((root / "data/build-info.json").read_text(encoding="utf-8"))
     expected = {
         "integrationBranch": INTEGRATION_BRANCH,
+        "integrationHead": INTEGRATION_HEAD,
+        "parentArtifactRunId": SOURCE_RUN_ID,
+        "sourceCommit": SOURCE_COMMIT,
         "sourceArtifactRunId": SOURCE_RUN_ID,
         "includedPrs": INCLUDED_PRS,
         "derivedCandidate": True
@@ -90,6 +99,9 @@ def verify(root: Path) -> dict:
         raise ValueError("test-candidate marker does not match includedPrs/integrationBranch")
     return {
         "integrationBranch": INTEGRATION_BRANCH,
+        "integrationHead": INTEGRATION_HEAD,
+        "parentArtifactRunId": SOURCE_RUN_ID,
+        "sourceCommit": SOURCE_COMMIT,
         "sourceArtifactRunId": SOURCE_RUN_ID,
         "includedPrNumbers": [item["number"] for item in INCLUDED_PRS],
         "derivedCandidate": True
