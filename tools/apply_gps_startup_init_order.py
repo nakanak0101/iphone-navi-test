@@ -40,7 +40,7 @@ def patch_app(source: str) -> str:
         declaration=source.find("let "+name)
         if declaration < 0 or declaration > call_index:
             raise ValueError(name+" is not initialized before permission diagnostics startup")
-    if not re.search(r"\\bwatching\\s*=\\s*false", source[:call_index]):
+    if not re.search(r"\bwatching\s*=\s*false", source[:call_index]):
         raise ValueError("watching is not initialized before permission diagnostics startup")
     return source
 
