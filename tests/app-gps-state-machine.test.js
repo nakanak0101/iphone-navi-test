@@ -67,6 +67,7 @@ const context = {
   NaviMapLibre: {
     isReady() { return true; },
     resetUserInteraction() { mapInteractionResets++; },
+    setGpsFollowEnabled() {},
     centerOnGps() { return true; }
   },
   navigator: {
