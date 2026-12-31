@@ -9,7 +9,7 @@ on:
         default: "52740415122"
         type: string
   push:
-    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/n4-decompress-lab-idb-source-20261231, fix/n4-build-info-provenance-20261231, fix/n4-installed-deep-check-20261231, fix/map-viewport-target-20261231, fix/device-feedback-polish-20270101, fix/boot-and-marker-diagnostics-20270101]
+    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/n4-decompress-lab-idb-source-20261231, fix/n4-build-info-provenance-20261231, fix/n4-installed-deep-check-20261231, fix/map-viewport-target-20261231, fix/device-feedback-polish-20270101, fix/boot-and-marker-diagnostics-20270101, experiment/decompress-stream-e6-20270101]
   pull_request:
     branches: [integration/run169-n4-cumulative-device-candidate-20261231]
     paths:
@@ -32,6 +32,11 @@ on:
       - "tools/apply_gps_permission_observed_state.py"
       - "tools/apply_gps_diagnostics_wrap.py"
       - "tools/apply_decompress_checkpoint_patch.py"
+      - "tools/generate-decompress-metadata.js"
+      - "prototypes/v3-stream-converter.js"
+      - "tests/v3-stream-converter.test.js"
+      - "tests/decompress-stream-e6.test.js"
+      - "tests/test_decompress_checkpoint_patch.py"
       - "tools/generate_runtime_build_id.py"
       - "tools/regenerate_candidate_build_info.py"
       - "tools/verify_build_info.py"
@@ -258,6 +263,11 @@ jobs:
           python tests/test_lab_entry_patch.py "$PACKAGE_DIR" -v
           python tests/test_decompress_checkpoint_patch.py "$PACKAGE_DIR" -v
           node tests/decompress-memory-lab.test.js "$PACKAGE_DIR/decompress-memory-lab.html"
+          mkdir -p "$PACKAGE_DIR/prototypes"
+          cp prototypes/v3-stream-converter.js "$PACKAGE_DIR/prototypes/v3-stream-converter.js"
+          node tests/v3-stream-converter.test.js prototypes/v3-stream-converter.js
+          node tools/generate-decompress-metadata.js "$PACKAGE_DIR"
+          node tests/decompress-stream-e6.test.js "$PACKAGE_DIR/decompress-memory-lab.html" "$PACKAGE_DIR/prototypes/v3-stream-converter.js"
 
       - name: Apply truthful boot and GPS marker diagnostics
         shell: bash
