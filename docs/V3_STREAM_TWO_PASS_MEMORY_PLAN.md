@@ -59,3 +59,19 @@ Runs #55–#57's Pass 2 sampler continued into reference CSR/manifest loading an
 
 ## Run #58 measurement artifact
 The cumulative CI run uploads a separate `run169-stream-experiment-metrics` artifact containing raw stage logs and a consolidated `report.json`, separate from the N4 device candidate ZIP.
+
+
+## Run #58 — clean conversion-only RSS and full-data equivalence (2026-12-31)
+GitHub Actions [Run #52956589029](https://github.com/nakanak0101/iphone-navi-test/actions/runs/52956589029) — SUCCESS. The updated verifier stops Pass 2 RSS sampling immediately after `converter.finish()`; the later NAVICSR1 reference load/comparison is a separate phase. A separate `run169-stream-experiment-metrics` artifact (ID `18325628754`) contains the raw logs and `report.json`.
+
+All three full-data configurations matched all 14 NAVICSR1 sections exactly using the same input gzip (77,439,399 compressed bytes; 938,952,415 expanded bytes), with 1,945,027 nodes, 4,173,293 directed edges, 392,282 ways, and 610 restrictions / 598 compiled rows. All final graph arrays total 134,895,267 bytes (~128.6 MiB).
+
+| Configuration | Pass 1 | Pass 2 | Conversion peak RSS |
+|---|---:|---:|---:|
+| One-pass baseline | 9,005 ms | — | 412,114,944 B (~393.0 MiB) |
+| Two-pass, 5,000-edge batch | 16,174 ms | 16,939 ms | 360,243,200 B (~343.6 MiB) |
+| Two-pass, 30,000-edge batch | 16,438 ms | 16,802 ms | 450,306,048 B (~429.4 MiB) |
+
+The 5,000-edge two-pass run therefore had an observed sampled conversion peak 51,871,744 bytes (~49.5 MiB; 12.6%) below the one-pass baseline. Its maximum across Pass 1 and Pass 2 was Pass 2 at ~343.6 MiB. The 30,000-edge profile peaked ~20.0% higher than the 5,000-edge profile. The 5,000-edge two-pass scan took 33,113 ms (33,260 ms including verifier overhead), about 3.69x the one-pass conversion time. The memory improvement costs additional CPU time/energy; whether that trade-off is acceptable on iPhone is unknown.
+
+RSS is sampled every 25ms and is not an OS high-water guarantee; short transient spikes between samples may be missed. These are GitHub Linux runner process RSS values, not iPhone Safari measurements. No physical iPhone result is claimed.
