@@ -139,13 +139,12 @@ def regenerate(root: Path, github_sha: str, pr_head_sha: str | None, base_sha: s
         source = routing_graph["sourcePath"]
         if source != "data/regions/chiba/chiba-routing.json.gz":
             raise ValueError("decompression lab metadata source path mismatch")
-        region = catalog.get("regions", {}).get("chiba", {})
-        files = region.get("files", []) if isinstance(region, dict) else []
-        entry = next((item for item in files if isinstance(item, dict) and item.get("name") == "chiba-routing.json.gz"), None)
-        if not entry:
-            raise ValueError("catalog is missing the Chiba routing gzip entry")
-        if routing_graph["compressedBytes"] != entry.get("bytes") or routing_graph["compressedSha256"] != entry.get("sha256"):
-            raise ValueError("decompression lab metadata does not match the catalog routing gzip")
+        gzip_path = root / source
+        if not gzip_path.is_file():
+            raise ValueError("decompression lab routing gzip is missing")
+        gzip_data = gzip_path.read_bytes()
+        if routing_graph["compressedBytes"] != len(gzip_data) or routing_graph["compressedSha256"] != sha256(gzip_data):
+            raise ValueError("decompression lab metadata does not match the packaged routing gzip")
         for key in ("nodeCount", "edgeCount", "expandedBytes", "wayCount"):
             if not isinstance(routing_graph[key], int) or routing_graph[key] <= 0:
                 raise ValueError("invalid decompression lab metadata field: " + key)
