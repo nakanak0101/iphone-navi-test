@@ -55,12 +55,21 @@ class MapViewportTargetTests(unittest.TestCase):
                 p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                 for p in root.rglob("*") if p.is_file() and p.name != "css/navi.css"
             }
-            css_before = (root / "css/navi.css").read_text(encoding="utf-8")
+            css_path = root / "css/navi.css"
+            candidate_css = css_path.read_text(encoding="utf-8")
+            # The cumulative workflow applies the patch before running this test.
+            # Strip only our final, uniquely marked block in the temporary copy so
+            # the test always exercises a real first application without changing
+            # the actual package under test.
+            if MARKER in candidate_css:
+                candidate_css = candidate_css.split(MARKER, 1)[0].rstrip() + "\n"
+                css_path.write_text(candidate_css, encoding="utf-8")
+            css_before = css_path.read_text(encoding="utf-8")
             self.assertTrue(patch_dir(root))
-            css_once = (root / "css/navi.css").read_text(encoding="utf-8")
+            css_once = css_path.read_text(encoding="utf-8")
             self.assertNotEqual(css_before, css_once)
             self.assertFalse(patch_dir(root))
-            self.assertEqual((root / "css/navi.css").read_text(encoding="utf-8"), css_once)
+            self.assertEqual(css_path.read_text(encoding="utf-8"), css_once)
             after = {
                 p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                 for p in root.rglob("*") if p.is_file() and p.name != "css/navi.css"
