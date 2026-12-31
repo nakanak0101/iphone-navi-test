@@ -58,7 +58,7 @@ def patch_adapter(source: str) -> str:
     try {
       window.maplibregl.removeProtocol("pmtiles");
     } catch (_) {
-      protocol = null;
+      // Keep the still-registered Protocol object for a Safe Mode map-only retry.
       return { released: false, reason: "protocol-unregister-failed" };
     }
     // Dropping the Protocol releases its PMTiles archive map and associated references.
