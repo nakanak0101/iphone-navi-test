@@ -39,6 +39,10 @@ on:
       - "tests/region-load-metadata.test.js"
       - "tests/test_decompress_checkpoint_patch.py"
       - "docs/DECOMPRESS_PHASE1_E6_20270101.md"
+      - "tools/apply_maplibre_memory_release_experiment.py"
+      - "tests/maplibre-memory-release.test.js"
+      - "tests/test_maplibre_memory_release_experiment.py"
+      - "docs/DECOMPRESS_PHASE1_E7_MAPLIBRE_20270101.md"
       - "tools/generate_runtime_build_id.py"
       - "tools/regenerate_candidate_build_info.py"
       - "tools/verify_build_info.py"
@@ -288,6 +292,26 @@ jobs:
           node tests/boot-marker-diagnostics.test.js "$PACKAGE_DIR/js/stage-diagnostics.js"
           (cd "$PACKAGE_DIR" && node "$GITHUB_WORKSPACE/tests/region-load-metadata.test.js")
           echo "PASS: marker pending state is distinct from render failure; boot failures use bounded fixed enums"
+
+      - name: Apply E7 opt-in MapLibre release-before-decompress experiment when present
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f tools/apply_maplibre_memory_release_experiment.py ]]; then
+            echo "SKIP: E7 remains an independent Draft PR"
+            exit 0
+          fi
+          python tools/apply_maplibre_memory_release_experiment.py --app-dir "$PACKAGE_DIR"
+          cp "$PACKAGE_DIR/js/app.js" "$RUNNER_TEMP/e7-first-app.js"
+          cp "$PACKAGE_DIR/js/maplibre-adapter.js" "$RUNNER_TEMP/e7-first-adapter.js"
+          python tools/apply_maplibre_memory_release_experiment.py --app-dir "$PACKAGE_DIR"
+          cmp "$RUNNER_TEMP/e7-first-app.js" "$PACKAGE_DIR/js/app.js"
+          cmp "$RUNNER_TEMP/e7-first-adapter.js" "$PACKAGE_DIR/js/maplibre-adapter.js"
+          python tests/test_maplibre_memory_release_experiment.py "$PACKAGE_DIR"
+          node tests/maplibre-memory-release.test.js "$PACKAGE_DIR/js/maplibre-adapter.js"
+          node --check "$PACKAGE_DIR/js/app.js"
+          node --check "$PACKAGE_DIR/js/maplibre-adapter.js"
+          echo "PASS: E7 is hidden-flag-only; ordinary Safe Mode retry leaves MapLibre active"
 
       - name: Run MapLibre, camera-follow and map-first regressions
         shell: bash
