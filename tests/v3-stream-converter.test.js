@@ -2,6 +2,7 @@
 const assert = require("node:assert/strict");
 const zlib = require("node:zlib");
 const { createV3StreamConverter } = require("../experiments/v3-stream-converter.js");
+const CSR = require("../experiments/csr-graph.js");
 
 const sample = {
   schemaVersion: 3,
@@ -40,6 +41,48 @@ function exact(a, b, label) {
   for (let i = 0; i < a.length; i++) assert.equal(a[i], b[i], label + " at " + i);
 }
 
+function routeParity(streamGraph) {
+  const reference = CSR.create(sample);
+  const converted = {
+    nodeCount: streamGraph.nodeCount,
+    edgeCount: streamGraph.edgeCount,
+    offsets: streamGraph.edgeStart,
+    edgeTarget: streamGraph.edgeTo,
+    edgeLengthKm: streamGraph.km,
+    edgeSpeedKmh: streamGraph.speed,
+    edgeFlags: Uint16Array.from(streamGraph.flags),
+    edgeWay: streamGraph.way,
+    restrictionNodeIds: streamGraph.restrictionNodeIds,
+    restrictionOffsets: streamGraph.restrictionOffsets,
+    restrictionFromWay: streamGraph.restrictionFromWay,
+    restrictionToWay: streamGraph.restrictionToWay,
+    restrictionKind: streamGraph.restrictionKind,
+    restrictionUTurn: streamGraph.restrictionUTurn
+  };
+  for (const [fromExternal, toExternal, fromDense, toDense] of [
+    ["100", "200", 0, 1],
+    ["200", "100", 1, 0],
+    ["200", "300", 1, 2],
+    ["100", "300", 0, 2]
+  ]) {
+    for (const mode of ["shortest", "fastest"]) {
+      for (const avoidTolls of [false, true]) {
+        const options = { avoidTolls };
+        const expected = CSR.findPathTypedDijkstra(reference, fromExternal, toExternal, mode, options);
+        const actual = CSR.findPathTypedDijkstra(converted, fromDense, toDense, mode, options);
+        assert.equal(actual === null, expected === null,
+          "streamed route reachability differs for " + fromExternal + " -> " + toExternal);
+        if (expected) {
+          assert(Math.abs(actual.cost - expected.cost) < 1e-8,
+            "streamed route cost differs for " + fromExternal + " -> " + toExternal);
+          assert.equal(actual.edgePath.length, expected.edgePath.length);
+        }
+      }
+    }
+  }
+}
+
+
 const json = JSON.stringify(sample);
 for (const sizes of [[1], [2, 3, 5, 7, 11], [31, 257, 1024]]) {
   const graph = feedInChunks(Buffer.from(json), sizes);
@@ -57,6 +100,7 @@ for (const sizes of [[1], [2, 3, 5, 7, 11], [31, 257, 1024]]) {
   assert.equal(graph.names[1], "A");
   assert.equal(graph.names[2], "B");
   assert.equal(graph.metadata.note, "quotes \" and unicode 千葉");
+  routeParity(graph);
   assert.equal(graph.turnRestrictionStats.seen, 3);
   assert.equal(graph.turnRestrictionStats.compiled, 2);
   assert.equal(graph.turnRestrictionStats.skipped.fromWayMissing, 1);
