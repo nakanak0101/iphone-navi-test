@@ -23,7 +23,8 @@ const cursor=N*4;
 const degree=N*4;
 const restrictions=R*4+(R+1)*4+T*(4+4+1+1);
 const onePassUpper=nodeArrays+nodeHash+edgeBlocks+edgeFinal+offsets+cursor+restrictions;
-const twoPassFloor=nodeArrays+nodeHash+degree+offsets+cursor+edgeFinal+restrictions;
+const pass1ArrayWorkspace=nodeArrays+nodeHash+degree;
+const twoPassFloor=nodeArrays+nodeHash+offsets+cursor+edgeFinal+restrictions;
 const mib=n=>+(n/1048576).toFixed(2);
 console.log("ALLOCATION MODEL (MiB; not measured RAM/RSS)");
 console.log(JSON.stringify({
