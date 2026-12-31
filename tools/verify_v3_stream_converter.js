@@ -37,7 +37,8 @@ input.on("end", () => {
   try {
     const graph = converter.finish();
     samplePeak();
-    const finishAt = Date.now();
+    const conversionPeakRssBytes = peakRss;
+    const conversionFinishedAt = Date.now();
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     const data = fs.readFileSync(csrPath);
     function section(name, Type) {
@@ -86,6 +87,9 @@ input.on("end", () => {
         expectedCompiled: manifest.turnRowsCompiled, expectedSkipped: manifest.turnRelationsSkipped
       }));
     }
+    samplePeak();
+    const verificationPeakRssBytes = peakRss;
+    const verifiedAt = Date.now();
     clearInterval(sampleTimer);
     console.log("PASS counts: nodes=" + graph.nodeCount + " edges=" + graph.edgeCount +
       " ways=" + graph.wayCount + " restrictions=" + graph.turnRestrictionStats.seen +
@@ -106,8 +110,10 @@ input.on("end", () => {
       turnRelations: graph.turnRestrictionStats.seen,
       compiledTurnRows: graph.turnRestrictionStats.compiled,
       typedArrayBytes: arrayBytes,
-      elapsedMs: finishAt - startedAt,
-      peakRssBytes: peakRss
+      conversionElapsedMs: conversionFinishedAt - startedAt,
+      verificationElapsedMs: verifiedAt - conversionFinishedAt,
+      conversionPeakRssBytes,
+      verificationPeakRssBytes
     }));
   } catch (error) {
     clearInterval(sampleTimer);
