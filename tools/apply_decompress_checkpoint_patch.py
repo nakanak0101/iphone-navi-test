@@ -52,6 +52,17 @@ def patch_app(source: str) -> str:
     if "function formatDecompressCheckpointSummary(marker)" in source:
         if "const checkpointSummary = formatDecompressCheckpointSummary(priorGraphBootAttempt);" not in source:
             raise ValueError("decompression checkpoint formatter is only partially integrated")
+        old_modes = '["E1", "E2", "E3", "E4", "E5"]'
+        new_modes = '["E1", "E2", "E3", "E4", "E5", "E6"]'
+        if old_modes in source:
+            if source.count(old_modes) != 1:
+                raise ValueError("decompression checkpoint mode allow-list is ambiguous")
+            source = source.replace(old_modes, new_modes, 1)
+        required = (new_modes, 'record.mode === "E6"', "record.elapsedThroughHeartbeatMs",
+                    "record.nodeCount", "record.edgeCount")
+        missing = [item for item in required if item not in source]
+        if missing:
+            raise ValueError("E6 checkpoint summary integration is incomplete: " + ", ".join(missing))
         return source
     source=replace_once(source,OLD_ANCHOR,NEW_ANCHOR,"insert decompression checkpoint summary")
     source=replace_once(source,OLD_SHOW_PRIOR,NEW_SHOW_PRIOR,"include checkpoint summary in Safe Mode")
