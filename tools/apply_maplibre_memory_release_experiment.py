@@ -85,6 +85,75 @@ def patch_adapter(source: str) -> str:
         raise ValueError("MapLibre memory-release API is incomplete: " + ", ".join(missing))
     return source
 
+def patch_lab(source: str) -> str:
+    anchor = '  document.getElementById("copyResult").addEventListener("click", async () => {'
+    helper = """  function readMapReleaseExperimentForDiagnostics() {
+    const key = "iphone-navi:map-release-experiment:v1";
+    const modes = ["map-active", "map-released"];
+    const phases = ["retry", "fetch", "decompress", "parse", "convert", "poi", "addresses", "tiles"];
+    const reasons = ["not-ready", "protocol-unregister-unavailable", "map-remove-failed",
+      "protocol-unregister-failed", "released", "unknown"];
+    const outcomes = ["in-progress", "success", "failed"];
+    const integer = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return null;
+      const record = JSON.parse(raw);
+      if (!record || record.schemaVersion !== 1 || !modes.includes(record.mode)) return null;
+      return {
+        schemaVersion: 1,
+        mode: record.mode,
+        buildId: typeof record.buildId === "string" && record.buildId.length <= 64 ? record.buildId : "unknown",
+        startedAt: integer(record.startedAt),
+        phase: phases.includes(record.phase) ? record.phase : "unknown",
+        phaseStartedAt: integer(record.phaseStartedAt),
+        mapWasReady: typeof record.mapWasReady === "boolean" ? record.mapWasReady : null,
+        releaseAttempted: record.releaseAttempted === true,
+        releaseSucceeded: record.releaseSucceeded === true,
+        releaseReason: reasons.includes(record.releaseReason) ? record.releaseReason : null,
+        releaseDurationMs: integer(record.releaseDurationMs),
+        decompressStartedAt: integer(record.decompressStartedAt),
+        decompressCompletedAt: integer(record.decompressCompletedAt),
+        decompressDurationMs: integer(record.decompressDurationMs),
+        outcome: outcomes.includes(record.outcome) ? record.outcome : "in-progress",
+        failedAt: integer(record.failedAt),
+        failedPhase: phases.includes(record.failedPhase) ? record.failedPhase : null,
+        finishedAt: integer(record.finishedAt),
+        mapReadyAfter: typeof record.mapReadyAfter === "boolean" ? record.mapReadyAfter : null
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+"""
+    if "function readMapReleaseExperimentForDiagnostics()" not in source:
+        if source.count(anchor) != 1:
+            raise ValueError("lab diagnostics-copy anchor is missing or ambiguous")
+        source = source.replace(anchor, helper + anchor, 1)
+    old = "navigator.clipboard.writeText(JSON.stringify({ current: resultNode.textContent, results: readResults(), checkpoint: readPreviousCheckpoint() }, null, 2))"
+    new = """navigator.clipboard.writeText(JSON.stringify({
+      current: resultNode.textContent,
+      results: readResults(),
+      checkpoint: readPreviousCheckpoint(),
+      mapReleaseExperiment: readMapReleaseExperimentForDiagnostics()
+    }, null, 2))"""
+    if old in source:
+        if source.count(old) != 1:
+            raise ValueError("lab diagnostics-copy payload is ambiguous")
+        source = source.replace(old, new, 1)
+    if "mapReleaseExperiment: readMapReleaseExperimentForDiagnostics()" not in source:
+        raise ValueError("lab diagnostics-copy payload is incomplete")
+    export_old = "    loadExpectedRoutingMetadata, readStreamingConvert\n  });"
+    export_new = "    loadExpectedRoutingMetadata, readStreamingConvert, readMapReleaseExperimentForDiagnostics\n  });"
+    if export_old in source:
+        if source.count(export_old) != 1:
+            raise ValueError("lab E7 diagnostics export is ambiguous")
+        source = source.replace(export_old, export_new, 1)
+    if "readMapReleaseExperimentForDiagnostics\n  });" not in source:
+        raise ValueError("lab E7 diagnostics API export is incomplete")
+    return source
+
 def patch_app(source: str) -> str:
     block = '''  const MAP_RELEASE_EXPERIMENT_KEY = "iphone-navi:map-release-experiment:v1";
   const MAP_RELEASE_EXPERIMENT_ENABLED =
@@ -218,14 +287,18 @@ def patch_app(source: str) -> str:
 def apply(app_dir: Path) -> None:
     adapter_path = app_dir / "js" / "maplibre-adapter.js"
     app_path = app_dir / "js" / "app.js"
-    if not adapter_path.is_file() or not app_path.is_file():
-        raise FileNotFoundError("candidate app must contain js/app.js and js/maplibre-adapter.js")
+    lab_path = app_dir / "decompress-memory-lab.html"
+    if not adapter_path.is_file() or not app_path.is_file() or not lab_path.is_file():
+        raise FileNotFoundError("candidate app must contain app.js, maplibre-adapter.js, and decompress-memory-lab.html")
     adapter = adapter_path.read_text(encoding="utf-8")
     app = app_path.read_text(encoding="utf-8")
+    lab = lab_path.read_text(encoding="utf-8")
     new_adapter = patch_adapter(adapter)
     new_app = patch_app(app)
+    new_lab = patch_lab(lab)
     adapter_path.write_text(new_adapter, encoding="utf-8")
     app_path.write_text(new_app, encoding="utf-8")
+    lab_path.write_text(new_lab, encoding="utf-8")
 
 def main() -> int:
     parser = argparse.ArgumentParser()
