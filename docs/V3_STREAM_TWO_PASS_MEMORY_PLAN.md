@@ -5,7 +5,7 @@ Status: design only. No production loader changes.
 ## Why a second pass
 The current one-pass stream prototype retains fixed-size edge blocks for all 4,173,284 edges, then allocates the final CSR arrays and copies every block during finish(). This reduces parser string/object lifetime but still duplicates a substantial amount of edge storage at the peak.
 
-For the reported Run #138 counts, one 262,144-edge block reserves fixed-width arrays totalling 27 bytes per edge. Sixteen blocks therefore reserve about 113 MiB before the final CSR arrays are allocated. The final edge arrays alone need about 92 MiB. This is a structural reason the one-pass peak is materially larger than its final typed-array size.
+For the current Run #169 candidate counts (1,945,027 nodes and 4,173,293 edges), one 262,144-edge block reserves fixed-width arrays totalling 27 bytes per edge. Sixteen blocks therefore reserve about 113.25 MB (108 MiB) before the final CSR arrays are allocated. The final edge arrays alone need about 91.54 MiB. This is a structural reason the one-pass peak is materially larger than its final typed-array size.
 
 ## Proposed two-pass flow
 The same immutable saved Blob is streamed and gunzipped twice. No network body is reused; this mode requires a stable Blob source in IndexedDB or another replayable byte source.
