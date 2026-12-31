@@ -9,7 +9,7 @@ on:
         default: "52740415122"
         type: string
   push:
-    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/n4-decompress-lab-idb-source-20261231, fix/n4-build-info-provenance-20261231, fix/n4-installed-deep-check-20261231, fix/map-viewport-target-20261231, fix/device-feedback-polish-20270101]
+    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/n4-decompress-lab-idb-source-20261231, fix/n4-build-info-provenance-20261231, fix/n4-installed-deep-check-20261231, fix/map-viewport-target-20261231, fix/device-feedback-polish-20270101, fix/boot-and-marker-diagnostics-20270101]
   pull_request:
     branches: [integration/run169-n4-cumulative-device-candidate-20261231]
     paths:
@@ -18,6 +18,10 @@ on:
       - "tools/apply_installed_asset_deep_inspection_patch.py"
       - "tools/apply_map_viewport_target_patch.py"
       - "tools/apply_device_feedback_polish.py"
+      - "tools/apply_boot_marker_diagnostics.py"
+      - "tests/test_boot_marker_diagnostics.py"
+      - "tests/boot-marker-diagnostics.test.js"
+      - "docs/BOOT_MARKER_DIAGNOSTICS_20270101.md"
       - "tests/maplibre-device-feedback-polish.test.js"
       - "tests/test_device_feedback_polish.py"
       - "docs/DEVICE_FEEDBACK_POLISH_20270101.md"
@@ -237,6 +241,7 @@ jobs:
           done
           python tests/test_device_feedback_polish.py "$PACKAGE_DIR" -v
           node tests/maplibre-device-feedback-polish.test.js "$PACKAGE_DIR/js/maplibre-adapter.js"
+          node tests/boot-marker-diagnostics.test.js "$PACKAGE_DIR/js/stage-diagnostics.js"
           echo "PASS: pitch preserved, marker interpolation tested, Safe Mode notice overlaid in the header"
 
       - name: Apply PR #79 decompression checkpoint summary and add standalone lab
@@ -254,6 +259,23 @@ jobs:
           python tests/test_lab_entry_patch.py "$PACKAGE_DIR" -v
           python tests/test_decompress_checkpoint_patch.py "$PACKAGE_DIR" -v
           node tests/decompress-memory-lab.test.js "$PACKAGE_DIR/decompress-memory-lab.html"
+
+      - name: Apply truthful boot and GPS marker diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_boot_marker_diagnostics.py --app-dir "$PACKAGE_DIR"
+          for rel in js/app.js js/maplibre-adapter.js js/stage-diagnostics.js; do
+            mkdir -p "$RUNNER_TEMP/boot-marker-first/$(dirname "$rel")"
+            cp "$PACKAGE_DIR/$rel" "$RUNNER_TEMP/boot-marker-first/$rel"
+          done
+          python tools/apply_boot_marker_diagnostics.py --app-dir "$PACKAGE_DIR"
+          for rel in js/app.js js/maplibre-adapter.js js/stage-diagnostics.js; do
+            cmp "$RUNNER_TEMP/boot-marker-first/$rel" "$PACKAGE_DIR/$rel"
+          done
+          python tests/test_boot_marker_diagnostics.py "$PACKAGE_DIR" -v
+          node tests/boot-marker-diagnostics.test.js "$PACKAGE_DIR/js/stage-diagnostics.js"
+          echo "PASS: marker pending state is distinct from render failure; boot failures use bounded fixed enums"
 
       - name: Run MapLibre, camera-follow and map-first regressions
         shell: bash
