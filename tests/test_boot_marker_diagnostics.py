@@ -36,7 +36,7 @@ class BootMarkerDiagnosticsTests(unittest.TestCase):
         self.assertNotIn("error.message;", a[a.index("function graphBootFailureCode"):a.index("function showGraphBootSafeMode")])
     def test_stage_diagnostics_reject_arbitrary_failure_text(self):
         d=patch_stage(self.stage)
-        self.assertIn('"failureCode":',d)
+        self.assertIn("failureCode:",d)
         self.assertIn('"phaseAgeMs": "nullableInt"',d)
         self.assertIn("markerStatusLabel",d)
     def test_patchers_are_idempotent_and_partial_changes_fail_closed(self):
