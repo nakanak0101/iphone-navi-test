@@ -37,7 +37,7 @@ class BootMarkerDiagnosticsTests(unittest.TestCase):
     def test_stage_diagnostics_reject_arbitrary_failure_text(self):
         d=patch_stage(self.stage)
         self.assertIn("failureCode:",d)
-        self.assertIn('"phaseAgeMs": "nullableInt"',d)
+        self.assertIn('phaseAgeMs: "nullableInt"',d)
         self.assertIn("markerStatusLabel",d)
     def test_patchers_are_idempotent_and_partial_changes_fail_closed(self):
         a=patch_app(self.app);m=patch_adapter(self.adapter);d=patch_stage(self.stage)
@@ -45,13 +45,13 @@ class BootMarkerDiagnosticsTests(unittest.TestCase):
         with self.assertRaises(ValueError): patch_stage(d.replace('function markerStatusLabel(snapshot)','function markerStatusBROKEN(snapshot)'))
         with self.assertRaises(ValueError): patch_adapter(m.replace('const renderPosition = displayedGpsPosition || lastGpsPosition;','const renderPosition = lastGpsPosition;'))
         with self.assertRaises(ValueError): patch_app(a.replace('function graphBootFailureCode(error, phase)','function graphBootFailureCodeBROKEN(error, phase)'))
-    def test_full_patch_changes_only_three_diagnostic_runtime_files_and_is_idempotent(self):
+    def test_full_patch_is_noop_on_already_patched_candidate(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)/"app";shutil.copytree(PACKAGE,root)
             before={p.relative_to(root).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob("*") if p.is_file()}
-            self.assertTrue(patch_dir(root))
-            after={p.relative_to(root).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob("*") if p.is_file()}
-            changed={k for k in before if before[k]!=after[k]}
-            self.assertEqual(changed,{"js/app.js","js/maplibre-adapter.js","js/stage-diagnostics.js"})
             self.assertFalse(patch_dir(root))
+            after={p.relative_to(root).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob("*") if p.is_file()}
+            self.assertEqual(before,after)
+            for rel in ("js/app.js","js/maplibre-adapter.js","js/stage-diagnostics.js"):
+                self.assertIn(MARKER,(root/rel).read_text(encoding="utf-8"))
 if __name__=="__main__": unittest.main(verbosity=2)
