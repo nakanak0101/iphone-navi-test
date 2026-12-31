@@ -36,6 +36,7 @@ on:
       - "prototypes/v3-stream-converter.js"
       - "tests/v3-stream-converter.test.js"
       - "tests/decompress-stream-e6.test.js"
+      - "tests/region-load-metadata.test.js"
       - "tests/test_decompress_checkpoint_patch.py"
       - "tools/generate_runtime_build_id.py"
       - "tools/regenerate_candidate_build_info.py"
@@ -284,6 +285,7 @@ jobs:
           done
           python tests/test_boot_marker_diagnostics.py "$PACKAGE_DIR" -v
           node tests/boot-marker-diagnostics.test.js "$PACKAGE_DIR/js/stage-diagnostics.js"
+          (cd "$PACKAGE_DIR" && node "$GITHUB_WORKSPACE/tests/region-load-metadata.test.js")
           echo "PASS: marker pending state is distinct from render failure; boot failures use bounded fixed enums"
 
       - name: Run MapLibre, camera-follow and map-first regressions
