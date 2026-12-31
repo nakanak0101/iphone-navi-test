@@ -78,7 +78,7 @@ def patch_adapter(source: str) -> str:
             "    zoomBy, resetNorth, releaseForMemoryTest, isReady, getState, getGpsDiagnostics, centerOnGps,",
             1,
         )
-    required = ("async function releaseForMemoryTest()", "window.maplibregl.removeProtocol(\\"pmtiles\\")",
+    required = ("async function releaseForMemoryTest()", 'window.maplibregl.removeProtocol("pmtiles")',
                 "protocol = null;", "releaseForMemoryTest, isReady")
     missing = [item for item in required if item not in source]
     if missing:
