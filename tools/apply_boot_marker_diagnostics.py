@@ -173,7 +173,8 @@ def patch_app(source: str) -> str:
       const failureCodes = ["none", "incomplete-at-phase", "asset-missing", "decompress-error", "parse-error",
         "convert-error", "poi-error", "addresses-error", "tiles-error", "storage-error", "aborted", "unknown"];
       const failurePhase = marker && failurePhases.includes(marker.failurePhase)
-        ? marker.failurePhase : (marker && phase !== "complete" ? phase : "none");
+        ? marker.failurePhase : (marker && phase !== "complete"
+          ? (failurePhases.includes(phase) ? phase : "unknown") : "none");
       const failureCode = marker && failureCodes.includes(marker.failureCode)
         ? marker.failureCode : (marker && phase !== "complete" ? "incomplete-at-phase" : "none");
       const phaseStartedAt = marker && Number.isSafeInteger(marker.phaseStartedAt) ? marker.phaseStartedAt : null;
