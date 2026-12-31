@@ -1,48 +1,47 @@
 # Two-pass streaming converter memory experiment
 
-Status: design only. No production loader changes.
+Status: implemented as a separate isolated experiment; no production loader changes.
 
 ## Why a second pass
-The current one-pass stream prototype retains fixed-size edge blocks for all 4,173,284 edges, then allocates the final CSR arrays and copies every block during finish(). This reduces parser string/object lifetime but still duplicates a substantial amount of edge storage at the peak.
+The one-pass prototype retains fixed-size edge blocks for all 4,173,293 directed edges, then allocates final CSR arrays and copies every block during finish(). On the Run #169 counts, its tracked typed-array reservation model was about 262.39 MiB, including about 108 MiB of edge blocks and about 91.54 MiB of final edge arrays.
 
-For the current Run #169 candidate counts (1,945,027 nodes and 4,173,293 edges), one 262,144-edge block reserves fixed-width arrays totalling 27 bytes per edge. Sixteen blocks therefore reserve about 113.25 MB (108 MiB) before the final CSR arrays are allocated. The final edge arrays alone need about 91.54 MiB. This is a structural reason the one-pass peak is materially larger than its final typed-array size.
+## Implemented flow
 
-## Proposed two-pass flow
-The same immutable saved Blob is streamed and gunzipped twice. No network body is reused; this mode requires a stable Blob source in IndexedDB or another replayable byte source.
+The implementation lives in `experiments/v3-two-pass-converter.js`, separate from the one-pass baseline. It is not imported by the PWA.
 
-### Pass 1 — index and size
-- Parse node IDs and coordinates; build the node ID -> dense index lookup.
-- Parse every edge in bounded batches, validate both endpoints and attributes, increment outDegree[from].
-- Intern way IDs, names and highway strings in deterministic source order.
-- Do not store edge records or edge objects after each batch.
-- Parse the small turn-restriction array and record supported/skipped counters.
-- Prefix-sum outDegree into the final CSR offsets.
-- Allocate the final edge typed arrays once. Keep a fill cursor copied from the CSR offsets.
+### Pass 1 — count and index
+- Parse node IDs and E7 coordinates and build the same open-addressed node lookup table.
+- Parse edges in bounded JSON batches; validate endpoints and supported attributes.
+- Increment `outDegree[from]`; intern Way IDs, names and highway values in source order.
+- Do not retain edge records, per-edge objects or fixed-size edge blocks.
+- Parse and compile supported via-node turn restrictions.
+- Prefix-sum degrees, allocate final CSR arrays once, and retain a fill cursor.
 
-### Pass 2 — fill
-- Re-open the exact same Blob and create a new blob.stream().pipeThrough(new DecompressionStream("gzip")).
-- Scan the same schema-v3 document again. Validate node/edge/section counts.
-- For each edge batch, look up dense endpoints and dictionary indexes, then write directly into the final CSR arrays at cursor[from]++.
-- No intermediate edge blocks and no final copy.
-- At completion, assert each cursor equals its corresponding next CSR offset, and all counts/Way dictionaries/restriction arrays match Pass 1.
+### Pass 2 — direct fill
+- Re-open and gunzip the exact same immutable source Blob/file.
+- Re-parse the nodes and compare IDs and coordinates in order with Pass 1.
+- Resolve endpoints and dictionary indexes, then write each edge directly into the final arrays at `cursor[from]++`.
+- Do not create intermediate edge blocks and do not perform a final edge-copy pass.
+- Require exact node/edge counts, per-node cursor completion, matching metadata/restriction arrays, and matching expanded-source byte count plus a non-cryptographic FNV-1a replay fingerprint.
+- The FNV fingerprint is an accidental-mismatch guard, not a cryptographic integrity proof. The caller must still pin the same immutable Blob and verify its original byte count/hash/BUILD_ID before both passes.
 
-## Approximate memory floor for the reported Run #138 data
-These figures are allocation estimates from element counts, not Safari measurements:
-- Node ID + longitude + latitude: about 29.7 MiB.
-- CSR offsets: about 7.4 MiB.
-- Final edge arrays (23 bytes per directed edge in this prototype): about 91.6 MiB.
-- Open-address node hash at 2x capacity: about 16 MiB.
-- Fill cursor: about 7.4 MiB.
-- Restriction arrays, dictionaries, parser batches, decompressor buffers, WebKit/JS overhead and route-search workspace are additional.
+## Estimated memory structure
 
-The approximate structural floor before dictionary/runtime overhead is therefore about 152 MiB. This is lower than retaining all edge blocks and final arrays simultaneously, but must be measured. No iPhone RAM estimate is claimed.
+For the current Run #169 input (1,945,027 nodes; 4,173,293 directed edges), the typed-array allocation floor is approximately 154 MiB before JavaScript Map/string dictionaries, parser/decompressor buffers, allocator fragmentation, WebKit/GPU overhead and route-search workspace. The major retained arrays are node IDs/coordinates, CSR offsets, final edge arrays, node hash table and fill cursor. Pass 1 also temporarily uses an out-degree array; it is released before Pass 2.
 
-## Trade-offs
-- Two gzip decompressions and two JSON scans increase CPU time and energy.
-- The source must be replayable and immutable. For iPhone NAVI, use the exact saved IndexedDB Blob twice; verify its byte count/hash/BUILD_ID before beginning.
-- Do not stream twice from two separately fetched network responses unless both are pinned to the same verified source hash.
-- If Safari is interrupted during either pass, do not mark the graph complete. Preserve the existing Safe Mode and saved JSON source.
-- The final graph must not be exposed to route search until Pass 2 completes and all cursors, counts and checksums validate.
+This is an allocation model, not a process-RAM prediction. No iPhone Safari RAM estimate is claimed. GitHub runner RSS must be measured separately in the full-data run.
 
-## Acceptance test
-Compare one-pass and two-pass outputs against a NAVICSR1 binary built from the exact same schema-v3 JSON.gz. Require all 14 sections, node/edge/way counts and supported via-node restrictions to match exactly. Record total elapsed time, Pass 1/Pass 2 time, peak host RSS, final array byteLength and parser batch size. Then separately profile actual iPhone Safari using a saved Blob. The one-pass result remains a baseline until a two-pass implementation passes all gates.
+## Trade-offs and failure behavior
+- Two gzip decompressions and two JSON scans increase CPU time, heat and battery use.
+- The source must be replayable and immutable. For iPhone NAVI, both passes must read the exact same saved IndexedDB Blob, not two unpinned network fetches.
+- If Safari is interrupted or any assertion fails during either pass, do not expose the partially filled graph to route search. Do not mark the graph complete; preserve the canonical schemaVersion 3 JSON.gz and existing Safe Mode.
+- The final graph is not valid until Pass 2 completes all cursor, count, metadata, restriction and replay-source checks.
+
+## CI acceptance gates
+The cumulative N4 workflow now runs both the original one-pass baseline and the two-pass experiment against the same N4 candidate gzip and the same NAVICSR1 reference binary. Require exact equality for all 14 NAVICSR1 sections, node/edge/way counts and supported via-node restrictions, plus synthetic route parity and a replay-source mismatch test. Record both pass times, sampled host RSS and final array byteLength.
+
+Still not verified:
+- Real iPhone Safari/WebKit memory, thermal, responsiveness, battery, Blob streaming, backgrounding or process-termination behavior.
+- Complete production route-engine/GPS spatial-index equivalence.
+- Via-way, conditional, vehicle-dimension/weight and other OSM turn/access semantics not represented by NAVICSR1.
+- The two-pass converter is not production-wired and must not change the PWA's default JSON.gz loading behavior.

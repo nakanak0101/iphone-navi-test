@@ -19,8 +19,11 @@ on:
       - "tools/apply_map_viewport_target_patch.py"
       - "tests/test_map_viewport_target_patch.py"
       - "experiments/v3-stream-converter.js"
+      - "experiments/v3-two-pass-converter.js"
       - "tests/v3-stream-converter.test.js"
+      - "tests/v3-two-pass-converter.test.js"
       - "tools/verify_v3_stream_converter.js"
+      - "tools/verify_v3_two_pass_converter.js"
       - "tools/estimate_stream_converter_memory.js"
       - "tools/build_csr_binary.py"
       - "docs/V3_STREAM_TYPED_ARRAY_EXPERIMENT.md"
@@ -234,6 +237,12 @@ jobs:
             "$RUNNER_TEMP/chiba-stream-reference.csr"
           node tools/estimate_stream_converter_memory.js "$RUNNER_TEMP/chiba-stream-reference.csr.json"
           node tools/verify_v3_stream_converter.js \
+            "$PACKAGE_DIR/data/regions/chiba/chiba-routing.json.gz" \
+            "$RUNNER_TEMP/chiba-stream-reference.csr" \
+            "$RUNNER_TEMP/chiba-stream-reference.csr.json"
+          echo "PASS: one-pass reference baseline retained"
+          node tests/v3-two-pass-converter.test.js
+          node tools/verify_v3_two_pass_converter.js \
             "$PACKAGE_DIR/data/regions/chiba/chiba-routing.json.gz" \
             "$RUNNER_TEMP/chiba-stream-reference.csr" \
             "$RUNNER_TEMP/chiba-stream-reference.csr.json"
