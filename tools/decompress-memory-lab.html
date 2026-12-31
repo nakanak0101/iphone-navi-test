@@ -369,7 +369,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
         expectedNodeCount: expected.nodeCount, expectedEdgeCount: expected.edgeCount,
         expectedExpandedBytes: expected.expandedBytes, expectedMatch,
         structuralValid: structural, edgeStartMonotonic: monotonic, indexesValid,
-        elapsedMs: Math.max(0, completedAt - startedAt), lastCheckpoint
+        elapsedMs: Math.max(0, completedAt - startedAt), lastCheckpoint,
+        catalogFingerprintMatch: expected.catalogFingerprintMatch === true,
+        builderCountsVerified: expected.builderCountsVerified === true,
+        builderReference: expected.builderReference || null
       };
       if (!expectedMatch) throw new Error("count-or-array-validation-mismatch");
       return result;
@@ -429,7 +432,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
   }
   function setBusy(value) {
     busy = value;
-    for (const button of buttons) button.disabled = value;
+    for (const button of buttons) {
+      button.disabled = value || (button.id === "runE6" &&
+        (!savedSourceAvailable || sourceSelect.value !== "saved"));
+    }
     sourceSelect.disabled = value;
   }
   async function run(mode) {
@@ -444,7 +450,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       statusNode.textContent = "計測完了 · " + result.mode + " · " + (result.source === "saved" ? "保存済みデータ" : "ネットワーク");
       progressNode.style.width = "100%";
     } catch (_) {
-      persistCheckpoint(mode, source, activeExpandedBytes, false);
+      if (mode !== "E6") persistCheckpoint(mode, source, activeExpandedBytes, false);
       const checkpoint = readPreviousCheckpoint();
       storeResult({ mode, source, status: "failed", expandedBytes: activeExpandedBytes, elapsedMs: null,
         nodeCount: checkpoint && checkpoint.nodeCount, edgeCount: checkpoint && checkpoint.edgeCount,
