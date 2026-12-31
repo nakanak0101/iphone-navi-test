@@ -12,13 +12,22 @@ OLD_ANCHOR = '''  let priorGraphBootAttempt = readGraphBootAttempt();
 
 NEW_ANCHOR = '''  function formatDecompressCheckpointSummary(marker) {
     const record = marker && marker.decompressExperiment;
-    if (!record || !["E1", "E2", "E3", "E4", "E5"].includes(record.mode) ||
+    if (!record || !["E1", "E2", "E3", "E4", "E5", "E6"].includes(record.mode) ||
         !Number.isSafeInteger(record.expandedBytes) || record.expandedBytes < 0 ||
         typeof record.buildId !== "string" || !/^[a-f0-9]{1,16}$/i.test(record.buildId)) return "";
     const mib = (record.expandedBytes / (1024 * 1024)).toFixed(1);
     const state = record.complete === true ? "完了" : "中断時の最終記録";
+    let e6 = "";
+    if (record.mode === "E6") {
+      const nodes = Number.isSafeInteger(record.nodeCount) ? record.nodeCount : null;
+      const edges = Number.isSafeInteger(record.edgeCount) ? record.edgeCount : null;
+      const elapsed = Number.isSafeInteger(record.elapsedThroughHeartbeatMs) && record.elapsedThroughHeartbeatMs >= 0
+        ? (record.elapsedThroughHeartbeatMs / 1000).toFixed(1) + "s" : "unknown";
+      e6 = " · nodes=" + (nodes === null ? "unknown" : nodes) +
+        " · edges=" + (edges === null ? "unknown" : edges) + " · time-through-heartbeat=" + elapsed;
+    }
     return " 前回の展開実験: " + record.mode + " · " + mib +
-      " MiB · " + state + " · BUILD_ID " + record.buildId;
+      " MiB · " + state + e6 + " · BUILD_ID " + record.buildId;
   }
 
   let priorGraphBootAttempt = readGraphBootAttempt();
@@ -47,7 +56,7 @@ def patch_app(source: str) -> str:
     source=replace_once(source,OLD_ANCHOR,NEW_ANCHOR,"insert decompression checkpoint summary")
     source=replace_once(source,OLD_SHOW_PRIOR,NEW_SHOW_PRIOR,"include checkpoint summary in Safe Mode")
     required=[
-        '["E1", "E2", "E3", "E4", "E5"]',
+        '["E1", "E2", "E3", "E4", "E5", "E6"]',
         "Number.isSafeInteger(record.expandedBytes)",
         "record.buildId",
         "record.complete === true",
