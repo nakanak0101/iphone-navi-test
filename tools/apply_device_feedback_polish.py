@@ -105,7 +105,7 @@ GPS_BLOCK = """  function gpsMarkerFeature(p, heading) {
 """
 NOTICE = """    <section class="data-manager safe-mode-notice" id="graphBootSafeNotice" hidden>
       <details class="safe-mode-details">
-        <summary>道路データ Safe Mode</summary>
+        <summary>道路データ Safe Mode · 詳細</summary>
         <p class="note" id="graphBootSafeMessage" role="status">前回の道路データ読み込みが完了していません。地図のみ表示しています。</p>
       </details>
       <button id="retryGraphBoot" class="primary" type="button" hidden>道路データを再試行</button>
@@ -151,7 +151,7 @@ def patch_html(s):
     ident = 'id="graphBootSafeNotice"'
     if s.count(ident) == 1 and s.index(ident) < s.index('id="settingsBtn"'):
         if s.index(ident) > s.index('class="bottom-panel"'): raise ValueError("notice remains in bottom panel")
-        if "<summary>道路データ Safe Mode</summary>" not in s: raise ValueError("notice summary incomplete")
+        if "<summary>道路データ Safe Mode · 詳細</summary>" not in s: raise ValueError("notice summary incomplete")
         return s
     start = s.index('      <section class="data-manager safe-mode-notice" id="graphBootSafeNotice" hidden>')
     end = s.index("      </section>\n", start) + len("      </section>\n")
