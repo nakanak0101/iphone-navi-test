@@ -21,14 +21,18 @@ def main() -> None:
         (fixture / "js").mkdir()
         for name in ("app.js", "maplibre-adapter.js"):
             shutil.copy2(app_dir / "js" / name, fixture / "js" / name)
+        shutil.copy2(app_dir / "decompress-memory-lab.html", fixture / "decompress-memory-lab.html")
         module.apply(fixture)
         first = {name: (fixture / "js" / name).read_bytes() for name in ("app.js", "maplibre-adapter.js")}
+        first["decompress-memory-lab.html"] = (fixture / "decompress-memory-lab.html").read_bytes()
         module.apply(fixture)
-        second = {name: (fixture / "js" / name).read_bytes() for name in first}
+        second = {name: (fixture / "js" / name).read_bytes() for name in ("app.js", "maplibre-adapter.js")}
+        second["decompress-memory-lab.html"] = (fixture / "decompress-memory-lab.html").read_bytes()
         assert first == second, "E7 patcher must be byte-idempotent"
 
         app = (fixture / "js" / "app.js").read_text(encoding="utf-8")
         adapter = (fixture / "js" / "maplibre-adapter.js").read_text(encoding="utf-8")
+        lab = (fixture / "decompress-memory-lab.html").read_text(encoding="utf-8")
         release_call = app.index("const releaseResult = await NaviMapLibre.releaseForMemoryTest()")
         region_load = app.index('await loadOfflineRegion("chiba");', release_call)
         assert release_call < region_load, "MapLibre must be released before decompression begins"
@@ -39,6 +43,8 @@ def main() -> None:
         assert "async function releaseForMemoryTest()" in adapter
         assert adapter.index('window.maplibregl.removeProtocol("pmtiles")') < adapter.index("protocol = null;")
         assert "releaseForMemoryTest, isReady" in adapter
+        assert "function readMapReleaseExperimentForDiagnostics()" in lab
+        assert "mapReleaseExperiment: readMapReleaseExperimentForDiagnostics()" in lab
 
         bad = "/* drifted */"
         try:
@@ -48,7 +54,7 @@ def main() -> None:
         else:
             raise AssertionError("adapter patcher must fail closed on an unknown source")
 
-    print("PASS: E7 patch is opt-in by query parameter, releases MapLibre before loadOfflineRegion, records bounded phase/result data, is idempotent and fails closed")
+    print("PASS: E7 patch is opt-in by query parameter, releases MapLibre before loadOfflineRegion, records bounded phase/result data, exports sanitized diagnostics, is idempotent and fails closed")
 
 if __name__ == "__main__":
     main()
