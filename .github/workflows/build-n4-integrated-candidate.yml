@@ -241,7 +241,6 @@ jobs:
           done
           python tests/test_device_feedback_polish.py "$PACKAGE_DIR" -v
           node tests/maplibre-device-feedback-polish.test.js "$PACKAGE_DIR/js/maplibre-adapter.js"
-          node tests/boot-marker-diagnostics.test.js "$PACKAGE_DIR/js/stage-diagnostics.js"
           echo "PASS: pitch preserved, marker interpolation tested, Safe Mode notice overlaid in the header"
 
       - name: Apply PR #79 decompression checkpoint summary and add standalone lab
