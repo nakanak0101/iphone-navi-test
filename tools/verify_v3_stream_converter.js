@@ -10,6 +10,12 @@ const [gzipPath, csrPath, manifestPath] = process.argv.slice(2);
 if (!gzipPath || !csrPath || !manifestPath) {
   throw new Error("Usage: node tools/verify_v3_stream_converter.js <routing.json.gz> <reference.csr> <manifest.json>");
 }
+const startedAt = Date.now();
+let peakRss = process.memoryUsage().rss;
+const sampleTimer = setInterval(() => {
+  peakRss = Math.max(peakRss, process.memoryUsage().rss);
+}, 25);
+const samplePeak = () => { peakRss = Math.max(peakRss, process.memoryUsage().rss); };
 const converter = createV3StreamConverter();
 const input = fs.createReadStream(gzipPath).pipe(zlib.createGunzip({ chunkSize: 1 << 20 }));
 let settled = false;
@@ -18,13 +24,20 @@ input.on("data", chunk => {
   try { converter.push(new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength)); }
   catch (error) { settled = true; input.destroy(error); }
 });
-input.on("error", error => { if (!settled) { settled = true; console.error(error.stack || error); process.exitCode = 1; } });
+input.on("error", error => {
+  if (!settled) {
+    settled = true;
+    clearInterval(sampleTimer);
+    console.error(error.stack || error);
+    process.exitCode = 1;
+  }
+});
 input.on("end", () => {
   if (settled) return;
   try {
-    const started = Date.now();
     const graph = converter.finish();
-    const elapsedMs = Date.now() - started;
+    samplePeak();
+    const finishAt = Date.now();
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     const data = fs.readFileSync(csrPath);
     function section(name, Type) {
@@ -73,11 +86,31 @@ input.on("end", () => {
         expectedCompiled: manifest.turnRowsCompiled, expectedSkipped: manifest.turnRelationsSkipped
       }));
     }
+    clearInterval(sampleTimer);
     console.log("PASS counts: nodes=" + graph.nodeCount + " edges=" + graph.edgeCount +
       " ways=" + graph.wayCount + " restrictions=" + graph.turnRestrictionStats.seen +
       "/" + graph.turnRestrictionStats.compiled);
-    console.log("PASS differential: all 14 NAVICSR1 sections match exactly; finishMs=" + elapsedMs);
+    const arrayBytes = [
+      graph.nodeIds, graph.lon, graph.lat, graph.edgeStart, graph.edgeTo, graph.km,
+      graph.speed, graph.flags, graph.highway, graph.layer, graph.name, graph.way,
+      graph.restrictionNodeIds, graph.restrictionOffsets, graph.restrictionFromWay,
+      graph.restrictionToWay, graph.restrictionKind, graph.restrictionUTurn
+    ].reduce((sum, array) => sum + array.byteLength, 0);
+    console.log("PASS differential: all 14 NAVICSR1 sections match exactly");
+    console.log("METRICS " + JSON.stringify({
+      compressedBytes: fs.statSync(gzipPath).size,
+      expandedBytes: graph.stats.scannedBytes,
+      nodes: graph.nodeCount,
+      directedEdges: graph.edgeCount,
+      ways: graph.wayCount,
+      turnRelations: graph.turnRestrictionStats.seen,
+      compiledTurnRows: graph.turnRestrictionStats.compiled,
+      typedArrayBytes: arrayBytes,
+      elapsedMs: finishAt - startedAt,
+      peakRssBytes: peakRss
+    }));
   } catch (error) {
+    clearInterval(sampleTimer);
     console.error(error.stack || error);
     process.exitCode = 1;
   }
