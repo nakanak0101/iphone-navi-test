@@ -9,7 +9,7 @@ on:
         default: "52740415122"
         type: string
   push:
-    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/n4-decompress-lab-idb-source-20261231, fix/n4-build-info-provenance-20261231, fix/n4-installed-deep-check-20261231, fix/map-viewport-target-20261231]
+    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/n4-decompress-lab-idb-source-20261231, fix/n4-build-info-provenance-20261231, fix/n4-installed-deep-check-20261231, fix/map-viewport-target-20261231, experiment/stream-typed-csr-20261231]
   pull_request:
     branches: [integration/run169-n4-cumulative-device-candidate-20261231]
     paths:
@@ -18,6 +18,11 @@ on:
       - "tools/apply_installed_asset_deep_inspection_patch.py"
       - "tools/apply_map_viewport_target_patch.py"
       - "tests/test_map_viewport_target_patch.py"
+      - "experiments/v3-stream-converter.js"
+      - "tests/v3-stream-converter.test.js"
+      - "tools/verify_v3_stream_converter.js"
+      - "tools/build_csr_binary.py"
+      - "docs/V3_STREAM_TYPED_ARRAY_EXPERIMENT.md"
       - "docs/MAP_VIEWPORT_TARGET.md"
       - "tools/apply_gps_state_machine.py"
       - "tools/apply_gps_startup_init_order.py"
@@ -217,6 +222,19 @@ jobs:
           cmp "$RUNNER_TEMP/map-viewport-first.css" "$PACKAGE_DIR/css/navi.css"
           python tests/test_map_viewport_target_patch.py "$PACKAGE_DIR" -v
           echo "PASS: portrait map viewport CSS refinement applied idempotently; HTML and runtime JavaScript unchanged"
+
+      - name: Test browser-safe streamed typed-array converter and Way ID reservation
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/v3-stream-converter.test.js
+          python tools/build_csr_binary.py \
+            "$PACKAGE_DIR/data/regions/chiba/chiba-routing.json.gz" \
+            "$RUNNER_TEMP/chiba-stream-reference.csr"
+          node tools/verify_v3_stream_converter.js \
+            "$PACKAGE_DIR/data/regions/chiba/chiba-routing.json.gz" \
+            "$RUNNER_TEMP/chiba-stream-reference.csr" \
+            "$RUNNER_TEMP/chiba-stream-reference.csr.json"
 
       - name: Apply PR #79 decompression checkpoint summary and add standalone lab
         shell: bash
