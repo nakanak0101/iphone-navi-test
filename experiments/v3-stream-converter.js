@@ -1,6 +1,6 @@
 // Experimental schema-v3 streaming converter.
 // This module uses browser-standard APIs only. It deliberately does not call
-// Response.text(), JSON.parse() on the complete document, Buffer, or Node APIs.
+// Response.text(), JSON.parse() on the complete document, or Node-only APIs.
 // Contract: the deterministic schema-v3 property order emitted by the current
 // Chiba collector. Unexpected shapes and unresolved graph references fail closed.
 (function (root) {
