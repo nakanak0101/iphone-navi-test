@@ -48,6 +48,19 @@ Run #55 implemented and executed both modes on the same full N4 input. Both matc
 
 These reservation figures are typed-array allocation estimates, not RAM measurements. They exclude JavaScript Map/string dictionary overhead, bounded JSON batches, gzip/decompressor buffers, allocator fragmentation, Safari/WebKit/GPU and route-search workspace. The Run #55 RSS values are sampled Linux runner process RSS values, sampled every 25 ms, not iPhone Safari results or OS high-water guarantees. The original two-pass RSS phase sampler is being corrected after Run #55 for cleaner phase-local sampling.
 
+
+
+## Run #56 repeat with corrected phase-local RSS sampler (2026-12-31)
+GitHub Actions [Run #52955087445](https://github.com/nakanak0101/iphone-navi-test/actions/runs/52955087445) — SUCCESS. The verifier now starts a fresh sampled-RSS maximum at the beginning of Pass 2 rather than carrying forward the Pass 1 maximum.
+
+Same input and exact 14-section differential checks passed:
+- One-pass: 9,076 ms; conversion sampled RSS 411,500,544 bytes (~392.4 MiB).
+- Two-pass: Pass 1 16,591 ms / 338,259,968 bytes (~322.5 MiB); Pass 2 16,898 ms / 449,585,152 bytes (~428.8 MiB); total 33,608 ms.
+- The two-pass Pass 2 peak sample was approximately 38.1 MB (36.3 MiB; 9.3%) higher than the one-pass conversion sample. Total two-pass elapsed time was about 3.70x the one-pass time.
+- All 14 NAVICSR1 sections matched exactly in both modes: coordinates, offsets, edge target/length/speed/flags/way indexes, and all supported via-node restriction arrays.
+
+This confirms the Run #55 conclusion with phase-local sampling: smaller tracked typed-array reservation is not yet a demonstrated lower process RSS. The measured RSS is sampled Linux runner process RSS (25 ms interval), not iPhone Safari memory or an OS high-water guarantee.
+
 ## Known constraints
 - This first corrected prototype still stores edge blocks and then copies them into final CSR arrays. Peak memory therefore exceeds final typed-array bytes.
 - Edge records are parsed as bounded JSON batches; no complete document string or complete edge object array is materialized.
@@ -58,7 +71,7 @@ These reservation figures are typed-array allocation estimates, not RAM measurem
 
 ## Next experiments
 1. Profile allocation and garbage-collection pressure from bounded JSON edge batches; determine why the two-pass host RSS peak exceeded one-pass despite lower tracked typed-array reservations.
-2. Repeat full-data pass-local RSS sampling after correcting the phase sampler; preserve the current Run #55 result as the baseline.
+2. Compare a smaller 5,000-edge batch against the default 30,000-edge batch using the same full N4 input.
 3. Test the exact immutable Blob path and memory/thermal/battery behavior on a real iPhone Safari.
 4. Complete randomized route-equivalence, via-node restriction, GPS spatial coverage and map-match differential tests before considering any app integration.
 

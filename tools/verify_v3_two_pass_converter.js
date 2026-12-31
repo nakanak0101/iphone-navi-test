@@ -13,6 +13,12 @@ if (!gzipPath || !csrPath || !manifestPath) {
   throw new Error("Usage: node tools/verify_v3_two_pass_converter.js <routing.json.gz> <reference.csr> <manifest.json>");
 }
 const startedAt = Date.now();
+const nodeBatch = Number(process.env.NAVI_NODE_BATCH || 50000);
+const edgeBatch = Number(process.env.NAVI_EDGE_BATCH || 30000);
+if (!Number.isSafeInteger(nodeBatch) || nodeBatch < 1 ||
+    !Number.isSafeInteger(edgeBatch) || edgeBatch < 1) {
+  throw new RangeError("NAVI_NODE_BATCH and NAVI_EDGE_BATCH must be positive safe integers");
+}
 let activePass = 1;
 let pass1PeakRssBytes = process.memoryUsage().rss;
 let pass2PeakRssBytes = 0;
@@ -51,14 +57,14 @@ function equal(name, actual, expected) {
 (async () => {
   try {
     const pass1Started = Date.now();
-    const plan = await runPass(() => createV3TwoPassCounter());
+    const plan = await runPass(() => createV3TwoPassCounter({nodeBatch,edgeBatch}));
     const pass1ElapsedMs = Date.now() - pass1Started;
     pass1PeakRssBytes = Math.max(pass1PeakRssBytes, process.memoryUsage().rss);
 
     activePass = 2;
     pass2PeakRssBytes = process.memoryUsage().rss;
     const pass2Started = Date.now();
-    const graph = await runPass(() => createV3TwoPassFiller(plan));
+    const graph = await runPass(() => createV3TwoPassFiller(plan,{nodeBatch,edgeBatch}));
     const pass2ElapsedMs = Date.now() - pass2Started;
     pass2PeakRssBytes = Math.max(pass2PeakRssBytes, process.memoryUsage().rss);
 
@@ -100,7 +106,7 @@ function equal(name, actual, expected) {
       nodes:graph.nodeCount,directedEdges:graph.edgeCount,ways:graph.wayCount,
       turnRelations:graph.turnRestrictionStats.seen,
       compiledTurnRows:graph.turnRestrictionStats.compiled,
-      typedArrayBytes,
+      typedArrayBytes,nodeBatch,edgeBatch,
       pass1ElapsedMs,pass2ElapsedMs,totalElapsedMs:Date.now()-startedAt,
       pass1PeakRssBytes,pass2PeakRssBytes
     }));

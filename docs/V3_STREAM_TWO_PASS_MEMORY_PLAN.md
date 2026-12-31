@@ -63,3 +63,19 @@ Both the unchanged one-pass baseline and the new two-pass implementation matched
 Interpretation: the two-pass design removes retained edge blocks and avoids the final edge-block copy; the allocation model falls from about 262.39 MiB to about 154.39 MiB of tracked typed-array reservations (roughly 41.2% lower). However, the measured GitHub runner process RSS did **not** fall: the sampled second-pass RSS was about 36.9 MB (35.4 MiB; 8.9%) higher than the one-pass run in this same workflow. Total scan time was about 3.44x the one-pass conversion time. These are host-runner observations, not iPhone Safari results. The likely need to account for JS batch-object allocation/GC and retained pass-one state means that the structural array saving cannot yet be called a real device-memory win.
 
 The verifier's original phase sampler carried the all-time maximum into the second-pass counter. Run #55's pass-two observed value was still higher than pass one's, but the sampler is being corrected so future runs report a fresh phase-local sampled maximum. RSS is sampled every 25 ms and is not an OS high-water guarantee.
+
+
+## Run #56 repeat with corrected phase-local RSS sampler (2026-12-31)
+GitHub Actions [Run #52955087445](https://github.com/nakanak0101/iphone-navi-test/actions/runs/52955087445) — SUCCESS. The verifier now starts a fresh sampled-RSS maximum at the beginning of Pass 2 rather than carrying forward the Pass 1 maximum.
+
+Same input and exact 14-section differential checks passed:
+- One-pass: 9,076 ms; conversion sampled RSS 411,500,544 bytes (~392.4 MiB).
+- Two-pass: Pass 1 16,591 ms / 338,259,968 bytes (~322.5 MiB); Pass 2 16,898 ms / 449,585,152 bytes (~428.8 MiB); total 33,608 ms.
+- The two-pass Pass 2 peak sample was approximately 38.1 MB (36.3 MiB; 9.3%) higher than the one-pass conversion sample. Total two-pass elapsed time was about 3.70x the one-pass time.
+- All 14 NAVICSR1 sections matched exactly in both modes: coordinates, offsets, edge target/length/speed/flags/way indexes, and all supported via-node restriction arrays.
+
+This confirms the Run #55 conclusion with phase-local sampling: smaller tracked typed-array reservation is not yet a demonstrated lower process RSS. The measured RSS is sampled Linux runner process RSS (25 ms interval), not iPhone Safari memory or an OS high-water guarantee.
+
+
+## Next memory experiment
+Run #57 adds a full-data comparison with a 5,000-edge JSON.parse batch against the default 30,000-edge batch. The goal is to see whether lowering the temporary JS object-batch footprint reduces sampled peak RSS enough to justify the additional parsing overhead. Both settings must still match all 14 NAVICSR1 sections.

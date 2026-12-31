@@ -432,6 +432,9 @@
         nodeOffsets = new Uint32Array(nodeCount + 1);
         for (let i = 0; i < nodeCount; i++) nodeOffsets[i + 1] = outDegree[i];
         for (let i = 0; i < nodeCount; i++) nodeOffsets[i + 1] += nodeOffsets[i];
+        // Degree counts are no longer needed after the prefix sum. Release
+        // this O(nodes) array before allocating the final O(edges) arrays.
+        outDegree = null;
         if (nodeOffsets[nodeCount] !== edgeCount) throw new Error("count-pass CSR offsets do not equal edge count");
         cursor = nodeOffsets.slice(0, nodeCount);
         edgeTo = new Uint32Array(edgeCount); km = new Float32Array(edgeCount);

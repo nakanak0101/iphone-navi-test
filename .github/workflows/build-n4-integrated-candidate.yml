@@ -246,6 +246,11 @@ jobs:
             "$PACKAGE_DIR/data/regions/chiba/chiba-routing.json.gz" \
             "$RUNNER_TEMP/chiba-stream-reference.csr" \
             "$RUNNER_TEMP/chiba-stream-reference.csr.json"
+          echo "PASS: default two-pass full-data comparison completed"
+          NAVI_EDGE_BATCH=5000 node tools/verify_v3_two_pass_converter.js \
+            "$PACKAGE_DIR/data/regions/chiba/chiba-routing.json.gz" \
+            "$RUNNER_TEMP/chiba-stream-reference.csr" \
+            "$RUNNER_TEMP/chiba-stream-reference.csr.json"
 
       - name: Apply PR #79 decompression checkpoint summary and add standalone lab
         shell: bash
