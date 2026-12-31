@@ -33,8 +33,8 @@ console.log(JSON.stringify({
  onePassEdgeBlocksReserved:mib(edgeBlocks), finalEdgeArrays:mib(edgeFinal),
  csrOffsets:mib(offsets), fillCursor:mib(cursor), firstPassDegreeArray:mib(degree),
  restrictionArrays:mib(restrictions),
- onePassApproxArraysPeak:mib(onePassUpper),
- twoPassApproxArraysFloor:mib(twoPassFloor),
+ onePassTrackedTypedArrayReservation:mib(onePassUpper),
+ twoPassTrackedTypedArrayReservation:mib(twoPassFloor),
  expectedBlockCount:Math.ceil(E/BLOCK),
  assumptions:{
   nodeCapacity,hashCapacity,blockEdges:BLOCK,
