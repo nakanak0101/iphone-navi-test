@@ -9,7 +9,7 @@ on:
         default: "52740415122"
         type: string
   push:
-    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/n4-decompress-lab-idb-source-20261231, fix/n4-build-info-provenance-20261231, fix/n4-installed-deep-check-20261231, fix/map-viewport-target-20261231, fix/device-feedback-polish-20270101, fix/boot-and-marker-diagnostics-20270101, experiment/decompress-stream-e6-20270101, experiment/decompress-maplibre-release-20270101]
+    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/n4-decompress-lab-idb-source-20261231, fix/n4-build-info-provenance-20261231, fix/n4-installed-deep-check-20261231, fix/map-viewport-target-20261231, fix/device-feedback-polish-20270101, fix/boot-and-marker-diagnostics-20270101, experiment/decompress-stream-e6-20270101]
   pull_request:
     branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/boot-and-marker-diagnostics-20270101, experiment/decompress-stream-e6-20270101]
     paths:
@@ -293,10 +293,14 @@ jobs:
           (cd "$PACKAGE_DIR" && node "$GITHUB_WORKSPACE/tests/region-load-metadata.test.js")
           echo "PASS: marker pending state is distinct from render failure; boot failures use bounded fixed enums"
 
-      - name: Apply E7 opt-in MapLibre release-before-decompress experiment
+      - name: Apply E7 opt-in MapLibre release-before-decompress experiment when present
         shell: bash
         run: |
           set -euo pipefail
+          if [[ ! -f tools/apply_maplibre_memory_release_experiment.py ]]; then
+            echo "SKIP: E7 remains an independent Draft PR"
+            exit 0
+          fi
           python tools/apply_maplibre_memory_release_experiment.py --app-dir "$PACKAGE_DIR"
           cp "$PACKAGE_DIR/js/app.js" "$RUNNER_TEMP/e7-first-app.js"
           cp "$PACKAGE_DIR/js/maplibre-adapter.js" "$RUNNER_TEMP/e7-first-adapter.js"
