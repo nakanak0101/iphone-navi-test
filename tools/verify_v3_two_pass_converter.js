@@ -14,27 +14,37 @@ if (!gzipPath || !csrPath || !manifestPath) {
 }
 const startedAt = Date.now();
 const nodeBatch = Number(process.env.NAVI_NODE_BATCH || 50000);
-const edgeBatch = Number(process.env.NAVI_EDGE_BATCH || 30000);
+const edgeBatch = Number(process.env.NAVI_EDGE_BATCH || 5000);
 if (!Number.isSafeInteger(nodeBatch) || nodeBatch < 1 ||
     !Number.isSafeInteger(edgeBatch) || edgeBatch < 1) {
   throw new RangeError("NAVI_NODE_BATCH and NAVI_EDGE_BATCH must be positive safe integers");
 }
-let activePass = 1;
+let activePhase = "pass1";
 let pass1PeakRssBytes = process.memoryUsage().rss;
 let pass2PeakRssBytes = 0;
+let verificationPeakRssBytes = 0;
+let pass1StartRssBytes = pass1PeakRssBytes;
+let pass1EndRssBytes = 0;
+let pass2StartRssBytes = 0;
+let pass2EndRssBytes = 0;
 const sampleTimer = setInterval(() => {
   const currentRss = process.memoryUsage().rss;
-  if (activePass === 1) pass1PeakRssBytes = Math.max(pass1PeakRssBytes, currentRss);
-  else pass2PeakRssBytes = Math.max(pass2PeakRssBytes, currentRss);
+  if (activePhase === "pass1") pass1PeakRssBytes = Math.max(pass1PeakRssBytes, currentRss);
+  else if (activePhase === "pass2") pass2PeakRssBytes = Math.max(pass2PeakRssBytes, currentRss);
+  else verificationPeakRssBytes = Math.max(verificationPeakRssBytes, currentRss);
 }, 25);
 
-async function runPass(factory) {
+async function runPass(factory, onFinished) {
   const converter = factory();
   const input = fs.createReadStream(gzipPath).pipe(zlib.createGunzip({chunkSize: 1 << 20}));
   for await (const chunk of input) {
     converter.push(new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength));
   }
-  return converter.finish();
+  const result = converter.finish();
+  // Capture RSS and change phase immediately after converter.finish(), before
+  // reference CSR, manifest or differential-comparison buffers are loaded.
+  if (onFinished) onFinished();
+  return result;
 }
 
 function section(data, manifest, name, Type) {
@@ -57,16 +67,29 @@ function equal(name, actual, expected) {
 (async () => {
   try {
     const pass1Started = Date.now();
-    const plan = await runPass(() => createV3TwoPassCounter({nodeBatch,edgeBatch}));
+    const plan = await runPass(
+      () => createV3TwoPassCounter({nodeBatch,edgeBatch}),
+      () => {
+        pass1EndRssBytes = process.memoryUsage().rss;
+        pass1PeakRssBytes = Math.max(pass1PeakRssBytes, pass1EndRssBytes);
+        activePhase = "pass2";
+        pass2StartRssBytes = process.memoryUsage().rss;
+        pass2PeakRssBytes = pass2StartRssBytes;
+      }
+    );
     const pass1ElapsedMs = Date.now() - pass1Started;
-    pass1PeakRssBytes = Math.max(pass1PeakRssBytes, process.memoryUsage().rss);
 
-    activePass = 2;
-    pass2PeakRssBytes = process.memoryUsage().rss;
     const pass2Started = Date.now();
-    const graph = await runPass(() => createV3TwoPassFiller(plan,{nodeBatch,edgeBatch}));
+    const graph = await runPass(
+      () => createV3TwoPassFiller(plan,{nodeBatch,edgeBatch}),
+      () => {
+        pass2EndRssBytes = process.memoryUsage().rss;
+        pass2PeakRssBytes = Math.max(pass2PeakRssBytes, pass2EndRssBytes);
+        activePhase = "verification";
+        verificationPeakRssBytes = process.memoryUsage().rss;
+      }
+    );
     const pass2ElapsedMs = Date.now() - pass2Started;
-    pass2PeakRssBytes = Math.max(pass2PeakRssBytes, process.memoryUsage().rss);
 
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     const data = fs.readFileSync(csrPath);
@@ -107,8 +130,11 @@ function equal(name, actual, expected) {
       turnRelations:graph.turnRestrictionStats.seen,
       compiledTurnRows:graph.turnRestrictionStats.compiled,
       typedArrayBytes,nodeBatch,edgeBatch,
-      pass1ElapsedMs,pass2ElapsedMs,totalElapsedMs:Date.now()-startedAt,
-      pass1PeakRssBytes,pass2PeakRssBytes
+      pass1ElapsedMs,pass2ElapsedMs,scanElapsedMs:pass1ElapsedMs+pass2ElapsedMs,
+      totalElapsedMs:Date.now()-startedAt,
+      pass1StartRssBytes,pass1EndRssBytes,pass1PeakRssBytes,
+      pass2StartRssBytes,pass2EndRssBytes,pass2PeakRssBytes,
+      verificationPeakRssBytes
     }));
   } catch (error) {
     clearInterval(sampleTimer);

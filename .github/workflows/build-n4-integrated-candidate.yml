@@ -231,27 +231,50 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node tests/v3-stream-converter.test.js
+          METRICS_DIR="$RUNNER_TEMP/stream-experiment-metrics"
+          mkdir -p "$METRICS_DIR"
+          node tests/v3-stream-converter.test.js 2>&1 | tee "$METRICS_DIR/one-pass-unit-tests.log"
           python tools/build_csr_binary.py \
             "$PACKAGE_DIR/data/regions/chiba/chiba-routing.json.gz" \
-            "$RUNNER_TEMP/chiba-stream-reference.csr"
-          node tools/estimate_stream_converter_memory.js "$RUNNER_TEMP/chiba-stream-reference.csr.json"
+            "$RUNNER_TEMP/chiba-stream-reference.csr" \
+            2>&1 | tee "$METRICS_DIR/reference-csr-builder.log"
+          node tools/estimate_stream_converter_memory.js "$RUNNER_TEMP/chiba-stream-reference.csr.json" \
+            2>&1 | tee "$METRICS_DIR/allocation-model.log"
           node tools/verify_v3_stream_converter.js \
             "$PACKAGE_DIR/data/regions/chiba/chiba-routing.json.gz" \
             "$RUNNER_TEMP/chiba-stream-reference.csr" \
-            "$RUNNER_TEMP/chiba-stream-reference.csr.json"
+            "$RUNNER_TEMP/chiba-stream-reference.csr.json" \
+            2>&1 | tee "$METRICS_DIR/one-pass-full-data.log"
           echo "PASS: one-pass reference baseline retained"
-          node tests/v3-two-pass-converter.test.js
-          node tools/verify_v3_two_pass_converter.js \
-            "$PACKAGE_DIR/data/regions/chiba/chiba-routing.json.gz" \
-            "$RUNNER_TEMP/chiba-stream-reference.csr" \
-            "$RUNNER_TEMP/chiba-stream-reference.csr.json"
-          echo "PASS: default two-pass full-data comparison completed"
+          node tests/v3-two-pass-converter.test.js 2>&1 | tee "$METRICS_DIR/two-pass-unit-tests.log"
           NAVI_EDGE_BATCH=5000 node tools/verify_v3_two_pass_converter.js \
             "$PACKAGE_DIR/data/regions/chiba/chiba-routing.json.gz" \
             "$RUNNER_TEMP/chiba-stream-reference.csr" \
-            "$RUNNER_TEMP/chiba-stream-reference.csr.json"
-
+            "$RUNNER_TEMP/chiba-stream-reference.csr.json" \
+            2>&1 | tee "$METRICS_DIR/two-pass-5000-edge-batch.log"
+          NAVI_EDGE_BATCH=30000 node tools/verify_v3_two_pass_converter.js \
+            "$PACKAGE_DIR/data/regions/chiba/chiba-routing.json.gz" \
+            "$RUNNER_TEMP/chiba-stream-reference.csr" \
+            "$RUNNER_TEMP/chiba-stream-reference.csr.json" \
+            2>&1 | tee "$METRICS_DIR/two-pass-30000-edge-batch.log"
+          node - "$METRICS_DIR" "$GITHUB_RUN_ID" "$GITHUB_SHA" <<'NODE'
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const root = process.argv[2];
+          const report = { runId: process.argv[3], commitSha: process.argv[4], source: "same N4 Run #169 chiba-routing.json.gz",
+            notes: ["Pass1/Pass2 RSS sampling ends at converter.finish(); verification RSS is separate.",
+              "RSS is sampled every 25ms; it is not an OS high-water mark or an iPhone Safari measurement."], runs: {} };
+          for (const [name, file] of [["onePass","one-pass-full-data.log"],
+            ["twoPassEdgeBatch5000","two-pass-5000-edge-batch.log"],
+            ["twoPassEdgeBatch30000","two-pass-30000-edge-batch.log"]]) {
+            const content = fs.readFileSync(path.join(root,file),"utf8");
+            const matches = [...content.matchAll(/^METRICS (\{[^\r\n]+\})$/gm)];
+            if (matches.length !== 1) throw new Error(file + ": expected one METRICS record, got " + matches.length);
+            report.runs[name] = JSON.parse(matches[0][1]);
+          }
+          fs.writeFileSync(path.join(root,"report.json"), JSON.stringify(report,null,2) + "\n");
+          console.log("PASS: consolidated stream experiment metrics report written");
+          NODE
       - name: Apply PR #79 decompression checkpoint summary and add standalone lab
         shell: bash
         run: |
@@ -374,5 +397,14 @@ jobs:
         with:
           name: run169-n4-cumulative-device-candidate
           path: ${{ runner.temp }}/run169-n4-cumulative-device-candidate.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      
+      - name: Upload stream experiment metrics and logs
+        uses: actions/upload-artifact@v4
+        with:
+          name: run169-stream-experiment-metrics
+          path: ${{ runner.temp }}/stream-experiment-metrics/
           if-no-files-found: error
           retention-days: 14

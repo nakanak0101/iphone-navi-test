@@ -32,7 +32,7 @@
       throw new TypeError("fill phase requires a completed count-pass plan");
     }
     const NODE_BATCH = options.nodeBatch || 50000;
-    const EDGE_BATCH = options.edgeBatch || 30000;
+    const EDGE_BATCH = options.edgeBatch || 5000;
     if (!Number.isSafeInteger(NODE_BATCH) || NODE_BATCH < 1 ||
         !Number.isSafeInteger(EDGE_BATCH) || EDGE_BATCH < 1) {
       throw new RangeError("batch sizes must be positive safe integers");
