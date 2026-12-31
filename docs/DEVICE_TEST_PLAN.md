@@ -23,6 +23,39 @@
 - decompress実験はSafari/WebKitプロセスを終了させる可能性があります。低電力モードOFF、バッテリー50%以上、他のSafariタブ・アプリを閉じてください。実験の間はSafariを完全終了してから次へ進み、落ちた場合に連続再試行しないでください。
 - 座標、住所、検索語、目的地、経路内容、道路名は診断コピーや記録へ貼り付けないでください。
 
+## 実機確認に使う候補ビルド（Run #58）
+
+2026年12月31日に作成した、現時点のテスト対象を固定します。PRのソースZIPではなく、必ず次のGitHub Actions Artifactを取得してください。
+
+| 項目 | 値 |
+|---|---|
+| Run | [#58](https://github.com/nakanak0101/iphone-navi-test/actions/runs/52956589029) |
+| Run結果 | SUCCESS |
+| Artifact名 | `run169-n4-cumulative-device-candidate` |
+| Artifact ID | `18327350195` |
+| BUILD_ID | `26f69921145f` |
+| build-info.githubSha | `ca9b26a69b296102031bfec749903d6f165c7ac1` |
+| integrationBranch | `integration/run169-n4-cumulative-device-candidate-20261231` |
+| アプリ用ZIP SHA-256 | `b7a4995a081ea75fe6bac88584e35933e0c95972d8e17971944737c666d7476f` |
+| アプリ用ZIPサイズ | 188,309,400 bytes |
+| 追加レイアウト変更 | PR #95 portrait map viewport CSS overlay |
+
+この候補の `build-info.includedPrs` は #78, #79, #81〜#89（#80を除く11件）です。PR #95の地図表示CSSは候補作成時の追加overlayとして適用されています。`TEST_CANDIDATE_NOT_RELEASE.txt` を含み、`derivedCandidate=true` です。CIのDeploy Guardも公開・deploy不可を確認しています。**通常利用向けリリースではありません。ローカルHTTPでの実機試験だけに使用してください。**
+
+### ZIPの展開順
+
+GitHub Actions ArtifactのダウンロードZIPは、アプリ本体のZIPを1つ内包しています。次の順番で2回展開してください。
+
+1. Run #58のArtifact `run169-n4-cumulative-device-candidate`（ID `18327350195`）をダウンロードします。
+2. 「ファイル」Appで外側ZIPを展開します。
+3. 展開先にある `run169-n4-cumulative-device-candidate.zip` をさらに展開します。
+4. **内側ZIPを展開したフォルダー**に `index.html` と `data/build-info.json` があることを確認します。
+5. そのフォルダーをa-Shellの `pickFolder` で選び、下記のローカルHTTP手順を実行します。
+
+a-Shellで `pwd` と `ls index.html data/build-info.json` を実行し、内側ZIPを展開したアプリルートを選択できていることを必ず確認してください。外側ZIPの階層や `run169-n4-cumulative-device-candidate.zip` 自体をサーバールートにすると、Safariにはアプリの `index.html` が見えません。
+
+このRun #58候補にも2-pass実験コードは組み込まれていません。2-passはPR #96の隔離実験のままで、今回の実機候補はN4アプリ／PR #95の画面レイアウト確認用です。
+
 ## a-ShellでのローカルHTTP準備
 
 N4の配布物はGitHub Actionsの**テスト候補Artifact**から取得します。PRのソースZIPや古いRunのArtifactを混ぜず、実施対象RunのArtifact名・BUILD_ID・SHA-256を記録してください。
