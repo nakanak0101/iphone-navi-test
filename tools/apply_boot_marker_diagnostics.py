@@ -109,6 +109,7 @@ def patch_stage(source: str) -> str:
         'probeSnapshot, refreshGpsDiagnostics, refreshBuildProbes, copyProbes, markerFailureReason, markerStatusLabel });',
         "export read-only marker diagnostic helpers"
     )
+    source = replace_once(source, "  function markerFailureReason(snapshot)", "  " + MARKER + "\\n  function markerFailureReason(snapshot)", "mark stage diagnostics")
     return source
 
 def patch_adapter(source: str) -> str:
@@ -145,6 +146,7 @@ def patch_adapter(source: str) -> str:
     source = replace_once(source, old_guard, new_guard, "probe the displayed interpolated marker")
     if "const renderPosition = displayedGpsPosition || lastGpsPosition;" not in source:
         raise ValueError("displayed marker position is not used by render diagnostics")
+    source = replace_once(source, "  function updateGpsMarkerRender()", "  " + MARKER + "\\n  function updateGpsMarkerRender()", "mark adapter diagnostics")
     return source
 
 def patch_app(source: str) -> str:
@@ -308,6 +310,7 @@ def patch_app(source: str) -> str:
     missing = [x for x in required if x not in source]
     if missing:
         raise ValueError("boot failure diagnostics patch incomplete: " + ", ".join(missing))
+    source = replace_once(source, "  function graphBootFailureCode(error, phase)", "  " + MARKER + "\\n  function graphBootFailureCode(error, phase)", "mark app boot diagnostics")
     return source
 
 def write_atomic(path: Path, content: str) -> None:
