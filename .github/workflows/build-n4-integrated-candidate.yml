@@ -308,7 +308,7 @@ jobs:
           cmp "$RUNNER_TEMP/e7-first-app.js" "$PACKAGE_DIR/js/app.js"
           cmp "$RUNNER_TEMP/e7-first-adapter.js" "$PACKAGE_DIR/js/maplibre-adapter.js"
           python tests/test_maplibre_memory_release_experiment.py "$PACKAGE_DIR"
-          node tests/maplibre-memory-release.test.js "$PACKAGE_DIR/js/maplibre-adapter.js"
+          node tests/maplibre-memory-release.test.js "$PACKAGE_DIR/js/maplibre-adapter.js" "$PACKAGE_DIR/decompress-memory-lab.html"
           node --check "$PACKAGE_DIR/js/app.js"
           node --check "$PACKAGE_DIR/js/maplibre-adapter.js"
           echo "PASS: E7 is hidden-flag-only; ordinary Safe Mode retry leaves MapLibre active"
