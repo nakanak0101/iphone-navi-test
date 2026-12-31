@@ -47,7 +47,7 @@ for(const chunkSize of [1,3,17,257,4096,65536]) {
     assert.ok(graph.way[i]<graph.wayCount);
   }
 }
-const whitespace=JSON.stringify(doc).replace('"nodes":{','"nodes": {');
+const whitespace=JSON.stringify(doc).replace('"nodes":{','"nodes":{ ');
 assert.throws(()=>{const c=create();c.push(new TextEncoder().encode(whitespace));c.finish();},/unsupported nodes layout/);
 assert.throws(()=>{const c=create();c.push(new TextEncoder().encode(JSON.stringify({schemaVersion:3,edges,nodes})));c.finish();},/unknown node/);
 assert.throws(()=>{const c=create();c.push(bytes.subarray(0,bytes.length-10));c.finish();},/truncated/);
