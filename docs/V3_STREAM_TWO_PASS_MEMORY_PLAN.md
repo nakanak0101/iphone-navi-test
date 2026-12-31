@@ -29,7 +29,7 @@ The implementation lives in `experiments/v3-two-pass-converter.js`, separate fro
 
 For the current Run #169 input (1,945,027 nodes; 4,173,293 directed edges), the typed-array allocation floor is approximately 154 MiB before JavaScript Map/string dictionaries, parser/decompressor buffers, allocator fragmentation, WebKit/GPU overhead and route-search workspace. The major retained arrays are node IDs/coordinates, CSR offsets, final edge arrays, node hash table and fill cursor. Pass 1 also temporarily uses an out-degree array; it is released before Pass 2.
 
-This is an allocation model, not a process-RAM prediction. No iPhone Safari RAM estimate is claimed. GitHub runner RSS must be measured separately in the full-data run.
+This is an allocation model, not a process-RAM prediction. Run #55's full-data host RSS was about 432.0 MiB during Pass 2, higher than the one-pass baseline's approximately 396.7 MiB despite the lower tracked typed-array reservation model. No iPhone Safari RAM estimate is claimed.
 
 ## Trade-offs and failure behavior
 - Two gzip decompressions and two JSON scans increase CPU time, heat and battery use.
@@ -38,10 +38,28 @@ This is an allocation model, not a process-RAM prediction. No iPhone Safari RAM 
 - The final graph is not valid until Pass 2 completes all cursor, count, metadata, restriction and replay-source checks.
 
 ## CI acceptance gates
-The cumulative N4 workflow now runs both the original one-pass baseline and the two-pass experiment against the same N4 candidate gzip and the same NAVICSR1 reference binary. Require exact equality for all 14 NAVICSR1 sections, node/edge/way counts and supported via-node restrictions, plus synthetic route parity and a replay-source mismatch test. Record both pass times, sampled host RSS and final array byteLength.
+The cumulative N4 workflow runs both the original one-pass baseline and the two-pass experiment against the same N4 candidate gzip and the same NAVICSR1 reference binary. Run #55 passed exact equality for all 14 NAVICSR1 sections, node/edge/way counts and supported via-node restrictions, plus synthetic route parity and a replay-source mismatch test. Run #55's measured time/RSS results are recorded above. The phase-local RSS sampler is being corrected for future runs.
 
 Still not verified:
 - Real iPhone Safari/WebKit memory, thermal, responsiveness, battery, Blob streaming, backgrounding or process-termination behavior.
 - Complete production route-engine/GPS spatial-index equivalence.
 - Via-way, conditional, vehicle-dimension/weight and other OSM turn/access semantics not represented by NAVICSR1.
 - The two-pass converter is not production-wired and must not change the PWA's default JSON.gz loading behavior.
+
+
+## Run #55 full-data result (2026-12-31)
+GitHub Actions [Run #52954442204](https://github.com/nakanak0101/iphone-navi-test/actions/runs/52954442204) — SUCCESS. Input: the same N4 Run #169 gzip (77,439,399 compressed bytes; 938,952,415 expanded bytes), 1,945,027 nodes, 4,173,293 directed edges, 392,282 ways including the reserved index, and 610 restrictions (598 compiled, 12 skipped).
+
+Both the unchanged one-pass baseline and the new two-pass implementation matched all 14 NAVICSR1 sections byte-for-byte against a reference binary built from that same gzip. The two-pass run therefore passes the full-data structural equivalence gate, not merely the synthetic test.
+
+| Metric | One-pass baseline | Two-pass |
+|---|---:|---:|
+| Conversion time / total two scans | 11,823 ms | 40,677 ms |
+| Pass 1 count/index | — | 19,956 ms |
+| Pass 2 direct fill | — | 20,574 ms |
+| Sampled RSS before reference CSR comparison | 416,100,352 B (~396.7 MiB) | Pass 1: 339,165,184 B (~323.5 MiB); Pass 2: 453,074,944 B (~432.0 MiB) |
+| Final typed-array payload | 134,895,267 B (~128.6 MiB) | 134,895,267 B (~128.6 MiB) |
+
+Interpretation: the two-pass design removes retained edge blocks and avoids the final edge-block copy; the allocation model falls from about 262.39 MiB to about 154.39 MiB of tracked typed-array reservations (roughly 41.2% lower). However, the measured GitHub runner process RSS did **not** fall: the sampled second-pass RSS was about 36.9 MB (35.4 MiB; 8.9%) higher than the one-pass run in this same workflow. Total scan time was about 3.44x the one-pass conversion time. These are host-runner observations, not iPhone Safari results. The likely need to account for JS batch-object allocation/GC and retained pass-one state means that the structural array saving cannot yet be called a real device-memory win.
+
+The verifier's original phase sampler carried the all-time maximum into the second-pass counter. Run #55's pass-two observed value was still higher than pass one's, but the sampler is being corrected so future runs report a fresh phase-local sampled maximum. RSS is sampled every 25 ms and is not an OS high-water guarantee.

@@ -39,12 +39,14 @@ Run #49 sampled process RSS every 25 ms and captured conversionPeakRssBytes imme
 
 Run #52952735108 also passed the browser-like converter test, synthetic typed-Dijkstra route parity test, full-data 14-section comparison and the cumulative N4 regression/build/package checks.
 
-## Memory allocation model
-For the current Run #169 counts, the model estimates:
-- One-pass tracked typed-array reservations: about 262.39 MiB. This includes 108 MiB of fixed edge blocks plus the final edge arrays, node arrays, hash, offsets, cursor and restriction arrays.
-- Proposed two-pass tracked typed-array reservation floor: about 154.39 MiB. The count-pass degree array can be released after offsets are built, before the second pass fills the final arrays.
+## Memory allocation model and two-pass result
+For the current Run #169 counts, the tracked typed-array reservation model estimates:
+- One-pass tracked reservations: about 262.39 MiB, including approximately 108 MiB of fixed edge blocks plus final edge arrays, node arrays, hash, offsets, cursor and restrictions.
+- Two-pass tracked reservation floor: about 154.39 MiB, because the count-pass degree array is released after prefix sum and final edge arrays are allocated only once.
 
-These are typed-array allocation estimates only. They exclude JavaScript Map/string dictionary overhead, bounded JSON batches, gzip/decompressor buffers, allocator fragmentation, Safari/WebKit/GPU and route-search workspace. They are not RAM measurements. The two-pass mode is a design plan only; no implementation or iPhone measurement is claimed.
+Run #55 implemented and executed both modes on the same full N4 input. Both matched all 14 NAVICSR1 sections exactly. Final graph typed-array payload was 134,895,267 bytes (~128.6 MiB) in both modes. However, the measured host process RSS was about 396.7 MiB for one-pass versus about 432.0 MiB during the two-pass fill pass; two-pass took 40.677 seconds versus 11.823 seconds for one-pass. Therefore, the smaller typed-array reservation model has **not** yet translated into lower process RSS or a speed win. The additional JSON batch-object allocation and garbage-collection behavior remain investigation targets.
+
+These reservation figures are typed-array allocation estimates, not RAM measurements. They exclude JavaScript Map/string dictionary overhead, bounded JSON batches, gzip/decompressor buffers, allocator fragmentation, Safari/WebKit/GPU and route-search workspace. The Run #55 RSS values are sampled Linux runner process RSS values, sampled every 25 ms, not iPhone Safari results or OS high-water guarantees. The original two-pass RSS phase sampler is being corrected after Run #55 for cleaner phase-local sampling.
 
 ## Known constraints
 - This first corrected prototype still stores edge blocks and then copies them into final CSR arrays. Peak memory therefore exceeds final typed-array bytes.
@@ -55,8 +57,9 @@ These are typed-array allocation estimates only. They exclude JavaScript Map/str
 - A same-run CSR builder reference is generated from the same package gzip. This validates conversion equivalence to NAVICSR1, not complete production routing, GPS matching or all OSM semantics.
 
 ## Next experiments
-1. Implement the two-pass replayable-Blob converter and compare exact arrays against this one-pass baseline and same-source CSR.
-2. Measure pass 1/pass 2 time, sampled process RSS, storage and battery impact on a real iPhone.
-3. Complete randomized route-equivalence, via-node restriction, GPS spatial coverage and map-match differential tests before considering any app integration.
+1. Profile allocation and garbage-collection pressure from bounded JSON edge batches; determine why the two-pass host RSS peak exceeded one-pass despite lower tracked typed-array reservations.
+2. Repeat full-data pass-local RSS sampling after correcting the phase sampler; preserve the current Run #55 result as the baseline.
+3. Test the exact immutable Blob path and memory/thermal/battery behavior on a real iPhone Safari.
+4. Complete randomized route-equivalence, via-node restriction, GPS spatial coverage and map-match differential tests before considering any app integration.
 
 SchemaVersion 3 JSON.gz remains canonical. No production JS, IndexedDB, Safe Mode, GPS, MapLibre/PMTiles, routing or saved data is modified.

@@ -13,13 +13,13 @@ if (!gzipPath || !csrPath || !manifestPath) {
   throw new Error("Usage: node tools/verify_v3_two_pass_converter.js <routing.json.gz> <reference.csr> <manifest.json>");
 }
 const startedAt = Date.now();
-let activePeak = process.memoryUsage().rss;
-let pass1PeakRssBytes = activePeak, pass2PeakRssBytes = activePeak;
 let activePass = 1;
+let pass1PeakRssBytes = process.memoryUsage().rss;
+let pass2PeakRssBytes = 0;
 const sampleTimer = setInterval(() => {
-  activePeak = Math.max(activePeak, process.memoryUsage().rss);
-  if (activePass === 1) pass1PeakRssBytes = Math.max(pass1PeakRssBytes, activePeak);
-  else pass2PeakRssBytes = Math.max(pass2PeakRssBytes, activePeak);
+  const currentRss = process.memoryUsage().rss;
+  if (activePass === 1) pass1PeakRssBytes = Math.max(pass1PeakRssBytes, currentRss);
+  else pass2PeakRssBytes = Math.max(pass2PeakRssBytes, currentRss);
 }, 25);
 
 async function runPass(factory) {
@@ -53,15 +53,14 @@ function equal(name, actual, expected) {
     const pass1Started = Date.now();
     const plan = await runPass(() => createV3TwoPassCounter());
     const pass1ElapsedMs = Date.now() - pass1Started;
-    activePeak = process.memoryUsage().rss;
-    pass1PeakRssBytes = Math.max(pass1PeakRssBytes, activePeak);
+    pass1PeakRssBytes = Math.max(pass1PeakRssBytes, process.memoryUsage().rss);
 
     activePass = 2;
+    pass2PeakRssBytes = process.memoryUsage().rss;
     const pass2Started = Date.now();
     const graph = await runPass(() => createV3TwoPassFiller(plan));
     const pass2ElapsedMs = Date.now() - pass2Started;
-    activePeak = process.memoryUsage().rss;
-    pass2PeakRssBytes = Math.max(pass2PeakRssBytes, activePeak);
+    pass2PeakRssBytes = Math.max(pass2PeakRssBytes, process.memoryUsage().rss);
 
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     const data = fs.readFileSync(csrPath);
