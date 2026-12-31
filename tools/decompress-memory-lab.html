@@ -341,7 +341,6 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       const finalCheckpoint = { expandedBytes, nodes: graph.nodeCount, edges: graph.edgeCount,
         heartbeatAt: completedAt, startedAt };
       lastCheckpoint = finalCheckpoint;
-      persistCheckpoint("E6", "saved", expandedBytes, true, finalCheckpoint);
       activeExpandedBytes = expandedBytes;
       const structural = graph.edgeStart.length === graph.nodeCount + 1 &&
         graph.edgeStart[0] === 0 && graph.edgeStart[graph.nodeCount] === graph.edgeCount &&
@@ -362,6 +361,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
         graph.edgeCount === expected.edgeCount && graph.wayCount === expected.wayCount &&
         expandedBytes === expected.expandedBytes;
       const expectedMatch = countsMatch && monotonic && indexesValid;
+      persistCheckpoint("E6", "saved", expandedBytes, expectedMatch, finalCheckpoint);
       const result = {
         mode: "E6", source: "saved", status: expectedMatch ? "complete" : "failed",
         expandedBytes, nodeCount: graph.nodeCount, edgeCount: graph.edgeCount, wayCount: graph.wayCount,
@@ -410,7 +410,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       result = { expandedBytes: textResult.expandedBytes, textChars: textResult.textChars, nodeCount, edgeCount };
     }
     const afterHeap = heapBytes(), elapsedMs = Math.round(performance.now() - started);
-    activeExpandedBytes = result.expandedBytes; persistCheckpoint(mode, source, result.expandedBytes, true);
+    activeExpandedBytes = result.expandedBytes;
+    if (mode !== "E6") persistCheckpoint(mode, source, result.expandedBytes, true);
     return {
       mode, source, status: "complete", compressedBytes: opened.compressedBytes,
       expandedBytes: result.expandedBytes, elapsedMs, parseMs,
