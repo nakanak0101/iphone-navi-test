@@ -9,13 +9,16 @@ on:
         default: "52740415122"
         type: string
   push:
-    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/n4-decompress-lab-idb-source-20261231, fix/n4-build-info-provenance-20261231, fix/n4-installed-deep-check-20261231]
+    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/n4-decompress-lab-idb-source-20261231, fix/n4-build-info-provenance-20261231, fix/n4-installed-deep-check-20261231, fix/map-viewport-target-20261231]
   pull_request:
     branches: [integration/run169-n4-cumulative-device-candidate-20261231]
     paths:
       - "tools/apply_installed_asset_integrity_patch.py"
       - "tools/apply_installed_status_ui_patch.py"
       - "tools/apply_installed_asset_deep_inspection_patch.py"
+      - "tools/apply_map_viewport_target_patch.py"
+      - "tests/test_map_viewport_target_patch.py"
+      - "docs/MAP_VIEWPORT_TARGET.md"
       - "tools/apply_gps_state_machine.py"
       - "tools/apply_gps_startup_init_order.py"
       - "tools/apply_gps_permission_observed_state.py"
@@ -204,6 +207,17 @@ jobs:
           cmp "$RUNNER_TEMP/n3-first-diagnostics.js" "$PACKAGE_DIR/js/stage-diagnostics.js"
           python tests/test_gps_diagnostics_wrap.py "$PACKAGE_DIR" -v
 
+      - name: Apply PR #95 portrait map viewport target
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/apply_map_viewport_target_patch.py --app-dir "$PACKAGE_DIR"
+          cp "$PACKAGE_DIR/css/navi.css" "$RUNNER_TEMP/map-viewport-first.css"
+          python tools/apply_map_viewport_target_patch.py --app-dir "$PACKAGE_DIR"
+          cmp "$RUNNER_TEMP/map-viewport-first.css" "$PACKAGE_DIR/css/navi.css"
+          python tests/test_map_viewport_target_patch.py "$PACKAGE_DIR" -v
+          echo "PASS: portrait map viewport CSS refinement applied idempotently; HTML and runtime JavaScript unchanged"
+
       - name: Apply PR #79 decompression checkpoint summary and add standalone lab
         shell: bash
         run: |
@@ -316,6 +330,7 @@ jobs:
             echo ""
             echo "- Source Run: #$SOURCE_RUN_ID"
             echo "- Included Draft PRs: #78, #79, #81–#89 (excluding exploratory #80)"
+            echo "- Additional candidate overlay: PR #95 portrait map viewport target (CSS only)"
             echo "- Build ID: $(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["buildId"])' "$RUNNER_TEMP/final-extracted/data/build-info.json")"
             echo "- ZIP SHA-256: $(cut -d ' ' -f 1 "$RUNNER_TEMP/n4-candidate.sha256")"
             echo "- Deploy guard: intentionally rejected the test candidate"
