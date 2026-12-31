@@ -62,10 +62,13 @@ async function generate(packageRoot) {
       graph.edgeStart.length !== graph.nodeCount+1 || graph.edgeStart[graph.nodeCount] !== graph.edgeCount) {
     throw new Error("stream converter output failed the metadata consistency check");
   }
-  if (builderReference && (builderReference.nodeCount !== graph.nodeCount ||
-      builderReference.edgeCount !== graph.edgeCount ||
-      (builderReference.expandedBytes !== null && builderReference.expandedBytes !== expandedBytes))) {
-    throw new Error("stream converter counts differ from the independent build-report");
+  if (builderReference) {
+    if (builderReference.nodeCount !== graph.nodeCount ||
+        builderReference.edgeCount !== graph.edgeCount ||
+        (builderReference.expandedBytes !== null && builderReference.expandedBytes !== expandedBytes)) {
+      throw new Error("stream converter counts differ from the independent build-report");
+    }
+    builderCountsVerified = true;
   }
   const metadata = {
     schemaVersion: 1, dataSchemaVersion: 3, region: "chiba", asset: "chiba-routing",
