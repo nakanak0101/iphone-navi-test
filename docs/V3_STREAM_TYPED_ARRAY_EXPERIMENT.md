@@ -10,11 +10,28 @@ The external prototype reported 11.8 seconds and 397 MiB peak RSS on a host Node
 
 ## This branch's corrections
 - Reserve Way index 0 to match tools/build_csr_binary.py.
-- Replace Buffer.from / Buffer.concat with Uint8Array slices and a bounded concatenation helper.
+- Replace Node-only byte-buffer helpers with Uint8Array slices and a bounded concatenation helper.
 - Compile supported via-node turn restrictions into the same six typed arrays used by NAVICSR1, with the reference builder's skip counters.
 - Reject unsafe node IDs, invalid way IDs, invalid layer values, unknown endpoints, truncated input and unrecognized node JSON shape.
+- Return node coordinate views with exact nodeCount lengths, rather than exposing unused capacity.
 - Use exact equality for every one of the 14 CSR sections; no coordinate tolerance.
 - Keep the converter in experiments/ and never import it from production app.js.
+
+## Reproduced Run #46 result (2026-12-31)
+The current N4 candidate gzip was converted and compared in GitHub Actions against a NAVICSR1 binary built from the exact same gzip input.
+
+- Compressed input: 77,439,399 bytes.
+- Decompressed stream: 938,952,415 bytes.
+- Nodes: 1,945,027.
+- Directed edges: 4,173,293.
+- Ways including reserved index 0: 392,282.
+- Turn restrictions: 610 seen, 598 compiled, 12 skipped (4 from-way references and 8 to-way references missing), matching the reference builder.
+- Typed-array byteLength total: 134,895,267 bytes (about 128.6 MiB).
+- Streaming conversion elapsed: 15,140 ms on the GitHub runner.
+- All 14 NAVICSR1 sections matched exactly, including edge_way_index and all via-node restriction arrays.
+- Reference CSR size: 98,468,918 bytes; build time 39.086 seconds on the GitHub runner.
+
+The earlier 414,031,872-byte process RSS value included loading the reference CSR binary for comparison. It must not be interpreted as converter-only peak memory or iPhone Safari RAM. The verifier now records conversion RSS before the reference binary is loaded, separately from the later comparison-process RSS. That measurement is reported in the next run.
 
 ## Known constraints
 - This first corrected prototype still stores edge blocks and then copies them into final CSR arrays. Peak memory therefore exceeds final typed-array bytes. Reducing this peak is a separate experiment.
