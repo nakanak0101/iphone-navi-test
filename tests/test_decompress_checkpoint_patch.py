@@ -19,9 +19,13 @@ class DecompressCheckpointAppPatchTests(unittest.TestCase):
         patched=patch_app(self.original)
         for token in (
             'function formatDecompressCheckpointSummary(marker)',
-            '["E1", "E2", "E3", "E4", "E5"]',
+            '["E1", "E2", "E3", "E4", "E5", "E6"]',
             "Number.isSafeInteger(record.expandedBytes)",
             "record.buildId",
+            'record.mode === "E6"',
+            "record.elapsedThroughHeartbeatMs",
+            "record.nodeCount",
+            "record.edgeCount",
             "const checkpointSummary = formatDecompressCheckpointSummary(priorGraphBootAttempt);",
         ):
             self.assertIn(token,patched)
