@@ -54,6 +54,8 @@ def patch_adapter(source: str) -> str:
     lastMarkerOnScreen = null;
     lastMarkerRendered = null;
     gpsFollowEnabled = false;
+    userInteractedWithMap = false;
+    state.buildingsAvailable = false;
 
     try {
       window.maplibregl.removeProtocol("pmtiles");
