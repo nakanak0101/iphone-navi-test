@@ -425,7 +425,7 @@
       const result = {
         nodeCount, edgeCount, wayCount: ways.size,
         nodeIds: ids.subarray(0, nodeCount),
-        lon, lat, edgeStart: nodeOffsets,
+        lon: lon.subarray(0, nodeCount), lat: lat.subarray(0, nodeCount), edgeStart: nodeOffsets,
         edgeTo, km, speed, flags, highway, layer, name, way,
         names: nameList, highways: highwayList,
         restrictionNodeIds, restrictionOffsets, restrictionFromWay,
