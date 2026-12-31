@@ -23,6 +23,44 @@
 - decompress実験はSafari/WebKitプロセスを終了させる可能性があります。低電力モードOFF、バッテリー50%以上、他のSafariタブ・アプリを閉じてください。実験の間はSafariを完全終了してから次へ進み、落ちた場合に連続再試行しないでください。
 - 座標、住所、検索語、目的地、経路内容、道路名は診断コピーや記録へ貼り付けないでください。
 
+## a-ShellでのローカルHTTP準備
+
+N4の配布物はGitHub Actionsの**テスト候補Artifact**から取得します。PRのソースZIPや古いRunのArtifactを混ぜず、実施対象RunのArtifact名・BUILD_ID・SHA-256を記録してください。
+
+1. GitHub Actionsの対象Runを開き、`run169-n4-cumulative-device-candidate` Artifactをダウンロードします。
+2. iOS「ファイル」AppでZIPを展開し、展開後に `index.html` と `data/build-info.json` が同じルートにあるフォルダーを確認します。
+3. a-Shellを開き、次のコマンドでフォルダー選択を行います。選択後、そのフォルダーが作業ディレクトリになります。
+
+```sh
+pickFolder
+pwd
+ls index.html data/build-info.json
+```
+
+4. a-Shellで同じフォルダーからローカルHTTPサーバーを起動します。
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+5. Safariで次を開きます。
+
+```text
+http://127.0.0.1:8000/
+```
+
+ルートに `index.html` がない場合はディレクトリ一覧が表示されます。その場合はサーバーを止め、正しいアプリルートへ移動して起動し直してください。ポート8000が使用中なら、別ポート（例：8080）へ変更し、Safari側のURLも同じ番号へ合わせます。
+
+### a-Shellのバックグラウンド制約
+
+- a-ShellにはPython 3とフォルダー選択・ブックマーク機能があります。詳細は[a-Shell公式README](https://github.com/holzschu/a-shell#home-directory)を参照してください。
+- Pythonの `http.server` は指定ポートでカレントフォルダーを配信できます。ここでは `--bind 127.0.0.1` として同じiPhone内だけに限定します（[Python公式ドキュメント](https://docs.python.org/3/library/http.server.html)）。
+- `http://127.0.0.1` はループバックのため、ブラウザーがセキュアコンテキストとして扱えるローカル開発用Originです。Service Worker等の確認に使えます（[MDN Secure Contexts](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Secure_Contexts)）。
+- **重要：iOSはa-Shellがバックグラウンドへ移るとアプリを一時停止することがあります。** a-Shell開発者も、Safariからa-Shell内サーバーへアクセスする場合のバックグラウンド制約を説明しています（[a-Shell issue #707](https://github.com/holzschu/a-shell/issues/707)）。Safariへ切り替えた直後は表示できても、あとから行うデータ取得が失敗する可能性があります。
+- Safariで接続エラーや後続の `fetch` 失敗が出た場合、まずa-Shellへ戻ってサーバーの動作・要求ログを確認します。サーバー停止・一時停止が原因なら、NAVI本体や展開処理の失敗とは判定せず、**テスト環境要因**として記録してください。
+- この制約があるため、a-Shellサーバーが継続動作していることを確認できない状態で、LAB3〜LAB9のメモリ／Jetsam比較を確定しないでください。E1〜E5はネットワーク配信元の違いを結果に混ぜない安定したテスト環境で実施します。
+- 終了時はa-Shellへ戻り、サーバーを `Ctrl-C` で停止します。
+
 ## 端末情報
 
 | 端末 | iOS | 起動方法（Safari/ホーム画面） | 画面向き | 結果 |
