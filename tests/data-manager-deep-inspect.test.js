@@ -60,7 +60,7 @@ function makeDb(seed){
   };
   return {db,records,counters};
 }
-function loadManager(database){
+function loadManager(database,catalogDoc){
   const requestOpen=()=>{
     const request={};
     setTimeout(()=>{request.result=database.db;request.onsuccess?.();},0);
@@ -72,7 +72,10 @@ function loadManager(database){
     URL,Blob,File:class{},AbortController,Uint8Array,ArrayBuffer,
     Number,Object,Array,Set,Map,Promise,Math,Date,JSON,RegExp,String,
     crypto:{subtle:{async digest(){return new ArrayBuffer(32);}}},
-    fetch:async()=>({ok:false,status:503}),console,setTimeout,clearTimeout
+    fetch:async()=>{
+      const payload=JSON.stringify(catalogDoc||{regions:{}});
+      return {ok:true,status:200,async json(){return catalogDoc||{regions:{}};},async text(){return payload;}};
+    },console,setTimeout,clearTimeout
   };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(appDir+"/js/data-manager.js","utf8"),context,{filename:"js/data-manager.js"});
@@ -113,6 +116,21 @@ function loadManager(database){
   assert.equal(database.counters.maxPayloadGets,1,"only one payload Blob is retrieved at a time");
   assert.equal(database.counters.writes,0);
   assert.equal(database.counters.deletes,0);
+
+  // Old installed metadata may not have bytes yet. The deep check falls back
+  // to the region catalog without reading Blob contents.
+  const catalogDoc={regions:{chiba:{files:[
+    {name:names.poi,bytes:sizes.poi},
+    {name:names.addresses,bytes:sizes.addresses},
+    {name:names.routing,bytes:sizes.routing}
+  ]}}};
+  const fallbackManager=loadManager(database,catalogDoc);
+  const poiMeta=database.records.get(keys.poi+":meta");
+  delete poiMeta.bytes;
+  result=await fallbackManager.inspectInstalledDeep(region);
+  assert.equal(result.status,"complete","catalog bytes are used when meta.bytes is absent");
+  assert.equal(result.unverifiableCount,0);
+  poiMeta.bytes=sizes.poi;
 
   // A truncated but present Blob is reported as a size mismatch, while the
   // lightweight inspectInstalled check still sees the same key as present.
