@@ -107,7 +107,7 @@ function makeHarness(inspectionStatus="complete"){
   }
   assert.equal(h.gets,5,"saved source reads one routing Blob per saved-source run");
   assert.equal(h.networkFetches,5,"network source fetches once per network-mode run");
-  assert.equal(h.nodes.get("resultMatrix").children.length,10,"table shows ten source/mode cells");
+  assert.equal(h.nodes.get("resultMatrix").children.length,12,"table shows six modes across two source cells");
   const last=h.api.readPreviousCheckpoint();
   assert.equal(last.mode,"E5");
   assert.equal(last.source,"saved");
@@ -132,7 +132,7 @@ function makeHarness(inspectionStatus="complete"){
 
   const checkpointRecord=JSON.parse(h.records.get("iphone-navi:decompress-experiment:v1"));
   assert.equal(checkpointRecord.source,"saved");
-  assert.equal(checkpointRecord.schemaVersion,2);
+  assert.equal(checkpointRecord.schemaVersion,3);
   assert.equal(checkpointRecord.expandedBytes,expectedExpanded);
   assert.equal(JSON.stringify(checkpointRecord).includes("140.1"),false);
   console.log("PASS: E1-E5 for network and IndexedDB Blob sources; exact app-style Blob text path; 32 MiB source-aware checkpoints; complete/partial/missing gating; 10-result matrix; no IndexedDB writes/deletes or content output");

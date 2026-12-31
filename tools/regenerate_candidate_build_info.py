@@ -116,14 +116,40 @@ def regenerate(root: Path, github_sha: str, pr_head_sha: str | None, base_sha: s
         runtime[rel] = {"bytes": len(data), "sha256": sha256(data)}
 
     catalog_data = (root / "data/catalog.json").read_bytes()
+    catalog = json.loads(catalog_data.decode("utf-8"))
     extra_files = {}
-    lab_path = root / "decompress-memory-lab.html"
-    if lab_path.is_file():
-        lab_data = lab_path.read_bytes()
-        extra_files["decompress-memory-lab.html"] = {
-            "bytes": len(lab_data),
-            "sha256": sha256(lab_data)
-        }
+    for relative in (
+        "decompress-memory-lab.html",
+        "decompress-memory-lab-meta.json",
+        "prototypes/v3-stream-converter.js",
+    ):
+        candidate = root / relative
+        if candidate.is_file():
+            data = candidate.read_bytes()
+            extra_files[relative] = {"bytes": len(data), "sha256": sha256(data)}
+
+    routing_graph = None
+    metadata_path = root / "decompress-memory-lab-meta.json"
+    if metadata_path.is_file():
+        routing_graph = json.loads(metadata_path.read_text(encoding="utf-8"))
+        required = ("nodeCount", "edgeCount", "expandedBytes", "wayCount",
+                    "compressedBytes", "compressedSha256", "sourcePath")
+        if not isinstance(routing_graph, dict) or any(key not in routing_graph for key in required):
+            raise ValueError("decompression lab routing metadata is incomplete")
+        source = routing_graph["sourcePath"]
+        if source != "data/regions/chiba/chiba-routing.json.gz":
+            raise ValueError("decompression lab metadata source path mismatch")
+        gzip_path = root / source
+        if not gzip_path.is_file():
+            raise ValueError("decompression lab routing gzip is missing")
+        gzip_data = gzip_path.read_bytes()
+        if routing_graph["compressedBytes"] != len(gzip_data) or routing_graph["compressedSha256"] != sha256(gzip_data):
+            raise ValueError("decompression lab metadata does not match the packaged routing gzip")
+        for key in ("nodeCount", "edgeCount", "expandedBytes", "wayCount"):
+            if not isinstance(routing_graph[key], int) or routing_graph[key] <= 0:
+                raise ValueError("invalid decompression lab metadata field: " + key)
+        if "prototypes/v3-stream-converter.js" not in extra_files:
+            raise ValueError("decompression converter prototype is missing from candidate")
     info.update({
         "schemaVersion": int(info.get("schemaVersion", 1)),
         "createdAtUtc": dt.datetime.now(dt.timezone.utc).isoformat(),
@@ -139,6 +165,7 @@ def regenerate(root: Path, github_sha: str, pr_head_sha: str | None, base_sha: s
         "runAttempt": str(run_attempt),
         "runtimeJs": runtime,
         "extraFiles": extra_files,
+        "routingGraph": routing_graph,
         "catalog": {
             "path": "data/catalog.json",
             "bytes": len(catalog_data),

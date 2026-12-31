@@ -23,7 +23,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
 </head>
 <body>
 <h1>decompress メモリ調査</h1>
-<p class="subtitle">通常のiPhone NAVIとは独立した手動実験ページです。ネットワーク取得と、アプリと同じIndexedDB保存Blob経由の2種類を比較します。各取得元についてE1〜E5を個別に実行できます。</p>
+<p class="subtitle">通常のiPhone NAVIとは独立した手動実験ページです。ネットワーク取得と、アプリと同じIndexedDB保存Blob経由の2種類を比較します。既存のE1〜E5に加え、保存済みBlob専用のE6（ストリーム変換）を個別に実行できます。E6は読み取り専用で、schemaVersion 3のJSON.gzを変更しません。</p>
 <div class="warning">
 <strong>注意：実機Safariが終了する可能性があります。</strong><br>
 最初はE1だけを実行してください。E2〜E5はメモリを多く保持します。Safariが白画面になった場合、同じタブで再試行を繰り返さず、解析データのJetsamEventを確認してください。各モードは1回ずつ、可能ならSafariを再起動して個別に試してください。
@@ -57,12 +57,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
 <button id="runE3">E3 · TextDecoderで逐次デコードし、文字列を連結</button>
 <button id="runE4">E4 · 展開チャンクを保持してBlob化（文字列化なし）</button>
 <button id="runE5">E5 · 文字列化後にJSON.parse（オブジェクト生成を追加）</button>
+<button id="runE6" disabled>E6 · ストリーム変換（型付き配列・保存済みBlobのみ）</button>
+<small>E6は32MiBごとに展開bytes・nodes・edges・heartbeatを保存し、CIメタデータと照合します。実機の経路探索を検証するものではありません。</small>
 <small>E2〜E5は実行のたびに確認ダイアログを表示します。</small>
 </div>
 <div class="card">
 <strong>結果（数値のみ）</strong>
 <pre id="result">まだ計測していません。</pre>
-<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>モード</th><th>取得元</th><th>結果</th><th>展開bytes</th><th>時間ms</th></tr></thead><tbody id="resultMatrix"></tbody></table>
+<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>モード</th><th>取得元</th><th>結果</th><th>展開bytes</th><th>時間秒</th></tr></thead><tbody id="resultMatrix"></tbody></table>
 <button id="copyResult">計測結果をコピー</button>
 </div>
 <div class="card">
@@ -75,6 +77,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
 <li>計測値が揃うまで、原因をメモリ不足・OOMと断定しません。</li>
 </ul>
 </div>
+<script src="./prototypes/v3-stream-converter.js"></script>
 <script src="./js/build-id.js"></script>
 <script src="./js/data-manager.js"></script>
 <script>
@@ -87,7 +90,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
   const RESULTS_KEY = "iphone-navi:decompress-results:v1";
   const GRAPH_BOOT_MARKER_KEY = "iphone-navi:graph-boot:v1";
   const buildId = typeof window.NAVI_BUILD_ID === "string" ? window.NAVI_BUILD_ID : "unknown";
-  const queryModeMatch = /^decompress-(E[1-5])$/i.exec(new URLSearchParams(location.search).get("exp") || "");
+  const queryModeMatch = /^decompress-(E[1-6])$/i.exec(new URLSearchParams(location.search).get("exp") || "");
   const requestedMode = queryModeMatch ? queryModeMatch[1].toUpperCase() : null;
   let activeMode = null, activeSource = "network", activeExpandedBytes = 0, busy = false, savedSourceAvailable = false;
   const statusNode = document.getElementById("status");
@@ -97,7 +100,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
   const savedSourceStatus = document.getElementById("savedSourceStatus");
   const savedOption = sourceSelect.querySelector('option[value="saved"]');
   const matrixNode = document.getElementById("resultMatrix");
-  const buttons = ["runE1","runE2","runE3","runE4","runE5"].map(id => document.getElementById(id));
+  const buttons = ["runE1","runE2","runE3","runE4","runE5","runE6"].map(id => document.getElementById(id));
 
   function heapBytes() {
     try {
@@ -105,10 +108,16 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       return Number.isFinite(value) ? Math.round(value) : null;
     } catch (_) { return null; }
   }
-  function persistCheckpoint(mode, source, expandedBytes, complete = false) {
-    if (!mode || !["E1","E2","E3","E4","E5"].includes(mode) ||
+  function persistCheckpoint(mode, source, expandedBytes, complete = false, progress = {}) {
+    if (!mode || !["E1","E2","E3","E4","E5","E6"].includes(mode) ||
         !["network","saved"].includes(source) || !Number.isSafeInteger(expandedBytes) || expandedBytes < 0) return false;
-    const record = { schemaVersion: 2, mode, source, expandedBytes, buildId, updatedAt: Date.now(), complete: !!complete };
+    const record = { schemaVersion: 3, mode, source, expandedBytes, buildId, updatedAt: Date.now(), complete: !!complete,
+      nodeCount: Number.isSafeInteger(progress.nodes) ? progress.nodes : null,
+      edgeCount: Number.isSafeInteger(progress.edges) ? progress.edges : null,
+      heartbeatAt: Number.isSafeInteger(progress.heartbeatAt) ? progress.heartbeatAt : null,
+      startedAt: Number.isSafeInteger(progress.startedAt) ? progress.startedAt : null,
+      elapsedThroughHeartbeatMs: Number.isSafeInteger(progress.heartbeatAt) && Number.isSafeInteger(progress.startedAt)
+        ? Math.max(0, progress.heartbeatAt - progress.startedAt) : null };
     try {
       localStorage.setItem(EXPERIMENT_KEY, JSON.stringify(record));
       const raw = localStorage.getItem(GRAPH_BOOT_MARKER_KEY);
@@ -130,8 +139,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       const raw = localStorage.getItem(EXPERIMENT_KEY);
       if (!raw) return null;
       const value = JSON.parse(raw);
-      if (!value || ![1,2].includes(value.schemaVersion) ||
-          !["E1","E2","E3","E4","E5"].includes(value.mode) ||
+      if (!value || ![1,2,3].includes(value.schemaVersion) ||
+          !["E1","E2","E3","E4","E5","E6"].includes(value.mode) ||
           !Number.isSafeInteger(value.expandedBytes) || value.expandedBytes < 0 ||
           typeof value.buildId !== "string") return null;
       return { ...value, source: value.source === "saved" ? "saved" : "network" };
@@ -141,21 +150,21 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     try {
       const rows = JSON.parse(localStorage.getItem(RESULTS_KEY) || "[]");
       if (!Array.isArray(rows)) return [];
-      return rows.filter(row => row && ["E1","E2","E3","E4","E5"].includes(row.mode) &&
+      return rows.filter(row => row && ["E1","E2","E3","E4","E5","E6"].includes(row.mode) &&
         ["network","saved"].includes(row.source) && ["complete","failed"].includes(row.status));
     } catch (_) { return []; }
   }
   function renderResults() {
     matrixNode.textContent = "";
     const rows = readResults();
-    for (const mode of ["E1","E2","E3","E4","E5"]) {
+    for (const mode of ["E1","E2","E3","E4","E5","E6"]) {
       for (const source of ["network","saved"]) {
         const item = rows.find(row => row.mode === mode && row.source === source);
         const tr = document.createElement("tr");
         const values = [mode, source === "network" ? "ネットワーク" : "保存済み",
           item ? (item.status === "complete" ? "完了" : "失敗") : "未実施",
           item && Number.isSafeInteger(item.expandedBytes) ? String(item.expandedBytes) : "—",
-          item && Number.isSafeInteger(item.elapsedMs) ? String(item.elapsedMs) : "—"];
+          item && Number.isSafeInteger(item.elapsedMs) ? (item.elapsedMs / 1000).toFixed(2) : item && Number.isSafeInteger(item.elapsedThroughHeartbeatMs) ? (item.elapsedThroughHeartbeatMs / 1000).toFixed(2) : "—"];
         for (const value of values) {
           const td = document.createElement("td"); td.textContent = value;
           td.style.cssText = "border-bottom:1px solid #344755;padding:7px 4px;text-align:left;overflow-wrap:anywhere";
@@ -189,11 +198,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       const inspection = await window.NaviDataManager.inspectInstalled(REGION);
       savedSourceAvailable = !!inspection && inspection.status === "complete";
       savedOption.disabled = !savedSourceAvailable;
+      if (savedSourceAvailable) sourceSelect.value = "saved";
+      document.getElementById("runE6").disabled = !savedSourceAvailable || sourceSelect.value !== "saved";
       if (savedSourceAvailable) savedSourceStatus.textContent = "千葉県の保存記録は完全です。実行時に道路gzip Blobを読み取り専用で開きます。";
       else if (inspection && inspection.status === "partial") savedSourceStatus.textContent = "保存済みデータは一部のみです。保存済みモードは無効です。設定から再ダウンロードしてください。";
       else savedSourceStatus.textContent = "千葉県の保存済みデータがありません。保存済みモードは無効です。";
     } catch (_) {
       savedSourceAvailable = false; savedOption.disabled = true;
+      document.getElementById("runE6").disabled = true;
       savedSourceStatus.textContent = "保存状態を確認できません。安全のため保存済みモードは無効です。";
     }
   }
@@ -283,9 +295,96 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     const blob = new Blob(parts, { type: "application/json" });
     return { expandedBytes: bytes, blobBytes: blob.size };
   }
+  async function loadExpectedRoutingMetadata(fetcher = fetch) {
+    const response = await fetcher("./decompress-memory-lab-meta.json", { cache: "no-store" });
+    if (!response || !response.ok) throw new Error("metadata-unavailable");
+    const meta = await response.json();
+    if (!meta || meta.schemaVersion !== 1 || meta.dataSchemaVersion !== 3 ||
+        meta.region !== "chiba" || meta.asset !== "chiba-routing" ||
+        !Number.isSafeInteger(meta.nodeCount) || !Number.isSafeInteger(meta.edgeCount) ||
+        !Number.isSafeInteger(meta.expandedBytes) || !Number.isSafeInteger(meta.wayCount)) {
+      throw new Error("metadata-invalid");
+    }
+    return meta;
+  }
+  async function readStreamingConvert(blob, fetcher = fetch) {
+    if (!blob || typeof blob.stream !== "function") throw new Error("saved-blob-unavailable");
+    if (!window.NaviV3Stream || typeof window.NaviV3Stream.createV3StreamConverter !== "function") {
+      throw new Error("converter-unavailable");
+    }
+    const expected = await loadExpectedRoutingMetadata(fetcher);
+    const startedAt = Date.now();
+    let lastCheckpoint = { expandedBytes: 0, nodes: 0, edges: 0, heartbeatAt: startedAt, startedAt };
+    let pending = null, lastPersisted = 0;
+    const converter = window.NaviV3Stream.createV3StreamConverter({
+      progressBytes: CHECKPOINT,
+      onProgress(progress) { pending = { ...progress, heartbeatAt: Date.now(), startedAt }; }
+    });
+    const reader = blob.stream().pipeThrough(new DecompressionStream("gzip")).getReader();
+    let graph = null;
+    try {
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        converter.push(part.value);
+        if (pending && pending.expandedBytes > lastPersisted) {
+          lastCheckpoint = pending;
+          lastPersisted = pending.expandedBytes;
+          activeExpandedBytes = pending.expandedBytes;
+          persistCheckpoint("E6", "saved", pending.expandedBytes, false, pending);
+          updateProgress(pending.expandedBytes);
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+      }
+      graph = converter.finish();
+      const expandedBytes = graph.stats.scannedBytes, completedAt = Date.now();
+      const finalCheckpoint = { expandedBytes, nodes: graph.nodeCount, edges: graph.edgeCount,
+        heartbeatAt: completedAt, startedAt };
+      lastCheckpoint = finalCheckpoint;
+      activeExpandedBytes = expandedBytes;
+      const structural = graph.edgeStart.length === graph.nodeCount + 1 &&
+        graph.edgeStart[0] === 0 && graph.edgeStart[graph.nodeCount] === graph.edgeCount &&
+        graph.edgeTo.length === graph.edgeCount && graph.km.length === graph.edgeCount &&
+        graph.name.length === graph.edgeCount && graph.way.length === graph.edgeCount;
+      let monotonic = structural;
+      if (monotonic) for (let i = 0; i < graph.nodeCount; i++) {
+        if (graph.edgeStart[i] > graph.edgeStart[i + 1]) { monotonic = false; break; }
+      }
+      let indexesValid = structural;
+      if (indexesValid) for (let i = 0; i < graph.edgeCount; i++) {
+        if (graph.edgeTo[i] >= graph.nodeCount || !Number.isFinite(graph.km[i]) ||
+            graph.name[i] >= graph.names.length || graph.way[i] >= graph.wayCount) {
+          indexesValid = false; break;
+        }
+      }
+      const countsMatch = graph.nodeCount === expected.nodeCount &&
+        graph.edgeCount === expected.edgeCount && graph.wayCount === expected.wayCount &&
+        expandedBytes === expected.expandedBytes;
+      const expectedMatch = countsMatch && monotonic && indexesValid;
+      persistCheckpoint("E6", "saved", expandedBytes, expectedMatch, finalCheckpoint);
+      const result = {
+        mode: "E6", source: "saved", status: expectedMatch ? "complete" : "failed",
+        expandedBytes, nodeCount: graph.nodeCount, edgeCount: graph.edgeCount, wayCount: graph.wayCount,
+        nameCount: graph.names.length, highwayCount: graph.highways.length,
+        expectedNodeCount: expected.nodeCount, expectedEdgeCount: expected.edgeCount,
+        expectedExpandedBytes: expected.expandedBytes, expectedMatch,
+        structuralValid: structural, edgeStartMonotonic: monotonic, indexesValid,
+        elapsedMs: Math.max(0, completedAt - startedAt), lastCheckpoint,
+        catalogFingerprintMatch: expected.catalogFingerprintMatch === true,
+        builderCountsVerified: expected.builderCountsVerified === true,
+        builderReference: expected.builderReference || null
+      };
+      if (!expectedMatch) throw new Error("count-or-array-validation-mismatch");
+      return result;
+    } finally {
+      graph = null;
+      try { reader.releaseLock(); } catch (_) {}
+    }
+  }
   async function executeMode(mode, source = sourceSelect.value, fetcher = fetch) {
-    if (!["E1","E2","E3","E4","E5"].includes(mode)) throw new Error("未対応の実験モードです");
+    if (!["E1","E2","E3","E4","E5","E6"].includes(mode)) throw new Error("未対応の実験モードです");
     if (!["network","saved"].includes(source)) throw new Error("未対応の取得元です");
+    if (mode === "E6" && source !== "saved") throw new Error("E6は保存済みIndexedDB Blob専用です");
     if (source === "saved" && !savedSourceAvailable) throw new Error("保存済みデータが完全ではありません。保存済みモードは実行できません");
     if ((mode !== "E1" || source === "saved") && typeof confirm === "function" &&
         !confirm("この実験は大量のメモリを使用し、Safariが終了する可能性があります。続行しますか？")) {
@@ -296,7 +395,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     const started = performance.now(), beforeHeap = heapBytes();
     const opened = await openSource(source, fetcher);
     let result, parseMs = null;
-    if (mode === "E1") result = await readDiscard(opened.stream);
+    if (mode === "E6") result = await readStreamingConvert(opened.blob, fetcher);
+    else if (mode === "E1") result = await readDiscard(opened.stream);
     else if (mode === "E2") {
       result = source === "saved" ? await readAppBlobText(opened.blob) : await readNativeText(opened.stream);
       result.text = undefined;
@@ -313,7 +413,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       result = { expandedBytes: textResult.expandedBytes, textChars: textResult.textChars, nodeCount, edgeCount };
     }
     const afterHeap = heapBytes(), elapsedMs = Math.round(performance.now() - started);
-    activeExpandedBytes = result.expandedBytes; persistCheckpoint(mode, source, result.expandedBytes, true);
+    activeExpandedBytes = result.expandedBytes;
+    if (mode !== "E6") persistCheckpoint(mode, source, result.expandedBytes, true);
     return {
       mode, source, status: "complete", compressedBytes: opened.compressedBytes,
       expandedBytes: result.expandedBytes, elapsedMs, parseMs,
@@ -321,13 +422,20 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       blobBytes: result.blobBytes === undefined ? null : result.blobBytes,
       nodeCount: result.nodeCount === undefined ? null : result.nodeCount,
       edgeCount: result.edgeCount === undefined ? null : result.edgeCount,
+      wayCount: result.wayCount === undefined ? null : result.wayCount,
+      expectedMatch: result.expectedMatch === undefined ? null : result.expectedMatch,
+      elapsedSeconds: result.elapsedMs === undefined ? null : Number((result.elapsedMs / 1000).toFixed(2)),
+      lastCheckpoint: result.lastCheckpoint || null,
       heapBeforeBytes: beforeHeap, heapAfterBytes: afterHeap,
       heapDeltaBytes: beforeHeap !== null && afterHeap !== null ? afterHeap - beforeHeap : null
     };
   }
   function setBusy(value) {
     busy = value;
-    for (const button of buttons) button.disabled = value;
+    for (const button of buttons) {
+      button.disabled = value || (button.id === "runE6" &&
+        (!savedSourceAvailable || sourceSelect.value !== "saved"));
+    }
     sourceSelect.disabled = value;
   }
   async function run(mode) {
@@ -342,16 +450,21 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       statusNode.textContent = "計測完了 · " + result.mode + " · " + (result.source === "saved" ? "保存済みデータ" : "ネットワーク");
       progressNode.style.width = "100%";
     } catch (_) {
-      persistCheckpoint(mode, source, activeExpandedBytes, false);
-      storeResult({ mode, source, status: "failed", expandedBytes: activeExpandedBytes, elapsedMs: null });
+      if (mode !== "E6") persistCheckpoint(mode, source, activeExpandedBytes, false);
+      const checkpoint = readPreviousCheckpoint();
+      storeResult({ mode, source, status: "failed", expandedBytes: activeExpandedBytes, elapsedMs: null,
+        nodeCount: checkpoint && checkpoint.nodeCount, edgeCount: checkpoint && checkpoint.edgeCount,
+        heartbeatAt: checkpoint && checkpoint.heartbeatAt, startedAt: checkpoint && checkpoint.startedAt,
+        elapsedThroughHeartbeatMs: checkpoint && checkpoint.elapsedThroughHeartbeatMs });
       statusNode.textContent = "計測失敗";
       resultNode.textContent = JSON.stringify({ mode, source, status: "failed", expandedBytes: activeExpandedBytes,
-        error: "展開実験に失敗しました。最後のチェックポイントを確認してください" }, null, 2);
+        lastCheckpoint: readPreviousCheckpoint(), error: "実験に失敗しました。例外本文は保存せず、最後のチェックポイントを確認してください" }, null, 2);
     } finally { activeMode = null; setBusy(false); }
   }
   buttons.forEach(button => button.addEventListener("click", () => run(button.id.slice(-2))));
   sourceSelect.addEventListener("change", () => {
     activeSource = sourceSelect.value;
+    document.getElementById("runE6").disabled = !savedSourceAvailable || activeSource !== "saved";
     statusNode.textContent = "取得元を変更しました · " + (activeSource === "saved" ? "保存済みデータ" : "ネットワーク");
   });
   const previousCheckpoint = readPreviousCheckpoint();
@@ -369,13 +482,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     if (selectedButton) selectedButton.classList.add("primary");
   }
   document.getElementById("copyResult").addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(resultNode.textContent); statusNode.textContent = "計測結果をコピーしました"; }
+    try { await navigator.clipboard.writeText(JSON.stringify({ current: resultNode.textContent, results: readResults(), checkpoint: readPreviousCheckpoint() }, null, 2)); statusNode.textContent = "診断をコピーしました"; }
     catch (_) { statusNode.textContent = "コピーできませんでした"; }
   });
   renderResults();
   refreshSavedSourceAvailability();
   window.NaviDecompressMemoryLab = Object.freeze({
-    executeMode, persistCheckpoint, readPreviousCheckpoint, readResults, refreshSavedSourceAvailability
+    executeMode, persistCheckpoint, readPreviousCheckpoint, readResults, refreshSavedSourceAvailability,
+    loadExpectedRoutingMetadata, readStreamingConvert
   });
 })();
 </script>

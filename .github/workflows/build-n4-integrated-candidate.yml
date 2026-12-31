@@ -9,9 +9,9 @@ on:
         default: "52740415122"
         type: string
   push:
-    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/n4-decompress-lab-idb-source-20261231, fix/n4-build-info-provenance-20261231, fix/n4-installed-deep-check-20261231, fix/map-viewport-target-20261231, fix/device-feedback-polish-20270101, fix/boot-and-marker-diagnostics-20270101]
+    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/n4-decompress-lab-idb-source-20261231, fix/n4-build-info-provenance-20261231, fix/n4-installed-deep-check-20261231, fix/map-viewport-target-20261231, fix/device-feedback-polish-20270101, fix/boot-and-marker-diagnostics-20270101, experiment/decompress-stream-e6-20270101]
   pull_request:
-    branches: [integration/run169-n4-cumulative-device-candidate-20261231]
+    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/boot-and-marker-diagnostics-20270101, experiment/decompress-stream-e6-20270101]
     paths:
       - "tools/apply_installed_asset_integrity_patch.py"
       - "tools/apply_installed_status_ui_patch.py"
@@ -32,6 +32,17 @@ on:
       - "tools/apply_gps_permission_observed_state.py"
       - "tools/apply_gps_diagnostics_wrap.py"
       - "tools/apply_decompress_checkpoint_patch.py"
+      - "tools/generate-decompress-metadata.js"
+      - "prototypes/v3-stream-converter.js"
+      - "tests/v3-stream-converter.test.js"
+      - "tests/decompress-stream-e6.test.js"
+      - "tests/region-load-metadata.test.js"
+      - "tests/test_decompress_checkpoint_patch.py"
+      - "docs/DECOMPRESS_PHASE1_E6_20270101.md"
+      - "tools/apply_maplibre_memory_release_experiment.py"
+      - "tests/maplibre-memory-release.test.js"
+      - "tests/test_maplibre_memory_release_experiment.py"
+      - "docs/DECOMPRESS_PHASE1_E7_MAPLIBRE_20270101.md"
       - "tools/generate_runtime_build_id.py"
       - "tools/regenerate_candidate_build_info.py"
       - "tools/verify_build_info.py"
@@ -258,6 +269,11 @@ jobs:
           python tests/test_lab_entry_patch.py "$PACKAGE_DIR" -v
           python tests/test_decompress_checkpoint_patch.py "$PACKAGE_DIR" -v
           node tests/decompress-memory-lab.test.js "$PACKAGE_DIR/decompress-memory-lab.html"
+          mkdir -p "$PACKAGE_DIR/prototypes"
+          cp prototypes/v3-stream-converter.js "$PACKAGE_DIR/prototypes/v3-stream-converter.js"
+          node tests/v3-stream-converter.test.js prototypes/v3-stream-converter.js
+          node tools/generate-decompress-metadata.js "$PACKAGE_DIR"
+          node tests/decompress-stream-e6.test.js "$PACKAGE_DIR/decompress-memory-lab.html" "$PACKAGE_DIR/prototypes/v3-stream-converter.js"
 
       - name: Apply truthful boot and GPS marker diagnostics
         shell: bash
@@ -274,7 +290,28 @@ jobs:
           done
           python tests/test_boot_marker_diagnostics.py "$PACKAGE_DIR" -v
           node tests/boot-marker-diagnostics.test.js "$PACKAGE_DIR/js/stage-diagnostics.js"
+          (cd "$PACKAGE_DIR" && node "$GITHUB_WORKSPACE/tests/region-load-metadata.test.js")
           echo "PASS: marker pending state is distinct from render failure; boot failures use bounded fixed enums"
+
+      - name: Apply E7 opt-in MapLibre release-before-decompress experiment when present
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f tools/apply_maplibre_memory_release_experiment.py ]]; then
+            echo "SKIP: E7 remains an independent Draft PR"
+            exit 0
+          fi
+          python tools/apply_maplibre_memory_release_experiment.py --app-dir "$PACKAGE_DIR"
+          cp "$PACKAGE_DIR/js/app.js" "$RUNNER_TEMP/e7-first-app.js"
+          cp "$PACKAGE_DIR/js/maplibre-adapter.js" "$RUNNER_TEMP/e7-first-adapter.js"
+          python tools/apply_maplibre_memory_release_experiment.py --app-dir "$PACKAGE_DIR"
+          cmp "$RUNNER_TEMP/e7-first-app.js" "$PACKAGE_DIR/js/app.js"
+          cmp "$RUNNER_TEMP/e7-first-adapter.js" "$PACKAGE_DIR/js/maplibre-adapter.js"
+          python tests/test_maplibre_memory_release_experiment.py "$PACKAGE_DIR"
+          node tests/maplibre-memory-release.test.js "$PACKAGE_DIR/js/maplibre-adapter.js" "$PACKAGE_DIR/decompress-memory-lab.html"
+          node --check "$PACKAGE_DIR/js/app.js"
+          node --check "$PACKAGE_DIR/js/maplibre-adapter.js"
+          echo "PASS: E7 is hidden-flag-only; ordinary Safe Mode retry leaves MapLibre active"
 
       - name: Run MapLibre, camera-follow and map-first regressions
         shell: bash
