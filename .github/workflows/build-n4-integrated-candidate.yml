@@ -11,7 +11,7 @@ on:
   push:
     branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/n4-decompress-lab-idb-source-20261231, fix/n4-build-info-provenance-20261231, fix/n4-installed-deep-check-20261231, fix/map-viewport-target-20261231, fix/device-feedback-polish-20270101, fix/boot-and-marker-diagnostics-20270101, experiment/decompress-stream-e6-20270101]
   pull_request:
-    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/boot-and-marker-diagnostics-20270101]
+    branches: [integration/run169-n4-cumulative-device-candidate-20261231, fix/boot-and-marker-diagnostics-20270101, experiment/decompress-stream-e6-20270101]
     paths:
       - "tools/apply_installed_asset_integrity_patch.py"
       - "tools/apply_installed_status_ui_patch.py"
