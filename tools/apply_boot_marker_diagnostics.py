@@ -52,7 +52,7 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
 def patch_stage(source: str) -> str:
     if MARKER in source:
         required = (
-            '"failurePhase"', '"failureCode"', '"phaseAgeMs"',
+            "failurePhase:", "failureCode:", "phaseAgeMs:",
             'function markerStatusLabel(snapshot)',
             '" · lastFailure=" + s.boot.failureCode',
             'markerStatusLabel(s)'
