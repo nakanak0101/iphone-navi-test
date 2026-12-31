@@ -64,7 +64,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
 <div class="card">
 <strong>結果（数値のみ）</strong>
 <pre id="result">まだ計測していません。</pre>
-<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>モード</th><th>取得元</th><th>結果</th><th>展開bytes</th><th>時間ms</th></tr></thead><tbody id="resultMatrix"></tbody></table>
+<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th>モード</th><th>取得元</th><th>結果</th><th>展開bytes</th><th>時間秒</th></tr></thead><tbody id="resultMatrix"></tbody></table>
 <button id="copyResult">計測結果をコピー</button>
 </div>
 <div class="card">
@@ -164,7 +164,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
         const values = [mode, source === "network" ? "ネットワーク" : "保存済み",
           item ? (item.status === "complete" ? "完了" : "失敗") : "未実施",
           item && Number.isSafeInteger(item.expandedBytes) ? String(item.expandedBytes) : "—",
-          item && Number.isSafeInteger(item.elapsedMs) ? String(item.elapsedMs) : "—"];
+          item && Number.isSafeInteger(item.elapsedMs) ? (item.elapsedMs / 1000).toFixed(2) : item && Number.isSafeInteger(item.elapsedThroughHeartbeatMs) ? (item.elapsedThroughHeartbeatMs / 1000).toFixed(2) : "—"];
         for (const value of values) {
           const td = document.createElement("td"); td.textContent = value;
           td.style.cssText = "border-bottom:1px solid #344755;padding:7px 4px;text-align:left;overflow-wrap:anywhere";
@@ -454,7 +454,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       const checkpoint = readPreviousCheckpoint();
       storeResult({ mode, source, status: "failed", expandedBytes: activeExpandedBytes, elapsedMs: null,
         nodeCount: checkpoint && checkpoint.nodeCount, edgeCount: checkpoint && checkpoint.edgeCount,
-        heartbeatAt: checkpoint && checkpoint.heartbeatAt, startedAt: checkpoint && checkpoint.startedAt });
+        heartbeatAt: checkpoint && checkpoint.heartbeatAt, startedAt: checkpoint && checkpoint.startedAt,
+        elapsedThroughHeartbeatMs: checkpoint && checkpoint.elapsedThroughHeartbeatMs });
       statusNode.textContent = "計測失敗";
       resultNode.textContent = JSON.stringify({ mode, source, status: "failed", expandedBytes: activeExpandedBytes,
         lastCheckpoint: readPreviousCheckpoint(), error: "実験に失敗しました。例外本文は保存せず、最後のチェックポイントを確認してください" }, null, 2);
