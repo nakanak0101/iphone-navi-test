@@ -21,6 +21,7 @@ on:
       - "experiments/v3-stream-converter.js"
       - "tests/v3-stream-converter.test.js"
       - "tools/verify_v3_stream_converter.js"
+      - "tools/estimate_stream_converter_memory.js"
       - "tools/build_csr_binary.py"
       - "docs/V3_STREAM_TYPED_ARRAY_EXPERIMENT.md"
       - "docs/MAP_VIEWPORT_TARGET.md"
@@ -231,6 +232,7 @@ jobs:
           python tools/build_csr_binary.py \
             "$PACKAGE_DIR/data/regions/chiba/chiba-routing.json.gz" \
             "$RUNNER_TEMP/chiba-stream-reference.csr"
+          node tools/estimate_stream_converter_memory.js "$RUNNER_TEMP/chiba-stream-reference.csr.json"
           node tools/verify_v3_stream_converter.js \
             "$PACKAGE_DIR/data/regions/chiba/chiba-routing.json.gz" \
             "$RUNNER_TEMP/chiba-stream-reference.csr" \
