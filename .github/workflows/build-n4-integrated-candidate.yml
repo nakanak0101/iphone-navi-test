@@ -40,6 +40,7 @@ on:
       - "tests/region-load-metadata.test.js"
       - "tests/test_decompress_checkpoint_patch.py"
       - "docs/DECOMPRESS_PHASE1_E6_20270101.md"
+      - "docs/DECOMPRESS_E6_STAGE_DIAGNOSTICS_20270101.md"
       - "tools/apply_maplibre_memory_release_experiment.py"
       - "tests/maplibre-memory-release.test.js"
       - "tests/test_maplibre_memory_release_experiment.py"
