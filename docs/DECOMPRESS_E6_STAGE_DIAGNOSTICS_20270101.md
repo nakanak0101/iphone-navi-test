@@ -117,7 +117,7 @@ edgeTo 4 + km 4 + speed 4 + flags 1 + highway 1 + layer 1 + name 4 + way 4。
 
 ### 同時保持の注意
 
-finish()ではedge blocks、hash、node配列を保持したままedgeStart / pos / 最終edge配列を確保する。概算すると、これら主要TypedArrayだけで約272 MiB前後の同時保持があり得る（edge blocks 108 MiB + hash 16 MiB + node arrays 32 MiB + final edge arrays約91.5 MiB + edgeStart/pos約14.8 MiB）。これは予約容量の静的見積りで、GC、JSオブジェクト、accumulator（初期4 MiB・必要に応じ増加）、JSON.parseのbatch、Map、ブラウザ・MapLibre・WebKit・GPU等を含まない。Safariの実メモリピークやOOM値ではない。
+finish()ではedge blocks、hash、node配列を保持したままedgeStart / pos / 最終edge配列を確保する。概算すると、これら主要TypedArrayだけで約262 MiB前後の同時保持があり得る（edge blocks 108 MiB + hash 16 MiB + node arrays 32 MiB + final edge arrays約91.5 MiB + edgeStart/pos約14.8 MiB）。これは予約容量の静的見積りで、GC、JSオブジェクト、accumulator（初期4 MiB・必要に応じ増加）、JSON.parseのbatch、Map、ブラウザ・MapLibre・WebKit・GPU等を含まない。Safariの実メモリピークやOOM値ではない。
 
 したがってPhase 1実機結果の後、もしconverter-create / converter-push / converter-finishが負荷原因と分かった場合、2-pass、逐次compact、edge-blockの寿命短縮などを比較すべき。ただし診断前にアルゴリズムを変更しない。
 
