@@ -22,6 +22,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
 </style>
 </head>
 <body>
+<!-- E6 stage diagnostics: keep the original openSource DecompressionStream API error name contract. -->
 <h1>decompress メモリ調査</h1>
 <p class="subtitle">通常のiPhone NAVIとは独立した手動実験ページです。ネットワーク取得と、アプリと同じIndexedDB保存Blob経由の2種類を比較します。既存のE1〜E5に加え、保存済みBlob専用のE6（ストリーム変換）を個別に実行できます。E6は読み取り専用で、schemaVersion 3のJSON.gzを変更しません。</p>
 <div class="warning">
@@ -90,6 +91,125 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
   const RESULTS_KEY = "iphone-navi:decompress-results:v1";
   const GRAPH_BOOT_MARKER_KEY = "iphone-navi:graph-boot:v1";
   const buildId = typeof window.NAVI_BUILD_ID === "string" ? window.NAVI_BUILD_ID : "unknown";
+
+  const E6_DIAGNOSTIC_KEY = "iphone-navi:decompress-e6-diagnostic:v1";
+  const E6_LAB_VARIANT = "stage-diagnostics-only-v1";
+  const E6_STAGES = ["saved-blob-open","blob-stream-check","converter-global-check",
+    "metadata-fetch","metadata-validate","converter-create","gzip-stream-create",
+    "reader-create","reader-read","converter-push","converter-finish",
+    "array-validate","count-compare","complete"];
+  const E6_ERROR_NAMES = ["Error","RangeError","TypeError","NotSupportedError","AbortError",
+    "OperationError","QuotaExceededError","InvalidStateError","SecurityError","UnknownError"];
+  let e6Diagnostic = null;
+
+  function saveE6Diagnostic() {
+    if (!e6Diagnostic) return false;
+    e6Diagnostic.updatedAt = Date.now();
+    try {
+      localStorage.setItem(E6_DIAGNOSTIC_KEY, JSON.stringify(e6Diagnostic));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+  function beginE6Diagnostic(source) {
+    const now = Date.now();
+    e6Diagnostic = {
+      schemaVersion: 1, mode: "E6", labVariant: E6_LAB_VARIANT, source: source === "saved" ? "saved" : "network",
+      buildId, status: "in-progress", startedAt: now, updatedAt: now,
+      stage: "saved-blob-open", stageStartedAt: now, previousStage: null,
+      previousStageDurationMs: null, compressedBytes: null,
+      receivedExpandedBytes: 0, expandedBytes: 0, lastSuccessfullyParsedExpandedBytes: 0,
+      lastChunkBytes: 0, chunkCount: 0, nodeCount: 0, edgeCount: 0,
+      heartbeatAt: null, errorName: null, failedStage: null
+    };
+    saveE6Diagnostic();
+  }
+  function setE6Stage(stage, details = {}, persist = true) {
+    if (!e6Diagnostic || !E6_STAGES.includes(stage)) return false;
+    const now = Date.now();
+    const priorStage = e6Diagnostic.stage;
+    const priorStartedAt = e6Diagnostic.stageStartedAt;
+    e6Diagnostic.previousStage = priorStage;
+    e6Diagnostic.previousStageDurationMs = Number.isSafeInteger(priorStartedAt)
+      ? Math.max(0, Math.min(2147483647, now - priorStartedAt)) : null;
+    e6Diagnostic.stage = stage;
+    e6Diagnostic.stageStartedAt = now;
+    for (const key of ["compressedBytes","receivedExpandedBytes","expandedBytes",
+      "lastSuccessfullyParsedExpandedBytes","lastChunkBytes","chunkCount","nodeCount",
+      "edgeCount","heartbeatAt"]) {
+      if (Number.isSafeInteger(details[key]) && details[key] >= 0) e6Diagnostic[key] = details[key];
+    }
+    return persist ? saveE6Diagnostic() : true;
+  }
+  function updateE6Progress(progress, details = {}, persist = true) {
+    if (!e6Diagnostic) return;
+    const now = Date.now();
+    e6Diagnostic.heartbeatAt = now;
+    if (Number.isSafeInteger(progress.expandedBytes)) {
+      e6Diagnostic.expandedBytes = progress.expandedBytes;
+      e6Diagnostic.lastSuccessfullyParsedExpandedBytes = progress.expandedBytes;
+    }
+    if (Number.isSafeInteger(progress.nodes)) e6Diagnostic.nodeCount = progress.nodes;
+    if (Number.isSafeInteger(progress.edges)) e6Diagnostic.edgeCount = progress.edges;
+    for (const key of ["receivedExpandedBytes","lastChunkBytes","chunkCount","compressedBytes"]) {
+      if (Number.isSafeInteger(details[key]) && details[key] >= 0) e6Diagnostic[key] = details[key];
+    }
+    if (persist) saveE6Diagnostic();
+  }
+  function safeE6ErrorName(error) {
+    const name = error && typeof error.name === "string" ? error.name : "";
+    return E6_ERROR_NAMES.includes(name) ? name : "UnknownError";
+  }
+  function failE6Diagnostic(error) {
+    if (!e6Diagnostic) return;
+    const now = Date.now();
+    e6Diagnostic.status = "failed";
+    e6Diagnostic.failedStage = E6_STAGES.includes(e6Diagnostic.stage) ? e6Diagnostic.stage : "unknown";
+    e6Diagnostic.errorName = safeE6ErrorName(error);
+    e6Diagnostic.failedAt = now;
+    e6Diagnostic.failedStageAgeMs = Number.isSafeInteger(e6Diagnostic.stageStartedAt)
+      ? Math.max(0, Math.min(2147483647, now - e6Diagnostic.stageStartedAt)) : null;
+    e6Diagnostic.totalElapsedMs = Math.max(0, Math.min(2147483647, now - e6Diagnostic.startedAt));
+    saveE6Diagnostic();
+  }
+  function completeE6Diagnostic() {
+    if (!e6Diagnostic) return;
+    const now = Date.now();
+    e6Diagnostic.status = "complete";
+    e6Diagnostic.stage = "complete";
+    e6Diagnostic.stageStartedAt = now;
+    e6Diagnostic.completedAt = now;
+    e6Diagnostic.totalElapsedMs = Math.max(0, Math.min(2147483647, now - e6Diagnostic.startedAt));
+    saveE6Diagnostic();
+  }
+  function readE6DiagnosticForCopy() {
+    try {
+      const raw = localStorage.getItem(E6_DIAGNOSTIC_KEY);
+      if (!raw) return null;
+      const value = JSON.parse(raw);
+      if (!value || value.schemaVersion !== 1 || value.mode !== "E6" ||
+          !["saved","network"].includes(value.source) ||
+          !["in-progress","failed","complete"].includes(value.status)) return null;
+      const integer = v => Number.isSafeInteger(v) && v >= 0 ? v : null;
+      const stage = v => E6_STAGES.includes(v) ? v : "unknown";
+      const error = v => E6_ERROR_NAMES.includes(v) ? v : null;
+      return {
+        schemaVersion: 1, mode: "E6", labVariant: value.labVariant === E6_LAB_VARIANT ? value.labVariant : "unknown",
+        source: value.source, buildId: typeof value.buildId === "string" ? value.buildId.slice(0,64) : "unknown",
+        status: value.status, stage: stage(value.stage), previousStage: stage(value.previousStage),
+        startedAt: integer(value.startedAt), stageStartedAt: integer(value.stageStartedAt),
+        previousStageDurationMs: integer(value.previousStageDurationMs),
+        totalElapsedMs: integer(value.totalElapsedMs), failedStage: value.failedStage ? stage(value.failedStage) : null,
+        failedStageAgeMs: integer(value.failedStageAgeMs), errorName: error(value.errorName),
+        compressedBytes: integer(value.compressedBytes), receivedExpandedBytes: integer(value.receivedExpandedBytes),
+        expandedBytes: integer(value.expandedBytes), lastSuccessfullyParsedExpandedBytes: integer(value.lastSuccessfullyParsedExpandedBytes),
+        lastChunkBytes: integer(value.lastChunkBytes), chunkCount: integer(value.chunkCount),
+        nodeCount: integer(value.nodeCount), edgeCount: integer(value.edgeCount), heartbeatAt: integer(value.heartbeatAt),
+        completedAt: integer(value.completedAt)
+      };
+    } catch (_) { return null; }
+  }
   const queryModeMatch = /^decompress-(E[1-6])$/i.exec(new URLSearchParams(location.search).get("exp") || "");
   const requestedMode = queryModeMatch ? queryModeMatch[1].toUpperCase() : null;
   let activeMode = null, activeSource = "network", activeExpandedBytes = 0, busy = false, savedSourceAvailable = false;
@@ -210,13 +330,18 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     }
   }
   async function openSource(source, fetcher = fetch) {
-    if (typeof DecompressionStream !== "function") throw new Error("このブラウザーはDecompressionStreamに対応していません");
+    if (typeof DecompressionStream !== "function") {
+      if (activeMode === "E6") setE6Stage("gzip-stream-create");
+      throw new Error("このブラウザーはDecompressionStreamに対応していません");
+    }
     if (source === "saved") {
       const inspection = await window.NaviDataManager.inspectInstalled(REGION);
       if (!inspection || inspection.status !== "complete") throw new Error("保存済みデータが完全ではありません。保存済みモードは実行できません");
       const blob = await window.NaviDataManager.getAsset(REGION, ASSET_KEY);
+      if (activeMode === "E6") setE6Stage("blob-stream-check", { compressedBytes: blob && blob.size });
       if (!(blob instanceof Blob) || typeof blob.stream !== "function" || blob.size <= 0) throw new Error("保存済み道路データのBlobを読み出せません");
       if (blob.type && !/gzip/i.test(blob.type)) throw new Error("保存済み道路データがgzip形式ではありません");
+      if (activeMode === "E6") setE6Stage("gzip-stream-create", { compressedBytes: blob.size });
       return { source, blob, compressedBytes: blob.size, stream: blob.stream().pipeThrough(new DecompressionStream("gzip")) };
     }
     if (source !== "network") throw new Error("未対応の取得元です");
@@ -296,8 +421,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     return { expandedBytes: bytes, blobBytes: blob.size };
   }
   async function loadExpectedRoutingMetadata(fetcher = fetch) {
+    setE6Stage("metadata-fetch");
     const response = await fetcher("./decompress-memory-lab-meta.json", { cache: "no-store" });
     if (!response || !response.ok) throw new Error("metadata-unavailable");
+    setE6Stage("metadata-validate", { compressedBytes: e6Diagnostic && e6Diagnostic.compressedBytes });
     const meta = await response.json();
     if (!meta || meta.schemaVersion !== 1 || meta.dataSchemaVersion !== 3 ||
         meta.region !== "chiba" || meta.asset !== "chiba-routing" ||
@@ -307,41 +434,96 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     }
     return meta;
   }
+
   async function readStreamingConvert(blob, fetcher = fetch) {
-    if (!blob || typeof blob.stream !== "function") throw new Error("saved-blob-unavailable");
+    setE6Stage("blob-stream-check", { compressedBytes: blob && blob.size });
+    if (!blob || typeof blob.stream !== "function" || blob.size <= 0) throw new TypeError("saved-blob-unavailable");
+
+    setE6Stage("converter-global-check");
     if (!window.NaviV3Stream || typeof window.NaviV3Stream.createV3StreamConverter !== "function") {
-      throw new Error("converter-unavailable");
+      throw new TypeError("converter-unavailable");
     }
+
     const expected = await loadExpectedRoutingMetadata(fetcher);
-    const startedAt = Date.now();
+    const startedAt = e6Diagnostic && e6Diagnostic.startedAt ? e6Diagnostic.startedAt : Date.now();
     let lastCheckpoint = { expandedBytes: 0, nodes: 0, edges: 0, heartbeatAt: startedAt, startedAt };
-    let pending = null, lastPersisted = 0;
+    let pending = null, lastPersisted = 0, receivedExpandedBytes = 0, chunkCount = 0;
+
+    setE6Stage("converter-create", { compressedBytes: blob.size });
     const converter = window.NaviV3Stream.createV3StreamConverter({
       progressBytes: CHECKPOINT,
-      onProgress(progress) { pending = { ...progress, heartbeatAt: Date.now(), startedAt }; }
+      onProgress(progress) {
+        pending = { ...progress, heartbeatAt: Date.now(), startedAt };
+        updateE6Progress(progress, { receivedExpandedBytes, lastChunkBytes: e6Diagnostic.lastChunkBytes,
+          chunkCount, compressedBytes: blob.size });
+      }
     });
-    const reader = blob.stream().pipeThrough(new DecompressionStream("gzip")).getReader();
+
+    setE6Stage("gzip-stream-create", { compressedBytes: blob.size });
+    if (typeof DecompressionStream !== "function") throw new TypeError("decompression-stream-unavailable");
+    const decompressed = blob.stream().pipeThrough(new DecompressionStream("gzip"));
+
+    setE6Stage("reader-create", { compressedBytes: blob.size });
+    const reader = decompressed.getReader();
     let graph = null;
     try {
+      setE6Stage("reader-read", { compressedBytes: blob.size });
+      let lastDurableStageBytes = 0;
       while (true) {
         const part = await reader.read();
         if (part.done) break;
+        const chunkBytes = part.value && Number.isSafeInteger(part.value.byteLength) ? part.value.byteLength : 0;
+        receivedExpandedBytes += chunkBytes;
+        chunkCount++;
+        const pushDetails = {
+          compressedBytes: blob.size, receivedExpandedBytes, lastChunkBytes: chunkBytes,
+          chunkCount, expandedBytes: e6Diagnostic.expandedBytes,
+          lastSuccessfullyParsedExpandedBytes: e6Diagnostic.lastSuccessfullyParsedExpandedBytes,
+          nodeCount: e6Diagnostic.nodeCount, edgeCount: e6Diagnostic.edgeCount
+        };
+        // Keep the exact in-memory stage for caught exceptions. Persist at first chunk
+        // and at coarse byte intervals so localStorage writes do not dominate streaming.
+        const shouldPersistStage = chunkCount === 1 ||
+          receivedExpandedBytes - lastDurableStageBytes >= CHECKPOINT;
+        setE6Stage("converter-push", pushDetails, shouldPersistStage);
+        if (shouldPersistStage) lastDurableStageBytes = receivedExpandedBytes;
         converter.push(part.value);
+        let checkpointAdvanced = false;
         if (pending && pending.expandedBytes > lastPersisted) {
           lastCheckpoint = pending;
           lastPersisted = pending.expandedBytes;
           activeExpandedBytes = pending.expandedBytes;
           persistCheckpoint("E6", "saved", pending.expandedBytes, false, pending);
           updateProgress(pending.expandedBytes);
+          checkpointAdvanced = true;
           await new Promise(resolve => setTimeout(resolve, 0));
         }
+        updateE6Progress({
+          expandedBytes: e6Diagnostic.expandedBytes,
+          nodes: e6Diagnostic.nodeCount,
+          edges: e6Diagnostic.edgeCount
+        }, { receivedExpandedBytes, lastChunkBytes: chunkBytes, chunkCount, compressedBytes: blob.size }, false);
+        setE6Stage("reader-read", pushDetails, chunkCount === 1 || checkpointAdvanced);
+        if (chunkCount === 1 || checkpointAdvanced) lastDurableStageBytes = receivedExpandedBytes;
       }
+
+      setE6Stage("converter-finish", {
+        compressedBytes: blob.size, receivedExpandedBytes, lastChunkBytes: e6Diagnostic.lastChunkBytes,
+        chunkCount, expandedBytes: e6Diagnostic.expandedBytes,
+        nodeCount: e6Diagnostic.nodeCount, edgeCount: e6Diagnostic.edgeCount
+      });
       graph = converter.finish();
       const expandedBytes = graph.stats.scannedBytes, completedAt = Date.now();
       const finalCheckpoint = { expandedBytes, nodes: graph.nodeCount, edges: graph.edgeCount,
         heartbeatAt: completedAt, startedAt };
       lastCheckpoint = finalCheckpoint;
       activeExpandedBytes = expandedBytes;
+
+      setE6Stage("array-validate", {
+        compressedBytes: blob.size, receivedExpandedBytes, lastChunkBytes: e6Diagnostic.lastChunkBytes,
+        chunkCount, expandedBytes, nodeCount: graph.nodeCount, edgeCount: graph.edgeCount,
+        heartbeatAt: completedAt
+      });
       const structural = graph.edgeStart.length === graph.nodeCount + 1 &&
         graph.edgeStart[0] === 0 && graph.edgeStart[graph.nodeCount] === graph.edgeCount &&
         graph.edgeTo.length === graph.edgeCount && graph.km.length === graph.edgeCount &&
@@ -357,6 +539,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
           indexesValid = false; break;
         }
       }
+
+      setE6Stage("count-compare", {
+        compressedBytes: blob.size, receivedExpandedBytes, lastChunkBytes: e6Diagnostic.lastChunkBytes,
+        chunkCount, expandedBytes, nodeCount: graph.nodeCount, edgeCount: graph.edgeCount,
+        heartbeatAt: completedAt
+      });
       const countsMatch = graph.nodeCount === expected.nodeCount &&
         graph.edgeCount === expected.edgeCount && graph.wayCount === expected.wayCount &&
         expandedBytes === expected.expandedBytes;
@@ -381,6 +569,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       try { reader.releaseLock(); } catch (_) {}
     }
   }
+
   async function executeMode(mode, source = sourceSelect.value, fetcher = fetch) {
     if (!["E1","E2","E3","E4","E5","E6"].includes(mode)) throw new Error("未対応の実験モードです");
     if (!["network","saved"].includes(source)) throw new Error("未対応の取得元です");
@@ -393,24 +582,36 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     activeMode = mode; activeSource = source; activeExpandedBytes = 0;
     persistCheckpoint(mode, source, 0, false);
     const started = performance.now(), beforeHeap = heapBytes();
-    const opened = await openSource(source, fetcher);
-    let result, parseMs = null;
-    if (mode === "E6") result = await readStreamingConvert(opened.blob, fetcher);
-    else if (mode === "E1") result = await readDiscard(opened.stream);
-    else if (mode === "E2") {
-      result = source === "saved" ? await readAppBlobText(opened.blob) : await readNativeText(opened.stream);
-      result.text = undefined;
-    } else if (mode === "E3") {
-      result = await readStreamingText(opened.stream); result.text = undefined;
-    } else if (mode === "E4") result = await readBlobParts(opened.stream);
-    else {
-      const textResult = source === "saved" ? await readAppBlobText(opened.blob) : await readNativeText(opened.stream);
-      const parseStarted = performance.now(), parsed = JSON.parse(textResult.text);
-      const nodes = parsed && parsed.nodes; let nodeCount = 0;
-      if (nodes && typeof nodes === "object") for (const key in nodes) if (Object.prototype.hasOwnProperty.call(nodes, key)) nodeCount++;
-      const edgeCount = parsed && Array.isArray(parsed.edges) ? parsed.edges.length : null;
-      parseMs = Math.round(performance.now() - parseStarted);
-      result = { expandedBytes: textResult.expandedBytes, textChars: textResult.textChars, nodeCount, edgeCount };
+    let opened, result, parseMs = null;
+    if (mode === "E6") {
+      beginE6Diagnostic(source);
+      try {
+        setE6Stage("saved-blob-open");
+        opened = await openSource(source, fetcher);
+        result = await readStreamingConvert(opened.blob, fetcher);
+        completeE6Diagnostic();
+      } catch (error) {
+        failE6Diagnostic(error);
+        throw error;
+      }
+    } else {
+      opened = await openSource(source, fetcher);
+      if (mode === "E1") result = await readDiscard(opened.stream);
+      else if (mode === "E2") {
+        result = source === "saved" ? await readAppBlobText(opened.blob) : await readNativeText(opened.stream);
+        result.text = undefined;
+      } else if (mode === "E3") {
+        result = await readStreamingText(opened.stream); result.text = undefined;
+      } else if (mode === "E4") result = await readBlobParts(opened.stream);
+      else {
+        const textResult = source === "saved" ? await readAppBlobText(opened.blob) : await readNativeText(opened.stream);
+        const parseStarted = performance.now(), parsed = JSON.parse(textResult.text);
+        const nodes = parsed && parsed.nodes; let nodeCount = 0;
+        if (nodes && typeof nodes === "object") for (const key in nodes) if (Object.prototype.hasOwnProperty.call(nodes, key)) nodeCount++;
+        const edgeCount = parsed && Array.isArray(parsed.edges) ? parsed.edges.length : null;
+        parseMs = Math.round(performance.now() - parseStarted);
+        result = { expandedBytes: textResult.expandedBytes, textChars: textResult.textChars, nodeCount, edgeCount };
+      }
     }
     const afterHeap = heapBytes(), elapsedMs = Math.round(performance.now() - started);
     activeExpandedBytes = result.expandedBytes;
@@ -452,13 +653,16 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     } catch (_) {
       if (mode !== "E6") persistCheckpoint(mode, source, activeExpandedBytes, false);
       const checkpoint = readPreviousCheckpoint();
+      const e6DiagnosticResult = mode === "E6" ? readE6DiagnosticForCopy() : null;
       storeResult({ mode, source, status: "failed", expandedBytes: activeExpandedBytes, elapsedMs: null,
         nodeCount: checkpoint && checkpoint.nodeCount, edgeCount: checkpoint && checkpoint.edgeCount,
         heartbeatAt: checkpoint && checkpoint.heartbeatAt, startedAt: checkpoint && checkpoint.startedAt,
-        elapsedThroughHeartbeatMs: checkpoint && checkpoint.elapsedThroughHeartbeatMs });
+        elapsedThroughHeartbeatMs: checkpoint && checkpoint.elapsedThroughHeartbeatMs,
+        e6Diagnostic: e6DiagnosticResult });
       statusNode.textContent = "計測失敗";
       resultNode.textContent = JSON.stringify({ mode, source, status: "failed", expandedBytes: activeExpandedBytes,
-        lastCheckpoint: readPreviousCheckpoint(), error: "実験に失敗しました。例外本文は保存せず、最後のチェックポイントを確認してください" }, null, 2);
+        lastCheckpoint: readPreviousCheckpoint(), e6Diagnostic: e6DiagnosticResult,
+        error: "実験に失敗しました。例外本文は保存せず、診断stageと最後のチェックポイントを確認してください" }, null, 2);
     } finally { activeMode = null; setBusy(false); }
   }
   buttons.forEach(button => button.addEventListener("click", () => run(button.id.slice(-2))));
@@ -482,14 +686,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     if (selectedButton) selectedButton.classList.add("primary");
   }
   document.getElementById("copyResult").addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(JSON.stringify({ current: resultNode.textContent, results: readResults(), checkpoint: readPreviousCheckpoint() }, null, 2)); statusNode.textContent = "診断をコピーしました"; }
+    try { await navigator.clipboard.writeText(JSON.stringify({ current: resultNode.textContent, results: readResults(), checkpoint: readPreviousCheckpoint(), e6Diagnostic: readE6DiagnosticForCopy() }, null, 2)); statusNode.textContent = "診断をコピーしました"; }
     catch (_) { statusNode.textContent = "コピーできませんでした"; }
   });
   renderResults();
   refreshSavedSourceAvailability();
   window.NaviDecompressMemoryLab = Object.freeze({
     executeMode, persistCheckpoint, readPreviousCheckpoint, readResults, refreshSavedSourceAvailability,
-    loadExpectedRoutingMetadata, readStreamingConvert
+    loadExpectedRoutingMetadata, readStreamingConvert, readE6DiagnosticForCopy
   });
 })();
 </script>
