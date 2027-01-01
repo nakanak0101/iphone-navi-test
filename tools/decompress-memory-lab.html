@@ -140,7 +140,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     }
     return persist ? saveE6Diagnostic() : true;
   }
-  function updateE6Progress(progress, details = {}) {
+  function updateE6Progress(progress, details = {}, persist = true) {
     if (!e6Diagnostic) return;
     const now = Date.now();
     e6Diagnostic.heartbeatAt = now;
@@ -153,7 +153,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     for (const key of ["receivedExpandedBytes","lastChunkBytes","chunkCount","compressedBytes"]) {
       if (Number.isSafeInteger(details[key]) && details[key] >= 0) e6Diagnostic[key] = details[key];
     }
-    saveE6Diagnostic();
+    if (persist) saveE6Diagnostic();
   }
   function safeE6ErrorName(error) {
     const name = error && typeof error.name === "string" ? error.name : "";
@@ -506,7 +506,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
           expandedBytes: e6Diagnostic.expandedBytes,
           nodes: e6Diagnostic.nodeCount,
           edges: e6Diagnostic.edgeCount
-        }, { receivedExpandedBytes, lastChunkBytes: chunkBytes, chunkCount, compressedBytes: blob.size });
+        }, { receivedExpandedBytes, lastChunkBytes: chunkBytes, chunkCount, compressedBytes: blob.size }, false);
         setE6Stage("reader-read", pushDetails, chunkCount === 1 || checkpointAdvanced);
         if (chunkCount === 1 || checkpointAdvanced) lastDurableStageBytes = receivedExpandedBytes;
       }
