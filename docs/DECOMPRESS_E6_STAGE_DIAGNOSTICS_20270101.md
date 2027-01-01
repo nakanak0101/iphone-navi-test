@@ -94,7 +94,7 @@ E6用metadata JSONはSafariから直接取得でき、catalog fingerprintとbuil
 - lon: Int32Array × 2,097,152 = 8 MiB
 - lat: Int32Array × 2,097,152 = 8 MiB
 
-合計約32 MiB。これはcreateV3StreamConverter()内、reader.read()前に確保される。
+合計約32 MiB。これはcreateV3StreamConverter()内、reader.read()前に確保される。同じconstructor内では `acc = new Uint8Array(1 << 22)` も初期確保するため、**constructor直後の明示的TypedArray予約量は少なくとも約36 MiB（32 + 4 MiB）**。TextDecoderやMap等のオブジェクト分は含まない。
 
 ### node ID hash
 
