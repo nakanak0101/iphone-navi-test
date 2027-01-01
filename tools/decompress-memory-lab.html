@@ -327,13 +327,18 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     }
   }
   async function openSource(source, fetcher = fetch) {
-    if (typeof DecompressionStream !== "function") throw new Error("このブラウザーはDecompressionStreamに対応していません");
+    if (typeof DecompressionStream !== "function") {
+      if (activeMode === "E6") setE6Stage("gzip-stream-create");
+      throw new Error("このブラウザーはDecompressionStreamに対応していません");
+    }
     if (source === "saved") {
       const inspection = await window.NaviDataManager.inspectInstalled(REGION);
       if (!inspection || inspection.status !== "complete") throw new Error("保存済みデータが完全ではありません。保存済みモードは実行できません");
       const blob = await window.NaviDataManager.getAsset(REGION, ASSET_KEY);
+      if (activeMode === "E6") setE6Stage("blob-stream-check", { compressedBytes: blob && blob.size });
       if (!(blob instanceof Blob) || typeof blob.stream !== "function" || blob.size <= 0) throw new Error("保存済み道路データのBlobを読み出せません");
       if (blob.type && !/gzip/i.test(blob.type)) throw new Error("保存済み道路データがgzip形式ではありません");
+      if (activeMode === "E6") setE6Stage("gzip-stream-create", { compressedBytes: blob.size });
       return { source, blob, compressedBytes: blob.size, stream: blob.stream().pipeThrough(new DecompressionStream("gzip")) };
     }
     if (source !== "network") throw new Error("未対応の取得元です");
