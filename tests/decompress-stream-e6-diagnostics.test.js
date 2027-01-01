@@ -138,11 +138,12 @@ function makeHarness(options = {}) {
     assert.equal(result.status,"complete");
     assert.equal(result.expectedMatch,true);
     assert.equal(d.status,"complete");
+    assert.equal(d.labVariant,"stage-diagnostics-single-stream-v1");
     assert.equal(d.stage,"complete");
     assert.equal(d.nodeCount,3);
     assert.equal(d.edgeCount,3);
     assert.equal(d.expandedBytes,h.fixture.bytes.length);
-    assert.equal(h.decompressionStreamCreations,2,"the diagnostics-only PR intentionally preserves the existing openSource plus converter stream setup");
+    assert.equal(h.decompressionStreamCreations,1,"E6 must create one gzip stream and must not build an unused openSource stream first");
     assert.equal(h.getAssetCalls,1);
     assert.equal(h.writes,0);
     assert.equal(h.deletes,0);
@@ -205,7 +206,7 @@ function makeHarness(options = {}) {
     await assert.rejects(()=>h.api.executeMode("E6","saved",h.fetcher));
     const d=h.diag();
     assert.equal(d.failedStage,"gzip-stream-create");
-    assert.equal(d.errorName,"Error");
+    assert.equal(d.errorName,"TypeError");
   }
 
   // T7: invalid gzip fails during reader.read, not at converter construction.
