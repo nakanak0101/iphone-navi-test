@@ -586,24 +586,36 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     activeMode = mode; activeSource = source; activeExpandedBytes = 0;
     persistCheckpoint(mode, source, 0, false);
     const started = performance.now(), beforeHeap = heapBytes();
-    const opened = await openSource(source, fetcher);
-    let result, parseMs = null;
-    if (mode === "E6") result = await readStreamingConvert(opened.blob, fetcher);
-    else if (mode === "E1") result = await readDiscard(opened.stream);
-    else if (mode === "E2") {
-      result = source === "saved" ? await readAppBlobText(opened.blob) : await readNativeText(opened.stream);
-      result.text = undefined;
-    } else if (mode === "E3") {
-      result = await readStreamingText(opened.stream); result.text = undefined;
-    } else if (mode === "E4") result = await readBlobParts(opened.stream);
-    else {
-      const textResult = source === "saved" ? await readAppBlobText(opened.blob) : await readNativeText(opened.stream);
-      const parseStarted = performance.now(), parsed = JSON.parse(textResult.text);
-      const nodes = parsed && parsed.nodes; let nodeCount = 0;
-      if (nodes && typeof nodes === "object") for (const key in nodes) if (Object.prototype.hasOwnProperty.call(nodes, key)) nodeCount++;
-      const edgeCount = parsed && Array.isArray(parsed.edges) ? parsed.edges.length : null;
-      parseMs = Math.round(performance.now() - parseStarted);
-      result = { expandedBytes: textResult.expandedBytes, textChars: textResult.textChars, nodeCount, edgeCount };
+    let opened, result, parseMs = null;
+    if (mode === "E6") {
+      beginE6Diagnostic(source);
+      try {
+        const blob = await openSavedBlobForE6();
+        opened = { source, blob, compressedBytes: blob.size };
+        result = await readStreamingConvert(blob, fetcher);
+        completeE6Diagnostic();
+      } catch (error) {
+        failE6Diagnostic(error);
+        throw error;
+      }
+    } else {
+      opened = await openSource(source, fetcher);
+      if (mode === "E1") result = await readDiscard(opened.stream);
+      else if (mode === "E2") {
+        result = source === "saved" ? await readAppBlobText(opened.blob) : await readNativeText(opened.stream);
+        result.text = undefined;
+      } else if (mode === "E3") {
+        result = await readStreamingText(opened.stream); result.text = undefined;
+      } else if (mode === "E4") result = await readBlobParts(opened.stream);
+      else {
+        const textResult = source === "saved" ? await readAppBlobText(opened.blob) : await readNativeText(opened.stream);
+        const parseStarted = performance.now(), parsed = JSON.parse(textResult.text);
+        const nodes = parsed && parsed.nodes; let nodeCount = 0;
+        if (nodes && typeof nodes === "object") for (const key in nodes) if (Object.prototype.hasOwnProperty.call(nodes, key)) nodeCount++;
+        const edgeCount = parsed && Array.isArray(parsed.edges) ? parsed.edges.length : null;
+        parseMs = Math.round(performance.now() - parseStarted);
+        result = { expandedBytes: textResult.expandedBytes, textChars: textResult.textChars, nodeCount, edgeCount };
+      }
     }
     const afterHeap = heapBytes(), elapsedMs = Math.round(performance.now() - started);
     activeExpandedBytes = result.expandedBytes;
