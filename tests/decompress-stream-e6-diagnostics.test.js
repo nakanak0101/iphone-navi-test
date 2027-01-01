@@ -49,6 +49,11 @@ function makeHarness(options = {}) {
   const values = new Map();
   const elements = new Map();
   const listeners = new Map();
+  const diagnosticFailures = new Map();
+  const diagnosticWrites = [];
+  for (const spec of options.failDiagnosticWrites || []) {
+    diagnosticFailures.set(spec, (diagnosticFailures.get(spec) || 0) + 1);
+  }
   let getAssetCalls=0, writes=0, deletes=0, decompressionStreamCreations=0;
   const noop=()=>{};
   function element(id) {
@@ -69,7 +74,24 @@ function makeHarness(options = {}) {
   };
   const localStorage = {
     getItem(key){return values.has(key)?values.get(key):null;},
-    setItem(key,value){values.set(key,String(value));},
+    setItem(key,value){
+      if (key === DIAG_KEY) {
+        let record = null;
+        try { record = JSON.parse(String(value)); } catch (_) {}
+        const signature = String(record && record.stage) + ":" + String(record && record.chunkCount);
+        const remaining = diagnosticFailures.get(signature) || 0;
+        diagnosticWrites.push({
+          stage: record && record.stage,
+          chunkCount: record && record.chunkCount,
+          success: remaining === 0
+        });
+        if (remaining > 0) {
+          diagnosticFailures.set(signature, remaining - 1);
+          throw new Error("injected diagnostic localStorage failure");
+        }
+      }
+      values.set(key,String(value));
+    },
     removeItem(key){values.delete(key);}
   };
   const dataManager = {
@@ -94,7 +116,26 @@ function makeHarness(options = {}) {
   });
   let DS = NativeDecompressionStream;
   if (options.noDecompressionStream) DS = undefined;
-  else if (DS) {
+  else if (options.chunkedDecompression) {
+    DS = class {
+      constructor(format) {
+        assert.equal(format,"gzip");
+        decompressionStreamCreations++;
+        const bytes = fixture.bytes;
+        const pieces = 3;
+        this.readable = new ReadableStream({
+          start(controller) {
+            const step = Math.ceil(bytes.length / pieces);
+            for (let offset=0; offset<bytes.length; offset+=step) {
+              controller.enqueue(bytes.subarray(offset,Math.min(bytes.length,offset+step)));
+            }
+            controller.close();
+          }
+        });
+        this.writable = new WritableStream({write(){}});
+      }
+    };
+  } else if (DS) {
     DS = class extends NativeDecompressionStream {
       constructor(format){decompressionStreamCreations++;super(format);}
     };
@@ -122,6 +163,7 @@ function makeHarness(options = {}) {
     get writes(){return writes;},
     get deletes(){return deletes;},
     get decompressionStreamCreations(){return decompressionStreamCreations;},
+    diagnosticWrites,
     async prepare(){await context.window.NaviDecompressMemoryLab.refreshSavedSourceAvailability();},
     diag(){return JSON.parse(values.get(DIAG_KEY)||"null");},
     checkpoint(){return JSON.parse(values.get(CHECKPOINT_KEY)||"null");}
@@ -144,6 +186,29 @@ function makeHarness(options = {}) {
     assert.equal(d.expandedBytes,h.fixture.bytes.length);
     assert.equal(h.decompressionStreamCreations,2,"the diagnostics-only PR intentionally preserves the existing openSource plus converter stream setup");
     assert.equal(h.getAssetCalls,1);
+    assert.equal(h.writes,0);
+    assert.equal(h.deletes,0);
+  }
+
+  // T1b: failed diagnostic persistence must not advance the durable watermark; retry on the next chunk.
+  {
+    const h=makeHarness({
+      chunkedDecompression:true,
+      failDiagnosticWrites:["converter-push:1","reader-read:1"]
+    });
+    await h.prepare();
+    const result=await h.api.executeMode("E6","saved",h.fetcher);
+    assert.equal(result.status,"complete");
+    assert.equal(h.diag().status,"complete");
+    const attempts=h.diagnosticWrites.filter(x=>
+      (x.stage==="converter-push" || x.stage==="reader-read") && x.chunkCount >= 1);
+    assert.deepEqual(attempts.slice(0,3),[
+      {stage:"converter-push",chunkCount:1,success:false},
+      {stage:"reader-read",chunkCount:1,success:false},
+      {stage:"converter-push",chunkCount:2,success:true}
+    ]);
+    assert.equal(attempts.some(x=>x.stage==="converter-push" && x.chunkCount===3),false,
+      "after a successful retry, sub-checkpoint chunks must not trigger extra diagnostic writes");
     assert.equal(h.writes,0);
     assert.equal(h.deletes,0);
   }

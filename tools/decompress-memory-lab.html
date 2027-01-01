@@ -469,6 +469,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     try {
       setE6Stage("reader-read", { compressedBytes: blob.size });
       let lastDurableStageBytes = 0;
+      let persistRetryPending = false;
       while (true) {
         const part = await reader.read();
         if (part.done) break;
@@ -483,10 +484,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
         };
         // Keep the exact in-memory stage for caught exceptions. Persist at first chunk
         // and at coarse byte intervals so localStorage writes do not dominate streaming.
-        const shouldPersistStage = chunkCount === 1 ||
+        const shouldPersistStage = chunkCount === 1 || persistRetryPending ||
           receivedExpandedBytes - lastDurableStageBytes >= CHECKPOINT;
-        setE6Stage("converter-push", pushDetails, shouldPersistStage);
-        if (shouldPersistStage) lastDurableStageBytes = receivedExpandedBytes;
+        const pushStagePersisted = setE6Stage("converter-push", pushDetails, shouldPersistStage);
+        if (shouldPersistStage) {
+          persistRetryPending = !pushStagePersisted;
+          if (pushStagePersisted) lastDurableStageBytes = receivedExpandedBytes;
+        }
         converter.push(part.value);
         let checkpointAdvanced = false;
         if (pending && pending.expandedBytes > lastPersisted) {
@@ -503,8 +507,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
           nodes: e6Diagnostic.nodeCount,
           edges: e6Diagnostic.edgeCount
         }, { receivedExpandedBytes, lastChunkBytes: chunkBytes, chunkCount, compressedBytes: blob.size }, false);
-        setE6Stage("reader-read", pushDetails, chunkCount === 1 || checkpointAdvanced);
-        if (chunkCount === 1 || checkpointAdvanced) lastDurableStageBytes = receivedExpandedBytes;
+        const shouldPersistReadStage = chunkCount === 1 || checkpointAdvanced || persistRetryPending;
+        const readStagePersisted = setE6Stage("reader-read", pushDetails, shouldPersistReadStage);
+        if (shouldPersistReadStage) {
+          persistRetryPending = !readStagePersisted;
+          if (readStagePersisted) lastDurableStageBytes = receivedExpandedBytes;
+        }
       }
 
       setE6Stage("converter-finish", {
