@@ -420,6 +420,17 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     const blob = new Blob(parts, { type: "application/json" });
     return { expandedBytes: bytes, blobBytes: blob.size };
   }
+  async function openSavedBlobForE6() {
+    setE6Stage("saved-blob-open");
+    const inspection = await window.NaviDataManager.inspectInstalled(REGION);
+    if (!inspection || inspection.status !== "complete") throw new Error("saved-region-incomplete");
+    const blob = await window.NaviDataManager.getAsset(REGION, ASSET_KEY);
+    if (!(blob instanceof Blob)) throw new TypeError("saved-blob-invalid");
+    setE6Stage("blob-stream-check", { compressedBytes: blob.size });
+    if (typeof blob.stream !== "function" || blob.size <= 0) throw new TypeError("saved-blob-stream-unavailable");
+    if (blob.type && !/gzip/i.test(blob.type)) throw new TypeError("saved-blob-not-gzip");
+    return blob;
+  }
   async function loadExpectedRoutingMetadata(fetcher = fetch) {
     setE6Stage("metadata-fetch");
     const response = await fetcher("./decompress-memory-lab-meta.json", { cache: "no-store" });
@@ -586,9 +597,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     if (mode === "E6") {
       beginE6Diagnostic(source);
       try {
-        setE6Stage("saved-blob-open");
-        opened = await openSource(source, fetcher);
-        result = await readStreamingConvert(opened.blob, fetcher);
+        const blob = await openSavedBlobForE6();
+        opened = { source, blob, compressedBytes: blob.size };
+        result = await readStreamingConvert(blob, fetcher);
         completeE6Diagnostic();
       } catch (error) {
         failE6Diagnostic(error);
