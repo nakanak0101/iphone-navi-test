@@ -123,7 +123,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     };
     saveE6Diagnostic();
   }
-  function setE6Stage(stage, details = {}) {
+  function setE6Stage(stage, details = {}, persist = true) {
     if (!e6Diagnostic || !E6_STAGES.includes(stage)) return false;
     const now = Date.now();
     const priorStage = e6Diagnostic.stage;
@@ -138,7 +138,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       "edgeCount","heartbeatAt"]) {
       if (Number.isSafeInteger(details[key]) && details[key] >= 0) e6Diagnostic[key] = details[key];
     }
-    return saveE6Diagnostic();
+    return persist ? saveE6Diagnostic() : true;
   }
   function updateE6Progress(progress, details = {}) {
     if (!e6Diagnostic) return;
@@ -472,42 +472,43 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     let graph = null;
     try {
       setE6Stage("reader-read", { compressedBytes: blob.size });
+      let lastDurableStageBytes = 0;
       while (true) {
         const part = await reader.read();
         if (part.done) break;
         const chunkBytes = part.value && Number.isSafeInteger(part.value.byteLength) ? part.value.byteLength : 0;
         receivedExpandedBytes += chunkBytes;
         chunkCount++;
-        setE6Stage("converter-push", {
+        const pushDetails = {
           compressedBytes: blob.size, receivedExpandedBytes, lastChunkBytes: chunkBytes,
           chunkCount, expandedBytes: e6Diagnostic.expandedBytes,
           lastSuccessfullyParsedExpandedBytes: e6Diagnostic.lastSuccessfullyParsedExpandedBytes,
           nodeCount: e6Diagnostic.nodeCount, edgeCount: e6Diagnostic.edgeCount
-        });
+        };
+        // Keep the exact in-memory stage for caught exceptions. Persist at first chunk
+        // and at coarse byte intervals so localStorage writes do not dominate streaming.
+        const shouldPersistStage = chunkCount === 1 ||
+          receivedExpandedBytes - lastDurableStageBytes >= CHECKPOINT;
+        setE6Stage("converter-push", pushDetails, shouldPersistStage);
+        if (shouldPersistStage) lastDurableStageBytes = receivedExpandedBytes;
         converter.push(part.value);
+        let checkpointAdvanced = false;
         if (pending && pending.expandedBytes > lastPersisted) {
           lastCheckpoint = pending;
           lastPersisted = pending.expandedBytes;
           activeExpandedBytes = pending.expandedBytes;
           persistCheckpoint("E6", "saved", pending.expandedBytes, false, pending);
           updateProgress(pending.expandedBytes);
+          checkpointAdvanced = true;
           await new Promise(resolve => setTimeout(resolve, 0));
-        } else {
-          updateE6Progress({
-            expandedBytes: e6Diagnostic.expandedBytes,
-            nodes: e6Diagnostic.nodeCount,
-            edges: e6Diagnostic.edgeCount
-          }, { receivedExpandedBytes, lastChunkBytes: chunkBytes, chunkCount, compressedBytes: blob.size });
         }
-        // Persist the read state at the first chunk and at existing 32MiB milestones only.
-        if (chunkCount === 1 || (pending && pending.expandedBytes > lastPersisted - CHECKPOINT)) {
-          setE6Stage("reader-read", {
-            compressedBytes: blob.size, receivedExpandedBytes, lastChunkBytes: chunkBytes,
-            chunkCount, expandedBytes: e6Diagnostic.expandedBytes,
-            lastSuccessfullyParsedExpandedBytes: e6Diagnostic.lastSuccessfullyParsedExpandedBytes,
-            nodeCount: e6Diagnostic.nodeCount, edgeCount: e6Diagnostic.edgeCount
-          });
-        }
+        updateE6Progress({
+          expandedBytes: e6Diagnostic.expandedBytes,
+          nodes: e6Diagnostic.nodeCount,
+          edges: e6Diagnostic.edgeCount
+        }, { receivedExpandedBytes, lastChunkBytes: chunkBytes, chunkCount, compressedBytes: blob.size });
+        setE6Stage("reader-read", pushDetails, checkpointAdvanced);
+        if (checkpointAdvanced) lastDurableStageBytes = receivedExpandedBytes;
       }
 
       setE6Stage("converter-finish", {
