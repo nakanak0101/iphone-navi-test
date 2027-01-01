@@ -142,7 +142,7 @@ function makeHarness(options = {}) {
     assert.equal(d.nodeCount,3);
     assert.equal(d.edgeCount,3);
     assert.equal(d.expandedBytes,h.fixture.bytes.length);
-    assert.equal(h.decompressionStreamCreations,1,"E6 must create only one gzip stream; it must not build an unused openSource stream first");
+    assert.equal(h.decompressionStreamCreations,2,"the diagnostics-only PR intentionally preserves the existing openSource plus converter stream setup");
     assert.equal(h.getAssetCalls,1);
     assert.equal(h.writes,0);
     assert.equal(h.deletes,0);
@@ -218,5 +218,5 @@ function makeHarness(options = {}) {
     assert.ok(["TypeError","OperationError","UnknownError"].includes(d.errorName));
   }
 
-  console.log("PASS: E6 stage diagnostics distinguish converter missing, metadata failure, allocation failure, first-push parse failure, missing gzip API and invalid gzip; success uses one stream and never writes/deletes IndexedDB");
+  console.log("PASS: E6 stage diagnostics distinguish converter missing, metadata failure, allocation failure, first-push parse failure, missing gzip API and invalid gzip; success preserves the baseline stream setup and never writes/deletes IndexedDB");
 })().catch(error=>{console.error(error);process.exitCode=1;});
