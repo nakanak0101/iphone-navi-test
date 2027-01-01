@@ -138,6 +138,7 @@ function makeHarness(options = {}) {
     assert.equal(result.status,"complete");
     assert.equal(result.expectedMatch,true);
     assert.equal(d.status,"complete");
+    assert.equal(d.labVariant,"stage-diagnostics-single-stream-v1");
     assert.equal(d.stage,"complete");
     assert.equal(d.nodeCount,3);
     assert.equal(d.edgeCount,3);
