@@ -507,8 +507,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
           nodes: e6Diagnostic.nodeCount,
           edges: e6Diagnostic.edgeCount
         }, { receivedExpandedBytes, lastChunkBytes: chunkBytes, chunkCount, compressedBytes: blob.size });
-        setE6Stage("reader-read", pushDetails, checkpointAdvanced);
-        if (checkpointAdvanced) lastDurableStageBytes = receivedExpandedBytes;
+        setE6Stage("reader-read", pushDetails, chunkCount === 1 || checkpointAdvanced);
+        if (chunkCount === 1 || checkpointAdvanced) lastDurableStageBytes = receivedExpandedBytes;
       }
 
       setE6Stage("converter-finish", {
@@ -690,14 +690,14 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     if (selectedButton) selectedButton.classList.add("primary");
   }
   document.getElementById("copyResult").addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(JSON.stringify({ current: resultNode.textContent, results: readResults(), checkpoint: readPreviousCheckpoint() }, null, 2)); statusNode.textContent = "診断をコピーしました"; }
+    try { await navigator.clipboard.writeText(JSON.stringify({ current: resultNode.textContent, results: readResults(), checkpoint: readPreviousCheckpoint(), e6Diagnostic: readE6DiagnosticForCopy() }, null, 2)); statusNode.textContent = "診断をコピーしました"; }
     catch (_) { statusNode.textContent = "コピーできませんでした"; }
   });
   renderResults();
   refreshSavedSourceAvailability();
   window.NaviDecompressMemoryLab = Object.freeze({
     executeMode, persistCheckpoint, readPreviousCheckpoint, readResults, refreshSavedSourceAvailability,
-    loadExpectedRoutingMetadata, readStreamingConvert
+    loadExpectedRoutingMetadata, readStreamingConvert, readE6DiagnosticForCopy
   });
 })();
 </script>
