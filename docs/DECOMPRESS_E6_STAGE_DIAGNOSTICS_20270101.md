@@ -73,15 +73,15 @@ E6用metadata JSONはSafariから直接取得でき、catalog fingerprintとbuil
 
 このことは旧診断が原因を区別できなかったことを示す。実機の発生原因がそのいずれかだとは示さない。
 
-## コード監査：E6が通常経路から作っていた未使用gzip stream
+## コード監査：E6が通常経路から作っている未使用gzip stream（別PR候補）
 
-従来のexecuteModeは、E6でも最初にopenSource("saved")を呼んでいた。openSourceは次を生成していた：
+現行executeModeは、E6でも最初にopenSource("saved")を呼ぶ。openSourceは次を生成する：
 
 `blob.stream().pipeThrough(new DecompressionStream("gzip"))`
 
-しかしE6はreturned streamを使用せず、readStreamingConvert(blob)内でBlobから別のgzip streamを新規生成していた。
+しかしE6はreturned streamを使用せず、readStreamingConvert(blob)内でBlobから別のgzip streamを新規生成している。
 
-このためE6は未使用のdecompression pipelineを余分に作っていた。今回の診断PRではE6だけopenSavedBlobForE6()で保存Blobを直接取り出し、readStreamingConvert側で一度だけgzip streamを生成する。E1〜E5には影響しない。Node testではE6のDecompressionStream生成が1回であることを確認する。
+このためE6は未使用のdecompression pipelineを余分に作っている可能性がある。診断の因果関係を混ぜないため、このPRではこの経路を変更しない。二重生成の除去は独立したDraft PRで扱い、診断-only候補と比較できるようにする。
 
 ## converterメモリ構造の静的見積り（実機値ではない）
 
