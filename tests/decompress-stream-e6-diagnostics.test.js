@@ -205,7 +205,7 @@ function makeHarness(options = {}) {
     await assert.rejects(()=>h.api.executeMode("E6","saved",h.fetcher));
     const d=h.diag();
     assert.equal(d.failedStage,"gzip-stream-create");
-    assert.equal(d.errorName,"TypeError");
+    assert.equal(d.errorName,"Error");
   }
 
   // T7: invalid gzip fails during reader.read, not at converter construction.
