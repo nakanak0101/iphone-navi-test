@@ -412,9 +412,23 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     const blob = new Blob(parts, { type: "application/json" });
     return { expandedBytes: bytes, blobBytes: blob.size };
   }
+  async function openSavedBlobForE6() {
+    setE6Stage("saved-blob-open");
+    const inspection = await window.NaviDataManager.inspectInstalled(REGION);
+    if (!inspection || inspection.status !== "complete") throw new Error("saved-region-incomplete");
+    const blob = await window.NaviDataManager.getAsset(REGION, ASSET_KEY);
+    if (!(blob instanceof Blob)) throw new TypeError("saved-blob-invalid");
+    setE6Stage("blob-stream-check", { compressedBytes: blob.size });
+    if (typeof blob.stream !== "function" || blob.size <= 0) throw new TypeError("saved-blob-stream-unavailable");
+    if (blob.type && !/gzip/i.test(blob.type)) throw new TypeError("saved-blob-not-gzip");
+    return blob;
+  }
+
   async function loadExpectedRoutingMetadata(fetcher = fetch) {
+    setE6Stage("metadata-fetch");
     const response = await fetcher("./decompress-memory-lab-meta.json", { cache: "no-store" });
     if (!response || !response.ok) throw new Error("metadata-unavailable");
+    setE6Stage("metadata-validate", { compressedBytes: e6Diagnostic && e6Diagnostic.compressedBytes });
     const meta = await response.json();
     if (!meta || meta.schemaVersion !== 1 || meta.dataSchemaVersion !== 3 ||
         meta.region !== "chiba" || meta.asset !== "chiba-routing" ||
@@ -424,25 +438,52 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     }
     return meta;
   }
+
   async function readStreamingConvert(blob, fetcher = fetch) {
-    if (!blob || typeof blob.stream !== "function") throw new Error("saved-blob-unavailable");
+    setE6Stage("blob-stream-check", { compressedBytes: blob && blob.size });
+    if (!blob || typeof blob.stream !== "function" || blob.size <= 0) throw new TypeError("saved-blob-unavailable");
+
+    setE6Stage("converter-global-check");
     if (!window.NaviV3Stream || typeof window.NaviV3Stream.createV3StreamConverter !== "function") {
-      throw new Error("converter-unavailable");
+      throw new TypeError("converter-unavailable");
     }
+
     const expected = await loadExpectedRoutingMetadata(fetcher);
-    const startedAt = Date.now();
+    const startedAt = e6Diagnostic && e6Diagnostic.startedAt ? e6Diagnostic.startedAt : Date.now();
     let lastCheckpoint = { expandedBytes: 0, nodes: 0, edges: 0, heartbeatAt: startedAt, startedAt };
-    let pending = null, lastPersisted = 0;
+    let pending = null, lastPersisted = 0, receivedExpandedBytes = 0, chunkCount = 0;
+
+    setE6Stage("converter-create", { compressedBytes: blob.size });
     const converter = window.NaviV3Stream.createV3StreamConverter({
       progressBytes: CHECKPOINT,
-      onProgress(progress) { pending = { ...progress, heartbeatAt: Date.now(), startedAt }; }
+      onProgress(progress) {
+        pending = { ...progress, heartbeatAt: Date.now(), startedAt };
+        updateE6Progress(progress, { receivedExpandedBytes, lastChunkBytes: e6Diagnostic.lastChunkBytes,
+          chunkCount, compressedBytes: blob.size });
+      }
     });
-    const reader = blob.stream().pipeThrough(new DecompressionStream("gzip")).getReader();
+
+    setE6Stage("gzip-stream-create", { compressedBytes: blob.size });
+    if (typeof DecompressionStream !== "function") throw new TypeError("decompression-stream-unavailable");
+    const decompressed = blob.stream().pipeThrough(new DecompressionStream("gzip"));
+
+    setE6Stage("reader-create", { compressedBytes: blob.size });
+    const reader = decompressed.getReader();
     let graph = null;
     try {
+      setE6Stage("reader-read", { compressedBytes: blob.size });
       while (true) {
         const part = await reader.read();
         if (part.done) break;
+        const chunkBytes = part.value && Number.isSafeInteger(part.value.byteLength) ? part.value.byteLength : 0;
+        receivedExpandedBytes += chunkBytes;
+        chunkCount++;
+        setE6Stage("converter-push", {
+          compressedBytes: blob.size, receivedExpandedBytes, lastChunkBytes: chunkBytes,
+          chunkCount, expandedBytes: e6Diagnostic.expandedBytes,
+          lastSuccessfullyParsedExpandedBytes: e6Diagnostic.lastSuccessfullyParsedExpandedBytes,
+          nodeCount: e6Diagnostic.nodeCount, edgeCount: e6Diagnostic.edgeCount
+        });
         converter.push(part.value);
         if (pending && pending.expandedBytes > lastPersisted) {
           lastCheckpoint = pending;
@@ -451,14 +492,41 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
           persistCheckpoint("E6", "saved", pending.expandedBytes, false, pending);
           updateProgress(pending.expandedBytes);
           await new Promise(resolve => setTimeout(resolve, 0));
+        } else {
+          updateE6Progress({
+            expandedBytes: e6Diagnostic.expandedBytes,
+            nodes: e6Diagnostic.nodeCount,
+            edges: e6Diagnostic.edgeCount
+          }, { receivedExpandedBytes, lastChunkBytes: chunkBytes, chunkCount, compressedBytes: blob.size });
+        }
+        // Persist the read state at the first chunk and at existing 32MiB milestones only.
+        if (chunkCount === 1 || (pending && pending.expandedBytes > lastPersisted - CHECKPOINT)) {
+          setE6Stage("reader-read", {
+            compressedBytes: blob.size, receivedExpandedBytes, lastChunkBytes: chunkBytes,
+            chunkCount, expandedBytes: e6Diagnostic.expandedBytes,
+            lastSuccessfullyParsedExpandedBytes: e6Diagnostic.lastSuccessfullyParsedExpandedBytes,
+            nodeCount: e6Diagnostic.nodeCount, edgeCount: e6Diagnostic.edgeCount
+          });
         }
       }
+
+      setE6Stage("converter-finish", {
+        compressedBytes: blob.size, receivedExpandedBytes, lastChunkBytes: e6Diagnostic.lastChunkBytes,
+        chunkCount, expandedBytes: e6Diagnostic.expandedBytes,
+        nodeCount: e6Diagnostic.nodeCount, edgeCount: e6Diagnostic.edgeCount
+      });
       graph = converter.finish();
       const expandedBytes = graph.stats.scannedBytes, completedAt = Date.now();
       const finalCheckpoint = { expandedBytes, nodes: graph.nodeCount, edges: graph.edgeCount,
         heartbeatAt: completedAt, startedAt };
       lastCheckpoint = finalCheckpoint;
       activeExpandedBytes = expandedBytes;
+
+      setE6Stage("array-validate", {
+        compressedBytes: blob.size, receivedExpandedBytes, lastChunkBytes: e6Diagnostic.lastChunkBytes,
+        chunkCount, expandedBytes, nodeCount: graph.nodeCount, edgeCount: graph.edgeCount,
+        heartbeatAt: completedAt
+      });
       const structural = graph.edgeStart.length === graph.nodeCount + 1 &&
         graph.edgeStart[0] === 0 && graph.edgeStart[graph.nodeCount] === graph.edgeCount &&
         graph.edgeTo.length === graph.edgeCount && graph.km.length === graph.edgeCount &&
@@ -474,6 +542,12 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
           indexesValid = false; break;
         }
       }
+
+      setE6Stage("count-compare", {
+        compressedBytes: blob.size, receivedExpandedBytes, lastChunkBytes: e6Diagnostic.lastChunkBytes,
+        chunkCount, expandedBytes, nodeCount: graph.nodeCount, edgeCount: graph.edgeCount,
+        heartbeatAt: completedAt
+      });
       const countsMatch = graph.nodeCount === expected.nodeCount &&
         graph.edgeCount === expected.edgeCount && graph.wayCount === expected.wayCount &&
         expandedBytes === expected.expandedBytes;
@@ -498,6 +572,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       try { reader.releaseLock(); } catch (_) {}
     }
   }
+
   async function executeMode(mode, source = sourceSelect.value, fetcher = fetch) {
     if (!["E1","E2","E3","E4","E5","E6"].includes(mode)) throw new Error("未対応の実験モードです");
     if (!["network","saved"].includes(source)) throw new Error("未対応の取得元です");
