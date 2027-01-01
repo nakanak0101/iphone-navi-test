@@ -90,6 +90,123 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
   const RESULTS_KEY = "iphone-navi:decompress-results:v1";
   const GRAPH_BOOT_MARKER_KEY = "iphone-navi:graph-boot:v1";
   const buildId = typeof window.NAVI_BUILD_ID === "string" ? window.NAVI_BUILD_ID : "unknown";
+
+  const E6_DIAGNOSTIC_KEY = "iphone-navi:decompress-e6-diagnostic:v1";
+  const E6_STAGES = ["saved-blob-open","blob-stream-check","converter-global-check",
+    "metadata-fetch","metadata-validate","converter-create","gzip-stream-create",
+    "reader-create","reader-read","converter-push","converter-finish",
+    "array-validate","count-compare","complete"];
+  const E6_ERROR_NAMES = ["RangeError","TypeError","NotSupportedError","AbortError",
+    "OperationError","QuotaExceededError","InvalidStateError","SecurityError","UnknownError"];
+  let e6Diagnostic = null;
+
+  function saveE6Diagnostic() {
+    if (!e6Diagnostic) return false;
+    e6Diagnostic.updatedAt = Date.now();
+    try {
+      localStorage.setItem(E6_DIAGNOSTIC_KEY, JSON.stringify(e6Diagnostic));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+  function beginE6Diagnostic(source) {
+    const now = Date.now();
+    e6Diagnostic = {
+      schemaVersion: 1, mode: "E6", source: source === "saved" ? "saved" : "network",
+      buildId, status: "in-progress", startedAt: now, updatedAt: now,
+      stage: "saved-blob-open", stageStartedAt: now, previousStage: null,
+      previousStageDurationMs: null, compressedBytes: null,
+      receivedExpandedBytes: 0, expandedBytes: 0, lastSuccessfullyParsedExpandedBytes: 0,
+      lastChunkBytes: 0, chunkCount: 0, nodeCount: 0, edgeCount: 0,
+      heartbeatAt: null, errorName: null, failedStage: null
+    };
+    saveE6Diagnostic();
+  }
+  function setE6Stage(stage, details = {}) {
+    if (!e6Diagnostic || !E6_STAGES.includes(stage)) return false;
+    const now = Date.now();
+    const priorStage = e6Diagnostic.stage;
+    const priorStartedAt = e6Diagnostic.stageStartedAt;
+    e6Diagnostic.previousStage = priorStage;
+    e6Diagnostic.previousStageDurationMs = Number.isSafeInteger(priorStartedAt)
+      ? Math.max(0, Math.min(2147483647, now - priorStartedAt)) : null;
+    e6Diagnostic.stage = stage;
+    e6Diagnostic.stageStartedAt = now;
+    for (const key of ["compressedBytes","receivedExpandedBytes","expandedBytes",
+      "lastSuccessfullyParsedExpandedBytes","lastChunkBytes","chunkCount","nodeCount",
+      "edgeCount","heartbeatAt"]) {
+      if (Number.isSafeInteger(details[key]) && details[key] >= 0) e6Diagnostic[key] = details[key];
+    }
+    return saveE6Diagnostic();
+  }
+  function updateE6Progress(progress, details = {}) {
+    if (!e6Diagnostic) return;
+    const now = Date.now();
+    e6Diagnostic.heartbeatAt = now;
+    if (Number.isSafeInteger(progress.expandedBytes)) {
+      e6Diagnostic.expandedBytes = progress.expandedBytes;
+      e6Diagnostic.lastSuccessfullyParsedExpandedBytes = progress.expandedBytes;
+    }
+    if (Number.isSafeInteger(progress.nodes)) e6Diagnostic.nodeCount = progress.nodes;
+    if (Number.isSafeInteger(progress.edges)) e6Diagnostic.edgeCount = progress.edges;
+    for (const key of ["receivedExpandedBytes","lastChunkBytes","chunkCount","compressedBytes"]) {
+      if (Number.isSafeInteger(details[key]) && details[key] >= 0) e6Diagnostic[key] = details[key];
+    }
+    saveE6Diagnostic();
+  }
+  function safeE6ErrorName(error) {
+    const name = error && typeof error.name === "string" ? error.name : "";
+    return E6_ERROR_NAMES.includes(name) ? name : "UnknownError";
+  }
+  function failE6Diagnostic(error) {
+    if (!e6Diagnostic) return;
+    const now = Date.now();
+    e6Diagnostic.status = "failed";
+    e6Diagnostic.failedStage = E6_STAGES.includes(e6Diagnostic.stage) ? e6Diagnostic.stage : "unknown";
+    e6Diagnostic.errorName = safeE6ErrorName(error);
+    e6Diagnostic.failedAt = now;
+    e6Diagnostic.failedStageAgeMs = Number.isSafeInteger(e6Diagnostic.stageStartedAt)
+      ? Math.max(0, Math.min(2147483647, now - e6Diagnostic.stageStartedAt)) : null;
+    e6Diagnostic.totalElapsedMs = Math.max(0, Math.min(2147483647, now - e6Diagnostic.startedAt));
+    saveE6Diagnostic();
+  }
+  function completeE6Diagnostic() {
+    if (!e6Diagnostic) return;
+    const now = Date.now();
+    e6Diagnostic.status = "complete";
+    e6Diagnostic.stage = "complete";
+    e6Diagnostic.stageStartedAt = now;
+    e6Diagnostic.completedAt = now;
+    e6Diagnostic.totalElapsedMs = Math.max(0, Math.min(2147483647, now - e6Diagnostic.startedAt));
+    saveE6Diagnostic();
+  }
+  function readE6DiagnosticForCopy() {
+    try {
+      const raw = localStorage.getItem(E6_DIAGNOSTIC_KEY);
+      if (!raw) return null;
+      const value = JSON.parse(raw);
+      if (!value || value.schemaVersion !== 1 || value.mode !== "E6" ||
+          !["saved","network"].includes(value.source) ||
+          !["in-progress","failed","complete"].includes(value.status)) return null;
+      const integer = v => Number.isSafeInteger(v) && v >= 0 ? v : null;
+      const stage = v => E6_STAGES.includes(v) ? v : "unknown";
+      const error = v => E6_ERROR_NAMES.includes(v) ? v : null;
+      return {
+        schemaVersion: 1, mode: "E6", source: value.source, buildId: typeof value.buildId === "string" ? value.buildId.slice(0,64) : "unknown",
+        status: value.status, stage: stage(value.stage), previousStage: stage(value.previousStage),
+        startedAt: integer(value.startedAt), stageStartedAt: integer(value.stageStartedAt),
+        previousStageDurationMs: integer(value.previousStageDurationMs),
+        totalElapsedMs: integer(value.totalElapsedMs), failedStage: value.failedStage ? stage(value.failedStage) : null,
+        failedStageAgeMs: integer(value.failedStageAgeMs), errorName: error(value.errorName),
+        compressedBytes: integer(value.compressedBytes), receivedExpandedBytes: integer(value.receivedExpandedBytes),
+        expandedBytes: integer(value.expandedBytes), lastSuccessfullyParsedExpandedBytes: integer(value.lastSuccessfullyParsedExpandedBytes),
+        lastChunkBytes: integer(value.lastChunkBytes), chunkCount: integer(value.chunkCount),
+        nodeCount: integer(value.nodeCount), edgeCount: integer(value.edgeCount), heartbeatAt: integer(value.heartbeatAt),
+        completedAt: integer(value.completedAt)
+      };
+    } catch (_) { return null; }
+  }
   const queryModeMatch = /^decompress-(E[1-6])$/i.exec(new URLSearchParams(location.search).get("exp") || "");
   const requestedMode = queryModeMatch ? queryModeMatch[1].toUpperCase() : null;
   let activeMode = null, activeSource = "network", activeExpandedBytes = 0, busy = false, savedSourceAvailable = false;
