@@ -93,6 +93,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
   const buildId = typeof window.NAVI_BUILD_ID === "string" ? window.NAVI_BUILD_ID : "unknown";
 
   const E6_DIAGNOSTIC_KEY = "iphone-navi:decompress-e6-diagnostic:v1";
+  const E6_LAB_VARIANT = "stage-diagnostics-only-v1";
   const E6_STAGES = ["saved-blob-open","blob-stream-check","converter-global-check",
     "metadata-fetch","metadata-validate","converter-create","gzip-stream-create",
     "reader-create","reader-read","converter-push","converter-finish",
@@ -114,7 +115,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
   function beginE6Diagnostic(source) {
     const now = Date.now();
     e6Diagnostic = {
-      schemaVersion: 1, mode: "E6", source: source === "saved" ? "saved" : "network",
+      schemaVersion: 1, mode: "E6", labVariant: E6_LAB_VARIANT, source: source === "saved" ? "saved" : "network",
       buildId, status: "in-progress", startedAt: now, updatedAt: now,
       stage: "saved-blob-open", stageStartedAt: now, previousStage: null,
       previousStageDurationMs: null, compressedBytes: null,
@@ -194,7 +195,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
       const stage = v => E6_STAGES.includes(v) ? v : "unknown";
       const error = v => E6_ERROR_NAMES.includes(v) ? v : null;
       return {
-        schemaVersion: 1, mode: "E6", source: value.source, buildId: typeof value.buildId === "string" ? value.buildId.slice(0,64) : "unknown",
+        schemaVersion: 1, mode: "E6", labVariant: value.labVariant === E6_LAB_VARIANT ? value.labVariant : "unknown",
+        source: value.source, buildId: typeof value.buildId === "string" ? value.buildId.slice(0,64) : "unknown",
         status: value.status, stage: stage(value.stage), previousStage: stage(value.previousStage),
         startedAt: integer(value.startedAt), stageStartedAt: integer(value.stageStartedAt),
         previousStageDurationMs: integer(value.previousStageDurationMs),
