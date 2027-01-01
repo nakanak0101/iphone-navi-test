@@ -657,13 +657,16 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1319;border-radius
     } catch (_) {
       if (mode !== "E6") persistCheckpoint(mode, source, activeExpandedBytes, false);
       const checkpoint = readPreviousCheckpoint();
+      const e6DiagnosticResult = mode === "E6" ? readE6DiagnosticForCopy() : null;
       storeResult({ mode, source, status: "failed", expandedBytes: activeExpandedBytes, elapsedMs: null,
         nodeCount: checkpoint && checkpoint.nodeCount, edgeCount: checkpoint && checkpoint.edgeCount,
         heartbeatAt: checkpoint && checkpoint.heartbeatAt, startedAt: checkpoint && checkpoint.startedAt,
-        elapsedThroughHeartbeatMs: checkpoint && checkpoint.elapsedThroughHeartbeatMs });
+        elapsedThroughHeartbeatMs: checkpoint && checkpoint.elapsedThroughHeartbeatMs,
+        e6Diagnostic: e6DiagnosticResult });
       statusNode.textContent = "計測失敗";
       resultNode.textContent = JSON.stringify({ mode, source, status: "failed", expandedBytes: activeExpandedBytes,
-        lastCheckpoint: readPreviousCheckpoint(), error: "実験に失敗しました。例外本文は保存せず、最後のチェックポイントを確認してください" }, null, 2);
+        lastCheckpoint: readPreviousCheckpoint(), e6Diagnostic: e6DiagnosticResult,
+        error: "実験に失敗しました。例外本文は保存せず、診断stageと最後のチェックポイントを確認してください" }, null, 2);
     } finally { activeMode = null; setBusy(false); }
   }
   buttons.forEach(button => button.addEventListener("click", () => run(button.id.slice(-2))));
