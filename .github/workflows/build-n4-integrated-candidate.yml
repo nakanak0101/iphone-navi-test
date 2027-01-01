@@ -36,6 +36,7 @@ on:
       - "prototypes/v3-stream-converter.js"
       - "tests/v3-stream-converter.test.js"
       - "tests/decompress-stream-e6.test.js"
+      # E6 stage-failure injection harness for the diagnostic-only PR.
       - "tests/decompress-stream-e6-diagnostics.test.js"
       - "tests/region-load-metadata.test.js"
       - "tests/test_decompress_checkpoint_patch.py"
